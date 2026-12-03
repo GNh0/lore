@@ -811,7 +811,9 @@ test('MCP 소스 트리: 라이브러리 안의 객체는 라이브러리/객체
     const columns = [{ db: 'Approvals', table: 'APPROVAL_HEAD', column: 'REQ_NO', label: '요청 번호',
       evidence: [{ type: 'source', ref: 'd_request.srd', where: 'column req_no', quote: 'dbname="APPROVAL_HEAD.REQ_NO"' }] }];
     const saved = await call('docs_save', { project, type: 'component', key: grouped.key, module: 'approval', initial: true, content,
-      ledger: { scope: {}, findings: [], checklist: [], columns } });
+      ledger: { scope: {}, findings: [], checklist: [], columns, links: [
+        { from: { kind: 'field', name: '요청 번호', control: 'dw_head', binding: 'req_no' }, to: { kind: 'param', name: 'lib_one/w_request.req_no' }, evidence: [{ type: 'source', ref: 'lib_one.pbl', where: 'w_request.ue_save' }] },
+        { from: { kind: 'param', name: 'lib_one/w_request.req_no' }, to: { kind: 'column', name: 'Approvals/APPROVAL_HEAD.REQ_NO' }, evidence: [{ type: 'source', ref: 'lib_one.pbl', where: 'w_request.ue_save' }] }] } });
     assert.equal(saved.key, 'lib_one/w_request', saved.error);
     const exported = spawnSync(process.execPath, [bin, 'export', '--wiki', 'wiki'],
       { cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true });
@@ -831,6 +833,8 @@ test('MCP 소스 트리: 라이브러리 안의 객체는 라이브러리/객체
     assert.match(readFileSync(join(root, 'approval.md'), 'utf8'), /^---\ntags: \["lore\/module"\]\n---[\s\S]*\| \[lib_one\]\(lib_one\/lib_one\.md\) \| 1 \|/u);
     assert.match(readFileSync(join(root, 'lib_one', 'lib_one.md'), 'utf8'), /\[lib_one\/w_request\]\(w_request\/w_request\.md\)/u);
     assert.equal(existsSync(join(root, 'lib_one', 'w_request', '_w_request-history.md')), true);
+    // Without an imported schema the save mapping still lists the column, as plain text.
+    assert.match(doc, /\| 요청 번호 \| req_no \| Approvals\/APPROVAL_HEAD\.REQ_NO \|/u);
   }));
 
 test('MCP docs_check: 코드식 상황, 반복 조치, 다른 문서와 같은 문장은 경고만 냄', { timeout: 30_000 }, () =>

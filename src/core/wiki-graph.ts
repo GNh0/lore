@@ -92,8 +92,9 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
     const key = (node: Node) => {
       if (node.kind === 'field') return 'field:' + doc.id + ':' + fieldIds.get(node);
       if (node.kind === 'column') {
+        // A column no imported schema holds still belongs in the mappings, as plain text.
         const column = columnId(node.name);
-        return column ? 'column:' + column : undefined;
+        return 'column:' + (column ?? 'raw:' + node.name);
       }
       return node.kind + ':' + node.name.toLowerCase();
     };

@@ -193,6 +193,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     const routines = new Map(screens.filter(item => isRoutine(item.doc) && memberKeys.get(item.doc.key.toLowerCase()) === item.doc)
       .map(item => [item.doc.key.toLowerCase(), item]));
     for (const [id, details] of graph.columns) {
+      if (!columnPaths.has(id)) continue;
       const object = asObject(columnPaths.get(id)!.table);
       const key = objectId(object);
       if (!objects.has(key)) objects.set(key, objectPage(object));
@@ -205,6 +206,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     }
     const shared = [...objects.values()].filter(hasPage);
     const columnLink = (id: string, from: string) => {
+      if (!columnPaths.has(id)) return label(id.replace(/^raw:/u, ''));
       const { table, field: { name } } = columnPaths.get(id)!;
       const path = objects.get(objectId(asObject(table)))!.path;
       const qualifier = tables.get(table.schema.name.toLowerCase())!.length > 1 ? table.db.name + '/' : '';
