@@ -401,8 +401,13 @@ export class Lore {
   private sharedSentences(projectId: string, content: string, selfId: number | undefined, profileId: string) {
     const sentences = (text: string) => {
       const found = new Map<string, number>();
+      // The change history follows the template's dated pattern in every doc; it is not stamped content.
+      let history = false;
       for (const [index, line] of markdownLines(text).entries()) {
-        if (/^\s*(?:#|\||<!--|---)/u.test(line) && !/^\s*\|/u.test(line)) continue;
+        const heading = /^\s*#{1,6}\s+(.+?)\s*#*\s*$/u.exec(line);
+        if (heading) { history = canonicalHeading(heading[1]) === canonicalHeading('변경 이력'); continue; }
+        if (history) continue;
+        if (/^\s*(?:\||<!--|---)/u.test(line) && !/^\s*\|/u.test(line)) continue;
         if (/^\s*\|\s*-{3}/u.test(line)) continue;
         const parts = /^\s*\|/u.test(line) ? line.split('|') : line.split(/(?<=[.!?。])\s+/u);
         for (const part of parts) {
