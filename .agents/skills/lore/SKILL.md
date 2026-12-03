@@ -2,7 +2,7 @@
 name: lore
 description: Use before writing or updating a LORE operating doc, and when changing a component (screen, routine, API, batch) of a LORE-registered project — "문서 만들어줘", "문서화해줘", "이력 남겨줘", "프로젝트 개요 써줘", "전체 화면 문서화". Not for changing LORE's own code or for answers that record nothing.
 metadata:
-  version: 2.9.0
+  version: 2.9.2
 ---
 
 # LORE
@@ -70,14 +70,14 @@ Review the stored copy against the source, not your memory of writing it. At mos
    5. Every identifier in a body or evidence exists in the source as written.
    6. Boundaries and counts: `<` against `<=`, the n-th use against after n uses, reserved sizes.
    7. Input rows and error rows follow the [contract](references/contract.md#input-rows).
-   8. Every column a write fills has a `param`→`column` link, including values the unit sets itself (IDs, fixed codes, timestamps), so the **저장 매핑** table is complete.
+   8. Every column a write fills has a `param`→`column` link, including values the unit sets itself (IDs, fixed codes, timestamps), and every value it reads and shows has a `column`→`result` link, so **저장 매핑** and **조회 매핑** are complete. A filter or lookup key is not a write.
    9. Domain words match the project's terms.
    10. No meta sentence and no template text is left.
    11. Read each `shared_sentences`, `code_condition` and `repeated_action` warning of `docs_check`. Rewrite a row or sentence only when it does not come from this component's own source; never reword one only to silence a warning.
 3. Fix what is wrong as a doc-only fix: `docs_check`, then `docs_save` with `base_hash` and `ledger_patch`.
 4. Run a second round only when the first changed something. Then stop and report what is left open.
 
-Never change `type`, `key` or `module` in the loop; they come from `docs_resolve_key`. Never split a bullet or reword a sentence only to clear a warning.
+Never change `type`, `key` or `module` in the loop, and never register modules in it; they come from `docs_resolve_key`. Never split a bullet or reword a sentence only to clear a warning.
 
 ## Change work
 

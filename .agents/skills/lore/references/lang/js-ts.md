@@ -23,7 +23,7 @@ Read first: `package.json` (`main`, `bin`, `exports`), the path aliases in `tsco
 | `provide` and `inject`, a context value's origin, a global event, middleware order you did not read, a route guard's navigation | `inferred` |
 | The order of watchers and effects, a middleware rewrite, a cache or revalidation result | `needs_runtime` |
 
-- Write a `revalidatePath` or `revalidateTag` call as "다시 검증하도록 요청합니다". What the screen shows afterwards, and the screen an uncaught exception shows, is `needs_runtime`.
+- Write a `revalidatePath` or `revalidateTag` call as "다시 검증하도록 요청합니다". What the screen shows afterwards, the screen an uncaught exception shows, whether a form keeps its values after an action error, and whether a page reads the database on every request are `needs_runtime`.
 
 ## Traps
 

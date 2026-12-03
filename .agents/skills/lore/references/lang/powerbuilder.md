@@ -36,7 +36,7 @@ node <skill>/scripts/pbl-source.mjs datawindow <exported.srd>           columns,
 | A control's `dataobject` and a resolved DataWindow | Run `datawindow` on it. Each column with `dbname` `table.column` is a `field`→`column` link. The `update` table and `key` columns are the write target; the retrieve arguments are `param`s. |
 | `Retrieve(...)`, `Update()`, `SetTransObject(SQLCA)`, `COMMIT`, `ROLLBACK` | `observed` reads, writes and transaction boundaries, in the event that calls them. |
 | Embedded SQL, `DECLARE ... PROCEDURE FOR`, `EXECUTE` | `observed` reads, writes and routine calls. A procedure called this way is a `routine` link. |
-| `OpenWithParm`, `Message.StringParm`, `CloseWithReturn` | `observed` once the sending and receiving sides agree on the fields and their order. A delimited parameter (`a%b%c` split with `f_get_token`) is one input row per token, named by the variable that receives it, in order. |
+| `OpenWithParm`, `Message.StringParm`, `CloseWithReturn` | `observed` once the sending and receiving sides agree on the fields and their order. A delimited parameter (`a%b%c` split with `f_get_token`) is one input row per token, in order, named by the DataWindow column that receives the value, or `StringParm[n]` when none does; never by a local variable. |
 | A global function `f_...` | Read its body before quoting what it returns. |
 | `TriggerEvent`, `PostEvent`, `Dynamic`, a window or DataWindow name built at run time, `SetSQLSelect`, `Modify("...retrieve=...")` | `inferred`, or `unknown` when the target is built at run time. A SQL change at run time overrides the DataWindow declaration. |
 

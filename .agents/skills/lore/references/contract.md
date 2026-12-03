@@ -62,7 +62,7 @@ An input row is something the unit itself reads from outside. Name it as the sou
 
 A **상황** row is one condition and what the caller sees.
 
-- Write only conditions the code has: a check, a `throw` or an error return you read, or a call that can fail and is not caught. Never add a row for a failure you imagine.
+- Write only conditions the code has: a check, a `throw` or an error return you read, or a call that can fail and is not caught. Never add a row for a failure you imagine; a failure you infer from a chain of steps with no check in the code is an `(추정)` sentence under **개발 참고**, not a row.
 - Write the condition in the words of the person or caller who meets it (`결재선이 비어 있음`), never as code (`onSave · rows = 0`). Put the event or check in the ledger `where`.
 - Write the status, exit code or exception the caller receives, and the message text exactly as the source spells it. A message built from pieces: write the fixed text and put each variable part as `<…>`.
 - Write in **조치** (when the template has that column) what fixes that condition. A yes/no confirmation is an action under **동작**, not an error row.

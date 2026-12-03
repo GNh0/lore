@@ -100,9 +100,9 @@ The terms are the project's glossary: the Korean word every doc uses for a domai
 
 - Customer name: when the source or its settings name the customer organization, run `lore project set <id> --customer <name>`; a product or folder name alone is not one. Otherwise leave it unset.
 - Modules: a module is one feature or package folder that holds documented components, and its code is that folder's name. `_` holds the files outside every module, and the wiki shows it as `기본`.
-- Module names: run `lore project set <id> --module <code>=<name>` once per module code, after a component or routine doc of that module is saved. LORE rejects a code that no saved doc uses. Doc keys and paths keep the code.
+- Module names: run `lore project set <id> --module <code>=<name>` once per module code, after a component or routine doc of that module is saved. LORE rejects a code that no saved doc uses. Doc keys and paths keep the code. A name changes only the label; it never moves a doc.
 - Module paths: when two folders share a name, or a module spans a path, add `--module-path <path from the project root>` to that command. Every file under the path then resolves to the module. When no key rule or manifest gives a folder its module (`module_source` is `none`), save the folder's first doc with `module` set to that code, then register the path.
-- Register the modules of a run together, after its component docs are saved.
+- Register module paths only for folders whose `module_source` is `none`, before their docs move on: a path registered after other docs were saved would resolve later files of the same folder to a different module. In a run of a few targets, keep the modules `docs_resolve_key` returns and add names only.
 - Source tree: when one file or library holds several documented units (a library file that holds many objects, a module file), run `lore project set <id> --tree source` before the first doc. Keys of those members then keep the container (`lib/member`), so changing it later changes keys.
 - Terms: see [terms](#terms).
 - Concept map: see [concept map](#concept-map) step 5.

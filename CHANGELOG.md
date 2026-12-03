@@ -5,6 +5,16 @@ versions refer to the package, not the internal development milestones.
 
 ## [Unreleased]
 
+### Added
+
+- Benchmarks: two made-up projects (C# WinForms with SQL Server procedures, Python FastAPI) with answer keys, a run brief and a scorer weighted toward doc content (`benchmarks/`).
+
+### Fixed
+
+- The skill counts a routine's callers among all units that get their own doc, not only those documented in the current run, and treats addresses read from data rows as no connection.
+- Review guidance: column-to-result links, filter keys are not writes, module registration only when no manifest decides, PowerBuilder tokens named by the receiving column, inferred failure chains marked as such.
+- `shared_sentences` skips the change history; PowerBuilder export keeps objects whose stored text has a stray UTF-16 code unit; columns no imported schema holds stay in the mappings as plain text.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

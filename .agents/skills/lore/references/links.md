@@ -52,7 +52,7 @@ These get no connection doc:
 | A path only tests or examples call | Nothing. |
 | A file read once from a command argument; an output folder the caller passes | **입력**; **결과** of the component doc. |
 | Seed or test scripts that call the database | Nothing: they add no operation. |
-| A transport helper whose address the caller passes in | A line under the overview's **구성**. A target list that a setting declares is a connection doc. |
+| A transport helper whose address the caller passes in, or reads from a data row (an address each customer or record stores) | A line under the overview's **구성**. A target list that a setting declares is a connection doc. |
 
 These are connections:
 
