@@ -1,0 +1,82 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: local
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: lensdock
+      DB_PASSWORD: change-me-Core!23
+      DB_NAME: lensdock_core
+      METER_DB_HOST: postgres
+      METER_DB_PORT: 5432
+      METER_DB_USER: meter_rw
+      METER_DB_PASSWORD: change-me-Meter!45
+      METER_DB_NAME: meterhub_db
+      OBJECT_STORE_ENDPOINT_URL: http://objectstore:9000
+      OBJECT_STORE_ACCESS_KEY: LDKEXAMPLEACCESS01
+      OBJECT_STORE_SECRET_KEY: ldk-example-secret-0000000000
+      QUEUE_BROKER_URL: redis://redis:6379/0
+      THUMBNAIL_SERVICE_URL: http://thumbsvc:8101
+    depends_on:
+      - postgres
+      - redis
+      - objectstore
+      - thumbsvc
+
+  worker:
+    build: .
+    command: ["lensdock-worker"]
+    environment:
+      APP_ENV: local
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: lensdock
+      DB_PASSWORD: change-me-Core!23
+      DB_NAME: lensdock_core
+      METER_DB_HOST: postgres
+      METER_DB_PORT: 5432
+      METER_DB_USER: meter_rw
+      METER_DB_PASSWORD: change-me-Meter!45
+      METER_DB_NAME: meterhub_db
+      OBJECT_STORE_ENDPOINT_URL: http://objectstore:9000
+      OBJECT_STORE_ACCESS_KEY: LDKEXAMPLEACCESS01
+      OBJECT_STORE_SECRET_KEY: ldk-example-secret-0000000000
+      QUEUE_BROKER_URL: redis://redis:6379/0
+      THUMBNAIL_SERVICE_URL: http://thumbsvc:8101
+    depends_on:
+      - postgres
+      - redis
+      - objectstore
+      - thumbsvc
+
+  thumbsvc:
+    build: .
+    command: ["uvicorn", "lensdock.images.thumb_app:thumb_app", "--host", "0.0.0.0", "--port", "8101"]
+    ports:
+      - "8101:8101"
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lensdock
+      POSTGRES_PASSWORD: change-me-Core!23
+      POSTGRES_DB: lensdock_core
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  objectstore:
+    image: minio/minio:latest
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: LDKEXAMPLEACCESS01
+      MINIO_ROOT_PASSWORD: ldk-example-secret-0000000000
+    ports:
+      - "9000:9000"

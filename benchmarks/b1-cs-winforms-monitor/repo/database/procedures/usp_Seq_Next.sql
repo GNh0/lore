@@ -1,0 +1,26 @@
+IF OBJECT_ID('dbo.usp_Seq_Next', 'P') IS NOT NULL DROP PROCEDURE dbo.usp_Seq_Next;
+GO
+
+CREATE PROCEDURE dbo.usp_Seq_Next
+    @SEQ_KEY    VARCHAR(10),
+    @SEQ_DATE   CHAR(8)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @NO INT;
+
+    UPDATE dbo.TB_SEQ
+       SET @NO = LAST_NO = LAST_NO + 1
+     WHERE SEQ_KEY = @SEQ_KEY
+       AND SEQ_DATE = @SEQ_DATE;
+
+    IF @@ROWCOUNT = 0
+    BEGIN
+        SET @NO = 1;
+        INSERT INTO dbo.TB_SEQ (SEQ_KEY, SEQ_DATE, LAST_NO) VALUES (@SEQ_KEY, @SEQ_DATE, 1);
+    END
+
+    SELECT @NO AS NEXT_NO;
+END
+GO

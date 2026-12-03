@@ -1,0 +1,13 @@
+IF OBJECT_ID('dbo.usp_Measure_Purge', 'P') IS NOT NULL DROP PROCEDURE dbo.usp_Measure_Purge;
+GO
+
+CREATE PROCEDURE dbo.usp_Measure_Purge
+    @DAYS   INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DELETE FROM dbo.TB_MEASURE
+     WHERE MEAS_AT < DATEADD(DAY, -@DAYS, GETDATE());
+END
+GO

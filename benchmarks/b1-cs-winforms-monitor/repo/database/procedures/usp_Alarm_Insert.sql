@@ -1,0 +1,23 @@
+IF OBJECT_ID('dbo.usp_Alarm_Insert', 'P') IS NOT NULL DROP PROCEDURE dbo.usp_Alarm_Insert;
+GO
+
+CREATE PROCEDURE dbo.usp_Alarm_Insert
+    @ALARM_NO   VARCHAR(16),
+    @DEVICE_ID  VARCHAR(10),
+    @CH_NO      INT            = NULL,
+    @ALARM_TYPE CHAR(1),
+    @MEAS_VAL   DECIMAL(18,4)  = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @ALARM_TYPE NOT IN ('H', 'L', 'C')
+    BEGIN
+        RAISERROR(N'알 수 없는 경보 유형입니다.', 16, 1);
+        RETURN;
+    END
+
+    INSERT INTO dbo.TB_ALARM (ALARM_NO, DEVICE_ID, CH_NO, ALARM_TYPE, MEAS_VAL, OCCUR_AT, STATUS, MAIL_YN)
+    VALUES (@ALARM_NO, @DEVICE_ID, @CH_NO, @ALARM_TYPE, @MEAS_VAL, GETDATE(), 'O', 'N');
+END
+GO

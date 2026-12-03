@@ -1,0 +1,16 @@
+{
+ "units": [
+  "images.upload_image",
+  "images.delete_image",
+  "analyses.submit_analysis",
+  "analyses.retry_analysis",
+  "analyses.run_analysis",
+  "webhooks.redeliver",
+  "webhooks.deliver_delivery",
+  "worker.lensdock-worker",
+  "worker.purge_expired_images",
+  "worker.retry_failed_deliveries",
+  "admin.purge_client",
+  "admin.requeue_jobs"
+ ]
+}

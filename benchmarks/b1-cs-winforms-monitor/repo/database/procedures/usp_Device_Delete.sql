@@ -1,0 +1,22 @@
+IF OBJECT_ID('dbo.usp_Device_Delete', 'P') IS NOT NULL DROP PROCEDURE dbo.usp_Device_Delete;
+GO
+
+CREATE PROCEDURE dbo.usp_Device_Delete
+    @DEVICE_ID  VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF EXISTS (SELECT 1 FROM dbo.TB_MEASURE WHERE DEVICE_ID = @DEVICE_ID)
+    BEGIN
+        RAISERROR(N'측정 이력이 있는 장비는 삭제할 수 없습니다. 사용 중지로 변경하세요.', 16, 1);
+        RETURN;
+    END
+
+    BEGIN TRAN;
+        DELETE FROM dbo.TB_CHANNEL WHERE DEVICE_ID = @DEVICE_ID;
+        DELETE FROM dbo.TB_DEVICE WHERE DEVICE_ID = @DEVICE_ID;
+    COMMIT;
+END
+GO

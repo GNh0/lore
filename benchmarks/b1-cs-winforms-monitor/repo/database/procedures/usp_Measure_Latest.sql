@@ -1,0 +1,23 @@
+IF OBJECT_ID('dbo.usp_Measure_Latest', 'P') IS NOT NULL DROP PROCEDURE dbo.usp_Measure_Latest;
+GO
+
+CREATE PROCEDURE dbo.usp_Measure_Latest
+    @DEVICE_ID  VARCHAR(10) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT D.DEVICE_ID, D.DEVICE_NM, D.STATUS, D.LAST_SEEN_AT,
+           C.CH_NO, C.CH_NM, C.UNIT,
+           M.MEAS_VAL, M.MEAS_AT
+      FROM dbo.TB_DEVICE D
+      JOIN dbo.TB_CHANNEL C ON C.DEVICE_ID = D.DEVICE_ID AND C.USE_YN = 'Y'
+     OUTER APPLY (SELECT TOP 1 X.MEAS_VAL, X.MEAS_AT
+                    FROM dbo.TB_MEASURE X
+                   WHERE X.DEVICE_ID = C.DEVICE_ID AND X.CH_NO = C.CH_NO AND X.QUALITY = 'G'
+                   ORDER BY X.MEAS_AT DESC) M
+     WHERE D.USE_YN = 'Y'
+       AND (@DEVICE_ID IS NULL OR D.DEVICE_ID = @DEVICE_ID)
+     ORDER BY D.DEVICE_ID, C.CH_NO;
+END
+GO

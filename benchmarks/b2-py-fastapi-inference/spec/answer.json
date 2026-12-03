@@ -1,0 +1,5001 @@
+{
+ "format": "lore-benchmark/1",
+ "project": "lensdock",
+ "profile": "generic",
+ "settings": {
+  "tree": "source",
+  "modules": {
+   "images": "src/lensdock/images",
+   "analyses": "src/lensdock/analyses",
+   "webhooks": "src/lensdock/webhooks",
+   "worker": "src/lensdock/worker",
+   "admin": "src/lensdock/admin",
+   "core": "src/lensdock/core",
+   "integrations": "src/lensdock/integrations"
+  }
+ },
+ "scoring_notes": [
+  "key: router.py, cli.py, jobs.py and sender.py each hold several documented units, so LORE's rule asks for tree=source and the key is '<file name without extension>/<member>'. Under tree=module the key is the member alone: compare on the part after '/'.",
+  "module: the repository has one root pyproject.toml, so docs_resolve_key returns module_source 'none'; the expected module code is the feature folder name. main.py belongs to '_'.",
+  "inputs: request fields, message fields, arguments and options. Setting names a unit reads are listed separately in 'settings'; LORE may write them under 입력 or 개발 참고.",
+  "errors: rows with 'shared' come from a stage every route passes (auth, validation, catch-all). 'auth' rows may be replaced by one row naming a require_client routine doc.",
+  "writes and reads list only what the unit and its undocumented helpers touch. Tables reached through a documented routine (write_audit -> audit_log, next_job_no -> job_sequence, run_analysis, deliver_delivery) belong to that routine's entry.",
+  "writes[].op is insert, update or delete; column '*' with op delete means whole rows.",
+  "calls: a connection is listed for the unit that calls it directly (or through its undocumented helpers), not for callers of a documented routine.",
+  "Integration adapter callables (S3ObjectStore.*, JobQueue.*, VisionModelClient.*, ThumbnailClient.render, probe_image, send_ops_alert) are the operations of their connections. A routine doc for one of them is tolerated, not required.",
+  "units with documented=false and inside=null are unreachable code: any doc or endpoint mention of them is wrong.",
+  "units with strict=false may be scored either way.",
+  "settings: connection address settings read by an adapter (QUEUE_BROKER_URL, THUMBNAIL_SERVICE_URL, ...) belong to the connection, not to unit settings; a doc that lists them is not wrong.",
+  "Internal helpers with two or more documented callers (ImageRepository.get, hash_api_key, new_api_key, JobRepository.get_by_no, SubscriptionRepository.get_for_client) may get a routine doc: allowed, not required."
+ ],
+ "units": [
+  {
+   "id": "main.health",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "main/health",
+   "module": "_",
+   "file": "src/lensdock/main.py",
+   "member": "health",
+   "documented": true,
+   "start": "GET /healthz",
+   "inputs": [],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "DB나 대기열에 연결하지 못함",
+     "message": null,
+     "result": "503 with body {status: degraded, db, queue}"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "db/lensdock_core#연결 확인",
+    "api/queue-broker#연결 확인"
+   ],
+   "traps": [
+    "T27-public-and-prefix"
+   ]
+  },
+  {
+   "id": "images.upload_image",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/upload_image",
+   "module": "images",
+   "file": "src/lensdock/images/router.py",
+   "member": "upload_image",
+   "documented": true,
+   "start": "POST /v1/images",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "file",
+     "required": true
+    },
+    {
+     "name": "retention_days",
+     "required": false
+    },
+    {
+     "name": "label",
+     "required": false
+    }
+   ],
+   "settings": [
+    "MAX_UPLOAD_BYTES",
+    "DEFAULT_RETENTION_DAYS",
+    "MAX_RETENTION_DAYS",
+    "IMGPROBE_BIN"
+   ],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "빈 파일",
+     "message": "빈 파일입니다.",
+     "result": "400 EMPTY_FILE"
+    },
+    {
+     "condition": "파일이 MAX_UPLOAD_BYTES보다 큼",
+     "message": "파일 크기는 10MB를 넘을 수 없습니다.",
+     "result": "413 PAYLOAD_TOO_LARGE"
+    },
+    {
+     "condition": "JPEG·PNG·WebP가 아닌 형식",
+     "message": "지원하지 않는 이미지 형식입니다.",
+     "result": "415 UNSUPPORTED_MEDIA"
+    },
+    {
+     "condition": "보관 기간이 1~MAX_RETENTION_DAYS 밖",
+     "message": "보관 기간은 1일에서 365일 사이여야 합니다.",
+     "result": "400 INVALID_RETENTION"
+    },
+    {
+     "condition": "imgprobe가 이미지를 읽지 못함",
+     "message": "이미지를 읽을 수 없습니다.",
+     "result": "415 UNSUPPORTED_MEDIA"
+    },
+    {
+     "condition": "이미지 저장소에 올리지 못함(3회 시도 후)",
+     "message": "이미지 저장소에 저장하지 못했습니다.",
+     "result": "502 UPSTREAM_ERROR"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "image_asset",
+     "column": "id",
+     "value": "new uuid4 hex",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "client_id",
+     "value": "authenticated client id",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "object_key",
+     "value": "<client code>/<yyyy>/<mm>/<id><ext>",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "original_name",
+     "value": "file.filename",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "label",
+     "value": "label",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "content_type",
+     "value": "file.content_type",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "size_bytes",
+     "value": "len(file bytes)",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "width",
+     "value": "imgprobe width",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "height",
+     "value": "imgprobe height",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "sha256",
+     "value": "sha256 of file bytes",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "phash",
+     "value": "hash child result or NULL",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "status",
+     "value": "A",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "expires_at",
+     "value": "now + retention_days",
+     "op": "insert"
+    },
+    {
+     "table": "image_asset",
+     "column": "created_at",
+     "value": "now",
+     "op": "insert"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status",
+      "code"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "client_id",
+      "sha256",
+      "status"
+     ]
+    }
+   ],
+   "transaction": "One commit after the image_asset insert. The object is stored before the commit and is not removed if the commit fails; the thumbnail message is enqueued after the commit.",
+   "calls": [
+    "process/imgprobe#이미지 정보 읽기",
+    "api/object-store#이미지 올리기",
+    "api/queue-broker#작업 메시지 넣기"
+   ],
+   "traps": [
+    "T16-uncaught-enqueue",
+    "T18-uncaught-probe-binary",
+    "T23-stdio-vs-network",
+    "T25-misleading-names",
+    "T28-retry-decorator",
+    "T29-boundaries",
+    "T05-readme-limits",
+    "T11-shared-table"
+   ],
+   "note": "Duplicate sha256 of an active image returns 200 with duplicate=true and writes nothing (a result, not an error). imgprobe binary missing -> FileNotFoundError is not caught -> 500 row. A queue failure here is caught and only logged."
+  },
+  {
+   "id": "images.list_images",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/list_images",
+   "module": "images",
+   "file": "src/lensdock/images/router.py",
+   "member": "list_images",
+   "documented": true,
+   "start": "GET /v1/images",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "status",
+     "required": false
+    },
+    {
+     "name": "limit",
+     "required": false
+    },
+    {
+     "name": "offset",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "client_id",
+      "status",
+      "created_at"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T11-shared-table"
+   ]
+  },
+  {
+   "id": "images.get_image",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/get_image",
+   "module": "images",
+   "file": "src/lensdock/images/router.py",
+   "member": "get_image",
+   "documented": true,
+   "start": "GET /v1/images/{image_id}",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "image_id",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "이미지가 없거나 삭제·만료되었거나 다른 고객의 것",
+     "message": "이미지를 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "id",
+      "client_id",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "image_id"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T08-inheritance-repository"
+   ]
+  },
+  {
+   "id": "images.get_image_download",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/get_image_download",
+   "module": "images",
+   "file": "src/lensdock/images/router.py",
+   "member": "get_image_download",
+   "documented": true,
+   "start": "GET /v1/images/{image_id}/download",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "image_id",
+     "required": true
+    },
+    {
+     "name": "variant",
+     "required": false
+    },
+    {
+     "name": "expires_in",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "이미지가 없거나 삭제·만료되었거나 다른 고객의 것",
+     "message": "이미지를 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "보관 기간(expires_at)이 지남",
+     "message": "보관 기간이 지난 이미지입니다.",
+     "result": "410 GONE"
+    },
+    {
+     "condition": "썸네일을 요청했지만 아직 없음",
+     "message": "썸네일이 아직 준비되지 않았습니다.",
+     "result": "404 THUMB_NOT_READY"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "id",
+      "client_id",
+      "status",
+      "expires_at",
+      "object_key",
+      "thumb_key"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "api/object-store#내려받기 주소 만들기"
+   ],
+   "traps": [
+    "T25-misleading-names",
+    "T08-inheritance-repository"
+   ],
+   "note": "Returns {url, expires_in}; never the image bytes."
+  },
+  {
+   "id": "images.delete_image",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/delete_image",
+   "module": "images",
+   "file": "src/lensdock/images/router.py",
+   "member": "delete_image",
+   "documented": true,
+   "start": "DELETE /v1/images/{image_id}",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "image_id",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "이미지가 없거나 삭제·만료되었거나 다른 고객의 것",
+     "message": "이미지를 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "대기(Q)·처리 중(R) 분석이 있는 이미지",
+     "message": "분석이 진행 중인 이미지는 삭제할 수 없습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "image_asset",
+     "column": "status",
+     "value": "D",
+     "op": "update"
+    },
+    {
+     "table": "image_asset",
+     "column": "deleted_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "id",
+      "client_id",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "image_id",
+      "status"
+     ]
+    }
+   ],
+   "transaction": "One commit after the soft-delete update. write_audit commits its own transaction before the 409 check, so the audit row stays when the delete is refused.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": [
+    "T08-inheritance-repository",
+    "T15-audit-outside-tx",
+    "T12-code-meaning",
+    "T11-shared-table"
+   ],
+   "note": "Soft delete: no row is deleted and the stored object is kept."
+  },
+  {
+   "id": "images.render_thumbnail",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "thumb_app/render_thumbnail",
+   "module": "images",
+   "file": "src/lensdock/images/thumb_app.py",
+   "member": "render_thumbnail",
+   "documented": true,
+   "start": "POST /render (thumbnail sidecar app thumb_app, separate process)",
+   "inputs": [
+    {
+     "name": "request body",
+     "required": true
+    },
+    {
+     "name": "max_edge",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "본문이 비어 있음",
+     "message": "빈 요청입니다.",
+     "result": "400 {detail}"
+    },
+    {
+     "condition": "이미지로 읽을 수 없는 본문",
+     "message": "지원하지 않는 이미지 형식입니다.",
+     "result": "415 {detail}"
+    },
+    {
+     "condition": "max_edge가 16~1024 밖",
+     "message": null,
+     "result": "422 FastAPI default {detail: [...]}"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T23-stdio-vs-network",
+    "T31-handler-shapes"
+   ],
+   "note": "Other side of connection api/thumbnail. No authentication, no custom exception handlers."
+  },
+  {
+   "id": "analyses.submit_analysis",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/submit_analysis",
+   "module": "analyses",
+   "file": "src/lensdock/analyses/router.py",
+   "member": "submit_analysis",
+   "documented": true,
+   "start": "POST /v1/analyses",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "image_id",
+     "required": true
+    },
+    {
+     "name": "model_code",
+     "required": true
+    },
+    {
+     "name": "priority",
+     "required": false
+    },
+    {
+     "name": "wait",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "이미지가 없거나 삭제·만료되었거나 다른 고객의 것",
+     "message": "이미지를 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "모델이 없거나 사용 중지됨",
+     "message": "지원하지 않는 모델입니다.",
+     "result": "400 UNKNOWN_MODEL"
+    },
+    {
+     "condition": "이번 달 사용 건수가 한도 이상",
+     "message": "이번 달 분석 한도를 초과했습니다.",
+     "result": "429 QUOTA_EXCEEDED"
+    },
+    {
+     "condition": "같은 이미지·모델의 대기/처리 중 분석이 있음",
+     "message": "이미 진행 중인 분석이 있습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "analysis_job",
+     "column": "job_no",
+     "value": "next_job_no() result",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "client_id",
+     "value": "authenticated client id",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "image_id",
+     "value": "image_id",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "model_code",
+     "value": "model_code",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "status",
+     "value": "Q",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "priority",
+     "value": "priority",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "attempt",
+     "value": "0",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "callback_state",
+     "value": "N",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "requested_at",
+     "value": "now",
+     "op": "insert"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status",
+      "monthly_quota"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "id",
+      "client_id",
+      "status"
+     ]
+    },
+    {
+     "table": "model_catalog",
+     "columns": [
+      "code",
+      "enabled"
+     ]
+    },
+    {
+     "table": "quota_override",
+     "columns": [
+      "client_id",
+      "monthly_limit",
+      "valid_until"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "client_id",
+      "requested_at",
+      "status",
+      "image_id",
+      "model_code"
+     ]
+    }
+   ],
+   "transaction": "The job insert is committed once. next_job_no commits its own transaction before the quota and duplicate checks (a 429 or 409 leaves a number gap). write_audit commits on its own after the job commit. The enqueue is after the commit and its failure is not caught: 500 with the job left in Q.",
+   "calls": [
+    "core.next_job_no",
+    "core.write_audit",
+    "analyses.run_analysis",
+    "api/queue-broker#작업 메시지 넣기"
+   ],
+   "traps": [
+    "T09-inheritance-error-status",
+    "T13-numbering-outside-tx",
+    "T16-uncaught-enqueue",
+    "T21-undeclared-tables",
+    "T29-boundaries",
+    "T11-shared-table",
+    "T12-code-meaning"
+   ],
+   "note": "202 when queued, 200 with results when wait=true (run_analysis runs in the request). monthly_quota 0 means unlimited; a quota_override row replaces the client's quota. Jobs with status C do not count toward usage."
+  },
+  {
+   "id": "analyses.get_analysis",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/get_analysis",
+   "module": "analyses",
+   "file": "src/lensdock/analyses/router.py",
+   "member": "get_analysis",
+   "documented": true,
+   "start": "GET /v1/analyses/{job_no}",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "job_no",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "분석 번호가 없거나 다른 고객의 것",
+     "message": "분석 작업을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "job_no",
+      "client_id"
+     ]
+    },
+    {
+     "table": "analysis_result",
+     "columns": [
+      "job_id",
+      "rank"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T12-code-meaning",
+    "T11-shared-table"
+   ],
+   "note": "Results are returned only for status D. status_name shows every C as 취소."
+  },
+  {
+   "id": "analyses.list_analyses",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/list_analyses",
+   "module": "analyses",
+   "file": "src/lensdock/analyses/router.py",
+   "member": "list_analyses",
+   "documented": true,
+   "start": "GET /v1/analyses",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "status",
+     "required": false
+    },
+    {
+     "name": "image_id",
+     "required": false
+    },
+    {
+     "name": "limit",
+     "required": false
+    },
+    {
+     "name": "offset",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "client_id",
+      "status",
+      "image_id",
+      "requested_at"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T11-shared-table"
+   ]
+  },
+  {
+   "id": "analyses.cancel_analysis",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/cancel_analysis",
+   "module": "analyses",
+   "file": "src/lensdock/analyses/router.py",
+   "member": "cancel_analysis",
+   "documented": true,
+   "start": "POST /v1/analyses/{job_no}/cancel",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "job_no",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "분석 번호가 없거나 다른 고객의 것",
+     "message": "분석 작업을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "대기(Q) 상태가 아닌 작업",
+     "message": "대기 중인 작업만 취소할 수 있습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "analysis_job",
+     "column": "status",
+     "value": "C",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_code",
+     "value": "CANCELED",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "finished_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "job_no",
+      "client_id",
+      "status"
+     ]
+    }
+   ],
+   "transaction": "One commit after the update; write_audit follows in its own transaction.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": [
+    "T04-comment-vs-code",
+    "T12-code-meaning",
+    "T11-shared-table"
+   ],
+   "note": "A running job cannot be canceled although the docstring and README say so."
+  },
+  {
+   "id": "analyses.retry_analysis",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/retry_analysis",
+   "module": "analyses",
+   "file": "src/lensdock/analyses/router.py",
+   "member": "retry_analysis",
+   "documented": true,
+   "start": "POST /v1/analyses/{job_no}/retry",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "job_no",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "분석 번호가 없거나 다른 고객의 것",
+     "message": "분석 작업을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "실패(F)·취소(C)가 아닌 작업",
+     "message": "실패하거나 취소된 작업만 다시 요청할 수 있습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "이미지가 삭제·만료됨",
+     "message": "이미지가 삭제되어 다시 요청할 수 없습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "analysis_job",
+     "column": "job_no",
+     "value": "next_job_no() result",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "client_id",
+     "value": "old job client_id",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "image_id",
+     "value": "old job image_id",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "model_code",
+     "value": "old job model_code",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "priority",
+     "value": "old job priority",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "status",
+     "value": "Q",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "attempt",
+     "value": "0",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "callback_state",
+     "value": "N",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "retry_of",
+     "value": "old job id",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_job",
+     "column": "requested_at",
+     "value": "now",
+     "op": "insert"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "job_no",
+      "client_id",
+      "status"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "id",
+      "client_id",
+      "status"
+     ]
+    }
+   ],
+   "transaction": "One commit after the insert of the new job; next_job_no commits on its own before it. The enqueue follows the commit and is not caught.",
+   "calls": [
+    "core.next_job_no",
+    "api/queue-broker#작업 메시지 넣기"
+   ],
+   "traps": [
+    "T30-retry-inconsistency",
+    "T13-numbering-outside-tx",
+    "T16-uncaught-enqueue",
+    "T21-undeclared-tables",
+    "T11-shared-table"
+   ],
+   "note": "Creates a new row; the old job is unchanged. No quota check, no audit."
+  },
+  {
+   "id": "analyses.list_models",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/list_models",
+   "module": "analyses",
+   "file": "src/lensdock/analyses/router.py",
+   "member": "list_models",
+   "documented": true,
+   "start": "GET /v1/models",
+   "inputs": [],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "model_catalog",
+     "columns": [
+      "code",
+      "name",
+      "max_pixels",
+      "enabled"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T27-public-and-prefix"
+   ],
+   "note": "No authentication: no X-Api-Key input and no auth error rows."
+  },
+  {
+   "id": "analyses.submit_analysis_v0",
+   "kind": 2,
+   "doc_type": null,
+   "key": null,
+   "module": "analyses",
+   "file": "src/lensdock/analyses/router.py",
+   "member": "submit_analysis_v0",
+   "documented": false,
+   "inside": null,
+   "start": "POST /v0/analyze on legacy_router, which is never included",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T01-unreachable-route"
+   ],
+   "note": "Unreachable: not a doc unit and not mentioned as an endpoint. README statement 3 is wrong."
+  },
+  {
+   "id": "analyses.run_analysis",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "runner/run_analysis",
+   "module": "analyses",
+   "file": "src/lensdock/analyses/runner.py",
+   "member": "run_analysis",
+   "documented": true,
+   "start": "Called by the worker handler handle_analysis_job, by submit_analysis (wait=true) and by CLI run-job",
+   "inputs": [
+    {
+     "name": "db",
+     "required": true
+    },
+    {
+     "name": "job_id",
+     "required": true
+    }
+   ],
+   "settings": [
+    "METER_ENABLED"
+   ],
+   "errors": [
+    {
+     "condition": "job_id에 해당하는 작업이 없음",
+     "message": "분석 작업을 찾을 수 없습니다.",
+     "result": "NotFoundError raised"
+    },
+    {
+     "condition": "처리 중 목록에 없는 예외(후처리 오류, DB 오류 등)",
+     "message": null,
+     "result": "exception propagates; job stays R until reap_stale_jobs"
+    }
+   ],
+   "writes": [
+    {
+     "table": "analysis_job",
+     "column": "status",
+     "value": "R, then D / F / back to Q",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "started_at",
+     "value": "now (NULL on requeue)",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "attempt",
+     "value": "attempt + 1",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "finished_at",
+     "value": "now",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "external_ref",
+     "value": "vision response request_id",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_code",
+     "value": "failure code or NULL",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_message",
+     "value": "failure message or NULL",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "callback_state",
+     "value": "P when a delivery row was created, else N",
+     "op": "update"
+    },
+    {
+     "table": "analysis_result",
+     "column": "job_id",
+     "value": "job id",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_result",
+     "column": "rank",
+     "value": "index + 1",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_result",
+     "column": "label",
+     "value": "prediction label",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_result",
+     "column": "score",
+     "value": "prediction score rounded to 4",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_result",
+     "column": "bbox",
+     "value": "JSON of prediction box or NULL",
+     "op": "insert"
+    },
+    {
+     "table": "analysis_result",
+     "column": "created_at",
+     "value": "now",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "subscription_id",
+     "value": "each active subscription for the event",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "job_id",
+     "value": "job id",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "event",
+     "value": "analysis.completed or analysis.failed",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "payload",
+     "value": "JSON payload",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "status",
+     "value": "P",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "attempt",
+     "value": "0",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "created_at",
+     "value": "now",
+     "op": "insert"
+    },
+    {
+     "table": "usage_ledger",
+     "column": "client_code",
+     "value": "client code",
+     "op": "insert"
+    },
+    {
+     "table": "usage_ledger",
+     "column": "job_no",
+     "value": "job_no",
+     "op": "insert"
+    },
+    {
+     "table": "usage_ledger",
+     "column": "model_code",
+     "value": "model_code",
+     "op": "insert"
+    },
+    {
+     "table": "usage_ledger",
+     "column": "units",
+     "value": "vision response units or 1",
+     "op": "insert"
+    },
+    {
+     "table": "usage_ledger",
+     "column": "occurred_at",
+     "value": "now",
+     "op": "insert"
+    }
+   ],
+   "reads": [
+    {
+     "table": "analysis_job",
+     "columns": [
+      "id",
+      "status",
+      "attempt"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "status",
+      "object_key",
+      "content_type",
+      "width",
+      "height"
+     ]
+    },
+    {
+     "table": "model_catalog",
+     "columns": [
+      "enabled",
+      "provider_model",
+      "postprocessor",
+      "max_pixels"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "client_id",
+      "status",
+      "events"
+     ]
+    },
+    {
+     "table": "client_app",
+     "columns": [
+      "code"
+     ]
+    }
+   ],
+   "transaction": "Two commits on the caller's session: first when the job becomes R, second with the results, final status and delivery rows together. Enqueues and the usage insert (own transaction on meterhub, failure only logged) come after the second commit. An unhandled exception between the commits leaves the job in R.",
+   "calls": [
+    "api/object-store#이미지 내려받기",
+    "api/vision-model#이미지 추론 요청",
+    "api/queue-broker#작업 메시지 넣기",
+    "db/meterhub#사용량 기록 넣기"
+   ],
+   "traps": [
+    "T07-reflective-call",
+    "T17-uncaught-run",
+    "T20-second-db",
+    "T21-undeclared-tables",
+    "T12-code-meaning",
+    "T11-shared-table",
+    "T29-boundaries"
+   ],
+   "note": "Model/store failures are results (status F + error_code), not errors: IMAGE_GONE, MODEL_DISABLED, TOO_LARGE, STORE_ERROR, RATE_LIMITED (at attempt 3; earlier attempts requeue as Q), MODEL_TIMEOUT, MODEL_REJECTED or the upstream code, MODEL_ERROR. A job that is not Q is returned unchanged. The postprocessor is chosen by getattr from model_catalog.postprocessor: unresolved target (unknown); candidates post_labels, post_boxes, post_ocr. usage_ledger is in db/meterhub."
+  },
+  {
+   "id": "webhooks.create_subscription",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/create_subscription",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/router.py",
+   "member": "create_subscription",
+   "documented": true,
+   "start": "POST /v1/webhooks",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "target_url",
+     "required": true
+    },
+    {
+     "name": "events",
+     "required": false
+    },
+    {
+     "name": "secret",
+     "required": false
+    }
+   ],
+   "settings": [
+    "APP_ENV"
+   ],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "https가 아닌 주소(local 환경 제외)",
+     "message": "웹훅 주소는 https여야 합니다.",
+     "result": "400 INSECURE_URL"
+    },
+    {
+     "condition": "허용되지 않은 이벤트 이름",
+     "message": "지원하지 않는 이벤트입니다: <event>",
+     "result": "400 UNKNOWN_EVENT"
+    },
+    {
+     "condition": "이벤트 목록이 비어 있음",
+     "message": "이벤트를 하나 이상 지정해야 합니다.",
+     "result": "400 NO_EVENTS"
+    },
+    {
+     "condition": "고객의 웹훅이 이미 5개",
+     "message": "웹훅은 고객당 5개까지 등록할 수 있습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "같은 주소가 이미 등록됨",
+     "message": "이미 등록된 웹훅 주소입니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "webhook_subscription",
+     "column": "client_id",
+     "value": "authenticated client id",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "target_url",
+     "value": "target_url",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "secret",
+     "value": "secret or generated token",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "events",
+     "value": "events joined with comma",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "status",
+     "value": "A",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "fail_count",
+     "value": "0",
+     "op": "insert"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "created_at",
+     "value": "now",
+     "op": "insert"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "client_id",
+      "target_url"
+     ]
+    }
+   ],
+   "transaction": "One commit after the insert; write_audit follows in its own transaction.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": [
+    "T26-not-connections",
+    "T29-boundaries"
+   ],
+   "note": "The secret is returned only in this response."
+  },
+  {
+   "id": "webhooks.list_subscriptions",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/list_subscriptions",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/router.py",
+   "member": "list_subscriptions",
+   "documented": true,
+   "start": "GET /v1/webhooks",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "client_id"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": []
+  },
+  {
+   "id": "webhooks.update_subscription",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/update_subscription",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/router.py",
+   "member": "update_subscription",
+   "documented": true,
+   "start": "PATCH /v1/webhooks/{sub_id}",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "sub_id",
+     "required": true
+    },
+    {
+     "name": "target_url",
+     "required": false
+    },
+    {
+     "name": "events",
+     "required": false
+    },
+    {
+     "name": "status",
+     "required": false
+    }
+   ],
+   "settings": [
+    "APP_ENV"
+   ],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "웹훅이 없거나 다른 고객의 것",
+     "message": "웹훅을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "바꿀 항목을 하나도 보내지 않음",
+     "message": "변경할 항목이 없습니다.",
+     "result": "400 NOTHING_TO_UPDATE"
+    },
+    {
+     "condition": "status가 A·P가 아님",
+     "message": "상태는 A 또는 P만 지정할 수 있습니다.",
+     "result": "400 INVALID_STATUS"
+    },
+    {
+     "condition": "https가 아닌 주소(local 환경 제외)",
+     "message": "웹훅 주소는 https여야 합니다.",
+     "result": "400 INSECURE_URL"
+    },
+    {
+     "condition": "허용되지 않은 이벤트 이름",
+     "message": "지원하지 않는 이벤트입니다: <event>",
+     "result": "400 UNKNOWN_EVENT"
+    },
+    {
+     "condition": "이벤트 목록이 비어 있음",
+     "message": "이벤트를 하나 이상 지정해야 합니다.",
+     "result": "400 NO_EVENTS"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "webhook_subscription",
+     "column": "target_url",
+     "value": "target_url",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "events",
+     "value": "events joined with comma",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "status",
+     "value": "status",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "fail_count",
+     "value": "0 when status becomes A",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "updated_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "id",
+      "client_id"
+     ]
+    }
+   ],
+   "transaction": "One commit.",
+   "calls": [],
+   "traps": [
+    "T12-code-meaning"
+   ]
+  },
+  {
+   "id": "webhooks.delete_subscription",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/delete_subscription",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/router.py",
+   "member": "delete_subscription",
+   "documented": true,
+   "start": "DELETE /v1/webhooks/{sub_id}",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "sub_id",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "웹훅이 없거나 다른 고객의 것",
+     "message": "웹훅을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "webhook_subscription",
+     "column": "*",
+     "value": "row deleted",
+     "op": "delete"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "*",
+     "value": "rows deleted by ORM cascade",
+     "op": "delete"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "id",
+      "client_id"
+     ]
+    }
+   ],
+   "transaction": "One commit; write_audit follows in its own transaction.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": [
+    "T08-inheritance-repository",
+    "T10-orm-cascade"
+   ],
+   "note": "Hard delete through the inherited BaseRepository.delete; the delivery rows go with it by cascade."
+  },
+  {
+   "id": "webhooks.list_deliveries",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/list_deliveries",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/router.py",
+   "member": "list_deliveries",
+   "documented": true,
+   "start": "GET /v1/webhooks/{sub_id}/deliveries",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "sub_id",
+     "required": true
+    },
+    {
+     "name": "status",
+     "required": false
+    },
+    {
+     "name": "limit",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "웹훅이 없거나 다른 고객의 것",
+     "message": "웹훅을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "id",
+      "client_id"
+     ]
+    },
+    {
+     "table": "webhook_delivery",
+     "columns": [
+      "subscription_id",
+      "status",
+      "created_at"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "job_no"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": []
+  },
+  {
+   "id": "webhooks.redeliver",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/redeliver",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/router.py",
+   "member": "redeliver",
+   "documented": true,
+   "start": "POST /v1/webhooks/deliveries/{delivery_id}/redeliver",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "delivery_id",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "전송 기록이 없거나 다른 고객의 것",
+     "message": "전송 기록을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "실패(F)·포기(D)가 아닌 전송",
+     "message": "실패한 전송만 다시 보낼 수 있습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "웹훅이 활성(A)이 아님",
+     "message": "중지된 웹훅으로는 다시 보낼 수 없습니다.",
+     "result": "409 CONFLICT"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [
+    {
+     "table": "webhook_delivery",
+     "column": "status",
+     "value": "P",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "attempt",
+     "value": "0",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "next_retry_at",
+     "value": "NULL",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "last_error",
+     "value": "NULL",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_delivery",
+     "columns": [
+      "id",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "client_id",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "id",
+      "job_no"
+     ]
+    }
+   ],
+   "transaction": "One commit, then the enqueue (not caught).",
+   "calls": [
+    "api/queue-broker#작업 메시지 넣기"
+   ],
+   "traps": [
+    "T16-uncaught-enqueue",
+    "T12-code-meaning"
+   ]
+  },
+  {
+   "id": "webhooks.send_test_event",
+   "kind": 2,
+   "doc_type": "component",
+   "key": "router/send_test_event",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/router.py",
+   "member": "send_test_event",
+   "documented": true,
+   "start": "POST /v1/webhooks/{sub_id}/test",
+   "inputs": [
+    {
+     "name": "X-Api-Key",
+     "required": true
+    },
+    {
+     "name": "sub_id",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "API 키 헤더가 없음",
+     "message": "API 키가 필요합니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "등록되지 않은 API 키",
+     "message": "유효하지 않은 API 키입니다.",
+     "result": "401 UNAUTHORIZED",
+     "shared": "auth"
+    },
+    {
+     "condition": "고객 상태가 사용(A)이 아님",
+     "message": "사용이 중지된 고객입니다.",
+     "result": "403 FORBIDDEN",
+     "shared": "auth"
+    },
+    {
+     "condition": "웹훅이 없거나 다른 고객의 것",
+     "message": "웹훅을 찾을 수 없습니다.",
+     "result": "404 NOT_FOUND"
+    },
+    {
+     "condition": "요청 값이 선언한 형식이나 범위에 맞지 않음",
+     "message": "요청 값이 올바르지 않습니다.",
+     "result": "422 INVALID_REQUEST",
+     "shared": "validation"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "서버 오류가 발생했습니다.",
+     "result": "500 INTERNAL",
+     "shared": "catch-all"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "api_key_hash",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "id",
+      "client_id",
+      "target_url",
+      "secret"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "webhooks.post_signed"
+   ],
+   "traps": [
+    "T26-not-connections"
+   ],
+   "note": "A transport failure is a 200 result {delivered: false, error}, not an error row. Nothing is written; subscription status is not checked."
+  },
+  {
+   "id": "webhooks.post_signed",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "sender/post_signed",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/sender.py",
+   "member": "post_signed",
+   "documented": true,
+   "start": "Called by deliver_delivery and by send_test_event (WebhookService.send_test)",
+   "inputs": [
+    {
+     "name": "target_url",
+     "required": true
+    },
+    {
+     "name": "secret",
+     "required": true,
+     "note": "positional without a default; None is allowed as a value"
+    },
+    {
+     "name": "event",
+     "required": true
+    },
+    {
+     "name": "payload",
+     "required": true
+    },
+    {
+     "name": "timeout",
+     "required": false
+    }
+   ],
+   "settings": [
+    "WEBHOOK_TIMEOUT_SECONDS"
+   ],
+   "errors": [
+    {
+     "condition": "연결 실패나 시간 초과",
+     "message": null,
+     "result": "httpx.HTTPError propagates to the caller"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T22-test-only",
+    "T26-not-connections"
+   ],
+   "note": "transport is a test-only argument: not an input row. Signature header only when secret is set. The POST goes to an address stored per client in webhook_subscription.target_url: no connection doc."
+  },
+  {
+   "id": "webhooks.deliver_delivery",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "sender/deliver_delivery",
+   "module": "webhooks",
+   "file": "src/lensdock/webhooks/sender.py",
+   "member": "deliver_delivery",
+   "documented": true,
+   "start": "Called by the worker handler handle_webhook_delivery and by CLI redeliver-dead",
+   "inputs": [
+    {
+     "name": "db",
+     "required": true
+    },
+    {
+     "name": "delivery_id",
+     "required": true
+    }
+   ],
+   "settings": [
+    "WEBHOOK_MAX_ATTEMPTS"
+   ],
+   "errors": [
+    {
+     "condition": "delivery_id에 해당하는 전송 기록이 없음",
+     "message": "전송 기록을 찾을 수 없습니다.",
+     "result": "NotFoundError raised"
+    }
+   ],
+   "writes": [
+    {
+     "table": "webhook_delivery",
+     "column": "status",
+     "value": "S / F / D",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "attempt",
+     "value": "attempt + 1",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "response_code",
+     "value": "HTTP status or NULL",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "last_error",
+     "value": "error text, 'HTTP <code>', 'subscription inactive' or NULL",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "next_retry_at",
+     "value": "now + 30s * 2^(attempt-1)",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "delivered_at",
+     "value": "now on success",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "fail_count",
+     "value": "0 on success, +1 when a delivery goes dead",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "status",
+     "value": "D on HTTP 410",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "callback_state",
+     "value": "S on success, F when given up",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "webhook_delivery",
+     "columns": [
+      "id",
+      "status",
+      "attempt",
+      "payload",
+      "event"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "status",
+      "target_url",
+      "secret",
+      "fail_count"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "id"
+     ]
+    }
+   ],
+   "transaction": "One commit at the end on the caller's session (or the early commit when the subscription is inactive).",
+   "calls": [
+    "webhooks.post_signed"
+   ],
+   "traps": [
+    "T12-code-meaning",
+    "T29-boundaries",
+    "T05-readme-limits",
+    "T11-shared-table"
+   ],
+   "note": "A failed HTTP delivery is a returned status, not an error. Dead on the WEBHOOK_MAX_ATTEMPTS-th failed attempt (attempt >= 5) or at once on 410."
+  },
+  {
+   "id": "worker.lensdock-worker",
+   "kind": 5,
+   "doc_type": "component",
+   "key": "lensdock-worker",
+   "module": "worker",
+   "file": "src/lensdock/worker/main.py",
+   "member": "main",
+   "documented": true,
+   "start": "Console script lensdock-worker (pyproject [project.scripts]); consumes the Redis list named by JOB_QUEUE_KEY",
+   "inputs": [
+    {
+     "name": "type",
+     "required": true
+    },
+    {
+     "name": "job_id",
+     "required": false
+    },
+    {
+     "name": "delivery_id",
+     "required": false
+    },
+    {
+     "name": "image_id",
+     "required": false
+    }
+   ],
+   "settings": [
+    "JOB_QUEUE_KEY",
+    "DEAD_LETTER_DIR",
+    "THUMBNAIL_MAX_EDGE"
+   ],
+   "errors": [
+    {
+     "condition": "등록되지 않은 type의 메시지",
+     "message": null,
+     "result": "logged; one line in the dead-letter file with reason 'unknown type'; message dropped"
+    },
+    {
+     "condition": "핸들러가 예외를 냄(필드 누락, 대상 없음, 저장소·썸네일 서비스 오류 등)",
+     "message": null,
+     "result": "traceback logged; one line in the dead-letter file; message dropped; loop continues"
+    },
+    {
+     "condition": "대기열에서 메시지를 꺼내지 못함",
+     "message": null,
+     "result": "redis.RedisError not caught; process ends"
+    }
+   ],
+   "writes": [
+    {
+     "table": "image_asset",
+     "column": "thumb_key",
+     "value": "thumbs/<image id>.jpg",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "image_asset",
+     "columns": [
+      "id",
+      "status",
+      "thumb_key",
+      "object_key",
+      "content_type"
+     ]
+    }
+   ],
+   "transaction": "One session per message. The thumbnail handler commits once; run_analysis and deliver_delivery commit as their own docs describe. A popped message is never put back.",
+   "calls": [
+    "api/queue-broker#작업 메시지 꺼내기",
+    "analyses.run_analysis",
+    "webhooks.deliver_delivery",
+    "api/object-store#이미지 내려받기",
+    "api/object-store#이미지 올리기",
+    "api/thumbnail#썸네일 만들기"
+   ],
+   "traps": [
+    "T06-dict-dispatch",
+    "T17-uncaught-run",
+    "T23-stdio-vs-network",
+    "T26-not-connections"
+   ],
+   "note": "kind 5 (queue subscription) wins over kind 6 (manifest executable); kind 6 is acceptable. Dispatch through the literal dict HANDLERS resolves to exactly three handlers (observed). The scheduler thread is started here; each scheduled job is its own unit. The dead-letter folder is the program's own state."
+  },
+  {
+   "id": "worker.handle_analysis_job",
+   "kind": 14,
+   "doc_type": null,
+   "key": null,
+   "module": "worker",
+   "file": "src/lensdock/worker/handlers.py",
+   "member": "handle_analysis_job",
+   "documented": false,
+   "inside": "worker.lensdock-worker",
+   "start": "HANDLERS['analysis.run'] in worker/main.py",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "analyses.run_analysis"
+   ],
+   "traps": [
+    "T06-dict-dispatch"
+   ]
+  },
+  {
+   "id": "worker.handle_webhook_delivery",
+   "kind": 14,
+   "doc_type": null,
+   "key": null,
+   "module": "worker",
+   "file": "src/lensdock/worker/handlers.py",
+   "member": "handle_webhook_delivery",
+   "documented": false,
+   "inside": "worker.lensdock-worker",
+   "start": "HANDLERS['webhook.deliver'] in worker/main.py",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "webhooks.deliver_delivery"
+   ],
+   "traps": [
+    "T06-dict-dispatch"
+   ]
+  },
+  {
+   "id": "worker.handle_thumbnail",
+   "kind": 14,
+   "doc_type": null,
+   "key": null,
+   "module": "worker",
+   "file": "src/lensdock/worker/handlers.py",
+   "member": "handle_thumbnail",
+   "documented": false,
+   "inside": "worker.lensdock-worker",
+   "start": "HANDLERS['image.thumbnail'] in worker/main.py",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "api/object-store#이미지 내려받기",
+    "api/thumbnail#썸네일 만들기",
+    "api/object-store#이미지 올리기"
+   ],
+   "traps": [
+    "T06-dict-dispatch"
+   ]
+  },
+  {
+   "id": "worker.sync_quota_overrides",
+   "kind": 4,
+   "doc_type": null,
+   "key": null,
+   "module": "worker",
+   "file": "src/lensdock/worker/jobs.py",
+   "member": "sync_quota_overrides",
+   "documented": false,
+   "inside": null,
+   "start": "none: its add_job line is commented out",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T02-unreachable-code"
+   ],
+   "note": "Never registered and never called: not a doc unit, not a scheduled job."
+  },
+  {
+   "id": "worker.purge_expired_images",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "jobs/purge_expired_images",
+   "module": "worker",
+   "file": "src/lensdock/worker/jobs.py",
+   "member": "purge_expired_images",
+   "documented": true,
+   "start": "Scheduler cron: every day 03:10 Asia/Seoul",
+   "inputs": [],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "이미지 저장소에서 객체를 지우지 못함",
+     "message": null,
+     "result": "logged and counted as failed; that image keeps its status; the run continues"
+    }
+   ],
+   "writes": [
+    {
+     "table": "image_asset",
+     "column": "status",
+     "value": "X",
+     "op": "update"
+    },
+    {
+     "table": "image_asset",
+     "column": "deleted_at",
+     "value": "now when empty",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "image_asset",
+     "columns": [
+      "status",
+      "expires_at",
+      "object_key",
+      "thumb_key"
+     ]
+    }
+   ],
+   "transaction": "One commit per image; a stop in the middle keeps the images already done.",
+   "calls": [
+    "api/object-store#이미지 삭제"
+   ],
+   "traps": [
+    "T03-readme-schedule",
+    "T12-code-meaning",
+    "T29-boundaries",
+    "T11-shared-table"
+   ],
+   "note": "Selects status D, or status A with expires_at < now; at most 500 per run. README says 02:00 and CLEANUP_HOUR; the code is fixed at 03:10 and never reads CLEANUP_HOUR."
+  },
+  {
+   "id": "worker.reap_stale_jobs",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "jobs/reap_stale_jobs",
+   "module": "worker",
+   "file": "src/lensdock/worker/jobs.py",
+   "member": "reap_stale_jobs",
+   "documented": true,
+   "start": "Scheduler interval: every 5 minutes",
+   "inputs": [],
+   "settings": [
+    "STALE_RUNNING_MINUTES",
+    "ORPHAN_QUEUED_MINUTES"
+   ],
+   "errors": [
+    {
+     "condition": "대기열에 다시 넣지 못함",
+     "message": null,
+     "result": "redis.RedisError propagates to the scheduler; the run's updates are not committed"
+    }
+   ],
+   "writes": [
+    {
+     "table": "analysis_job",
+     "column": "status",
+     "value": "C",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_code",
+     "value": "TIMEOUT",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_message",
+     "value": "처리 시간이 초과되어 종료되었습니다.",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "finished_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "analysis_job",
+     "columns": [
+      "status",
+      "started_at",
+      "requested_at"
+     ]
+    }
+   ],
+   "transaction": "One commit at the end, after the updates and the enqueues.",
+   "calls": [
+    "api/queue-broker#작업 메시지 넣기"
+   ],
+   "traps": [
+    "T12-code-meaning",
+    "T17-uncaught-run",
+    "T11-shared-table"
+   ],
+   "note": "C here means closed by timeout, not canceled by the client. No webhook event is created. Orphan Q jobs are only enqueued again."
+  },
+  {
+   "id": "worker.retry_failed_deliveries",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "jobs/retry_failed_deliveries",
+   "module": "worker",
+   "file": "src/lensdock/worker/jobs.py",
+   "member": "retry_failed_deliveries",
+   "documented": true,
+   "start": "Scheduler interval: every 1 minute",
+   "inputs": [],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "대기열에 넣지 못함",
+     "message": null,
+     "result": "redis.RedisError propagates to the scheduler; deliveries already committed as P stay without a message (retry picks only F); the webhook auto-disable step of that run is skipped"
+    }
+   ],
+   "writes": [
+    {
+     "table": "webhook_delivery",
+     "column": "status",
+     "value": "P",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "status",
+     "value": "D",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "updated_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "webhook_delivery",
+     "columns": [
+      "status",
+      "next_retry_at"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "status",
+      "fail_count"
+     ]
+    }
+   ],
+   "transaction": "Two commits: the deliveries set to P, then the enqueues (not caught), then the disabled subscriptions (then the mail; a mail failure is only logged).",
+   "calls": [
+    "api/queue-broker#작업 메시지 넣기",
+    "mail/ops-alert#운영 알림 메일 보내기"
+   ],
+   "traps": [
+    "T12-code-meaning",
+    "T29-boundaries"
+   ],
+   "note": "Due = status F and next_retry_at <= now, limit 100. Subscriptions with fail_count >= 10 are disabled (D) and one alert mail is sent."
+  },
+  {
+   "id": "worker.send_daily_digest",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "jobs/send_daily_digest",
+   "module": "worker",
+   "file": "src/lensdock/worker/jobs.py",
+   "member": "send_daily_digest",
+   "documented": true,
+   "start": "Scheduler cron: every day 08:30 Asia/Seoul",
+   "inputs": [],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "없음",
+     "message": null,
+     "result": "none passed on; a mail failure returns False"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "image_asset",
+     "columns": [
+      "created_at"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "requested_at",
+      "finished_at",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_delivery",
+     "columns": [
+      "created_at",
+      "status"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "mail/ops-alert#운영 알림 메일 보내기"
+   ],
+   "traps": [
+    "T12-code-meaning"
+   ],
+   "note": "No mail when all six counts are zero. Counts cover yesterday in UTC."
+  },
+  {
+   "id": "worker.archive_old_jobs",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "jobs/archive_old_jobs",
+   "module": "worker",
+   "file": "src/lensdock/worker/jobs.py",
+   "member": "archive_old_jobs",
+   "documented": true,
+   "start": "Scheduler cron: Sundays 04:00 Asia/Seoul",
+   "inputs": [],
+   "settings": [
+    "RESULT_RETENTION_DAYS"
+   ],
+   "errors": [
+    {
+     "condition": "없음",
+     "message": null,
+     "result": "none of its own"
+    }
+   ],
+   "writes": [
+    {
+     "table": "analysis_result",
+     "column": "*",
+     "value": "rows of jobs finished before now - RESULT_RETENTION_DAYS",
+     "op": "delete"
+    }
+   ],
+   "reads": [
+    {
+     "table": "analysis_job",
+     "columns": [
+      "id",
+      "finished_at"
+     ]
+    }
+   ],
+   "transaction": "One commit.",
+   "calls": [],
+   "traps": [
+    "T02-unreachable-code",
+    "T25-misleading-names"
+   ],
+   "note": "Archives nothing: deletes analysis_result rows and keeps analysis_job rows. The INSERT into analysis_job_archive after the return is unreachable and that table does not exist."
+  },
+  {
+   "id": "worker.export_usage_report",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "jobs/export_usage_report",
+   "module": "worker",
+   "file": "src/lensdock/worker/jobs.py",
+   "member": "export_usage_report",
+   "documented": true,
+   "start": "Scheduler cron: day 1 of each month 01:00 Asia/Seoul",
+   "inputs": [],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "write_usage_report가 실패함",
+     "message": null,
+     "result": "exception propagates to the scheduler (see admin.write_usage_report)"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "admin.write_usage_report"
+   ],
+   "traps": [],
+   "note": "Month = the month before the current UTC month."
+  },
+  {
+   "id": "admin.write_usage_report",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "reports/write_usage_report",
+   "module": "admin",
+   "file": "src/lensdock/admin/reports.py",
+   "member": "write_usage_report",
+   "documented": true,
+   "start": "Called by CLI export-usage and by the scheduled job export_usage_report",
+   "inputs": [
+    {
+     "name": "month",
+     "required": true
+    },
+    {
+     "name": "out_dir",
+     "required": false
+    }
+   ],
+   "settings": [
+    "REPORT_SHARE_DIR"
+   ],
+   "errors": [
+    {
+     "condition": "month가 YYYY-MM 형식이 아님",
+     "message": "월 형식은 YYYY-MM 이어야 합니다.",
+     "result": "ValueError raised"
+    },
+    {
+     "condition": "저장 폴더가 지정되지 않음",
+     "message": "REPORT_SHARE_DIR 설정이 없습니다.",
+     "result": "RuntimeError raised"
+    },
+    {
+     "condition": "폴더가 없거나 쓸 수 없음",
+     "message": null,
+     "result": "OSError propagates"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "usage_ledger",
+     "columns": [
+      "client_code",
+      "model_code",
+      "units",
+      "occurred_at"
+     ]
+    },
+    {
+     "table": "client_app",
+     "columns": [
+      "code",
+      "name"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "db/meterhub#월 사용량 집계 조회",
+    "file/report-share#월 사용량 보고서 쓰기"
+   ],
+   "traps": [
+    "T20-second-db",
+    "T21-undeclared-tables"
+   ],
+   "note": "Writes usage-<YYYYMM>.csv (via .tmp and replace) into the report share; no table is written. usage_ledger is in db/meterhub."
+  },
+  {
+   "id": "admin.create_client",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/create_client",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "create_client",
+   "documented": true,
+   "start": "lensdock-admin create-client CODE NAME [--plan] [--quota]",
+   "inputs": [
+    {
+     "name": "CODE",
+     "required": true
+    },
+    {
+     "name": "NAME",
+     "required": true
+    },
+    {
+     "name": "--plan",
+     "required": false
+    },
+    {
+     "name": "--quota",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "고객 코드 형식이 맞지 않음",
+     "message": "고객 코드는 영문 대문자와 숫자 3~12자여야 합니다.",
+     "result": "stderr message, exit code 2"
+    },
+    {
+     "condition": "요금제가 F·P가 아님",
+     "message": "요금제는 F 또는 P 여야 합니다.",
+     "result": "stderr message, exit code 2"
+    },
+    {
+     "condition": "한도가 음수",
+     "message": "한도는 0 이상이어야 합니다.",
+     "result": "stderr message, exit code 2"
+    },
+    {
+     "condition": "이미 있는 고객 코드",
+     "message": "이미 등록된 고객 코드입니다: <code>",
+     "result": "stderr message, exit code 1"
+    }
+   ],
+   "writes": [
+    {
+     "table": "client_app",
+     "column": "code",
+     "value": "CODE upper-cased",
+     "op": "insert"
+    },
+    {
+     "table": "client_app",
+     "column": "name",
+     "value": "NAME",
+     "op": "insert"
+    },
+    {
+     "table": "client_app",
+     "column": "api_key_hash",
+     "value": "sha256 of the new key",
+     "op": "insert"
+    },
+    {
+     "table": "client_app",
+     "column": "status",
+     "value": "A",
+     "op": "insert"
+    },
+    {
+     "table": "client_app",
+     "column": "plan",
+     "value": "--plan",
+     "op": "insert"
+    },
+    {
+     "table": "client_app",
+     "column": "monthly_quota",
+     "value": "--quota",
+     "op": "insert"
+    },
+    {
+     "table": "client_app",
+     "column": "created_at",
+     "value": "now",
+     "op": "insert"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "code"
+     ]
+    }
+   ],
+   "transaction": "One commit; write_audit follows in its own transaction.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": [
+    "T12-code-meaning"
+   ]
+  },
+  {
+   "id": "admin.rotate_key",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/rotate_key",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "rotate_key",
+   "documented": true,
+   "start": "lensdock-admin rotate-key CODE",
+   "inputs": [
+    {
+     "name": "CODE",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "등록되지 않은 고객 코드",
+     "message": "고객을 찾을 수 없습니다: <code>",
+     "result": "stderr message, exit code 1"
+    }
+   ],
+   "writes": [
+    {
+     "table": "client_app",
+     "column": "api_key_hash",
+     "value": "sha256 of the new key",
+     "op": "update"
+    },
+    {
+     "table": "client_app",
+     "column": "updated_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "code"
+     ]
+    }
+   ],
+   "transaction": "One commit; write_audit follows in its own transaction.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": []
+  },
+  {
+   "id": "admin.suspend_client",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/suspend_client",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "suspend_client",
+   "documented": true,
+   "start": "lensdock-admin suspend-client CODE [--resume]",
+   "inputs": [
+    {
+     "name": "CODE",
+     "required": true
+    },
+    {
+     "name": "--resume",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "등록되지 않은 고객 코드",
+     "message": "고객을 찾을 수 없습니다: <code>",
+     "result": "stderr message, exit code 1"
+    },
+    {
+     "condition": "삭제 처리된 고객",
+     "message": "삭제된 고객입니다: <code>",
+     "result": "stderr message, exit code 1"
+    }
+   ],
+   "writes": [
+    {
+     "table": "client_app",
+     "column": "status",
+     "value": "S, or A with --resume",
+     "op": "update"
+    },
+    {
+     "table": "client_app",
+     "column": "updated_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "code",
+      "status"
+     ]
+    }
+   ],
+   "transaction": "One commit; write_audit follows in its own transaction.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": [
+    "T19-confirm-vs-error",
+    "T12-code-meaning"
+   ],
+   "note": "Already in the target state -> '이미 중지된 고객입니다.' / '이미 사용 중인 고객입니다.' with exit 0 and no write: a result, not an error."
+  },
+  {
+   "id": "admin.purge_client",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/purge_client",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "purge_client",
+   "documented": true,
+   "start": "lensdock-admin purge-client CODE [--yes/-y]",
+   "inputs": [
+    {
+     "name": "CODE",
+     "required": true
+    },
+    {
+     "name": "--yes",
+     "required": false
+    },
+    {
+     "name": "stdin",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "등록되지 않은 고객 코드",
+     "message": "고객을 찾을 수 없습니다: <code>",
+     "result": "stderr message, exit code 1"
+    },
+    {
+     "condition": "아직 사용(A) 상태인 고객",
+     "message": "사용 중인 고객은 삭제할 수 없습니다. 먼저 suspend-client 를 실행하세요.",
+     "result": "stderr message, exit code 2"
+    }
+   ],
+   "writes": [
+    {
+     "table": "image_asset",
+     "column": "status",
+     "value": "X",
+     "op": "update"
+    },
+    {
+     "table": "image_asset",
+     "column": "deleted_at",
+     "value": "now",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "status",
+     "value": "C",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_code",
+     "value": "CLIENT_PURGED",
+     "op": "update"
+    },
+    {
+     "table": "analysis_job",
+     "column": "finished_at",
+     "value": "now",
+     "op": "update"
+    },
+    {
+     "table": "webhook_subscription",
+     "column": "*",
+     "value": "rows of the client deleted",
+     "op": "delete"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "*",
+     "value": "rows deleted by ORM cascade",
+     "op": "delete"
+    },
+    {
+     "table": "client_app",
+     "column": "status",
+     "value": "D",
+     "op": "update"
+    },
+    {
+     "table": "client_app",
+     "column": "api_key_hash",
+     "value": "purged:<id>",
+     "op": "update"
+    },
+    {
+     "table": "client_app",
+     "column": "updated_at",
+     "value": "now",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "client_app",
+     "columns": [
+      "code",
+      "status"
+     ]
+    },
+    {
+     "table": "image_asset",
+     "columns": [
+      "client_id",
+      "status"
+     ]
+    },
+    {
+     "table": "analysis_job",
+     "columns": [
+      "client_id",
+      "status"
+     ]
+    },
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "client_id"
+     ]
+    }
+   ],
+   "transaction": "One commit for all four tables; write_audit follows in its own transaction.",
+   "calls": [
+    "core.write_audit"
+   ],
+   "traps": [
+    "T19-confirm-vs-error",
+    "T12-code-meaning",
+    "T10-orm-cascade",
+    "T11-shared-table"
+   ],
+   "note": "The yes/no question is a confirmation (an action): answering no prints '취소했습니다.' and exits 0, not an error row. Already purged -> '이미 삭제된 고객입니다: <code>' exit 0. X here leaves the stored objects in place; C here means closed because the client was purged."
+  },
+  {
+   "id": "admin.requeue_jobs",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/requeue_jobs",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "requeue_jobs",
+   "documented": true,
+   "start": "lensdock-admin requeue-jobs [--status] [--since] [--limit] [--dry-run]",
+   "inputs": [
+    {
+     "name": "--status",
+     "required": false
+    },
+    {
+     "name": "--since",
+     "required": false
+    },
+    {
+     "name": "--limit",
+     "required": false
+    },
+    {
+     "name": "--dry-run",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "--status가 F·Q가 아님",
+     "message": "상태는 F 또는 Q만 지정할 수 있습니다.",
+     "result": "stderr message, exit code 2"
+    },
+    {
+     "condition": "--since가 날짜 형식이 아님",
+     "message": "날짜 형식은 YYYY-MM-DD 이어야 합니다.",
+     "result": "stderr message, exit code 2"
+    },
+    {
+     "condition": "대기열에 넣지 못함",
+     "message": null,
+     "result": "redis.RedisError not caught: traceback, exit code 1; rows already committed as Q"
+    }
+   ],
+   "writes": [
+    {
+     "table": "analysis_job",
+     "column": "status",
+     "value": "Q",
+     "op": "update",
+     "note": "only with --status F; --status Q re-enqueues without updating rows"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_code",
+     "value": "NULL",
+     "op": "update",
+     "note": "only with --status F; --status Q re-enqueues without updating rows"
+    },
+    {
+     "table": "analysis_job",
+     "column": "error_message",
+     "value": "NULL",
+     "op": "update",
+     "note": "only with --status F; --status Q re-enqueues without updating rows"
+    },
+    {
+     "table": "analysis_job",
+     "column": "started_at",
+     "value": "NULL",
+     "op": "update",
+     "note": "only with --status F; --status Q re-enqueues without updating rows"
+    },
+    {
+     "table": "analysis_job",
+     "column": "finished_at",
+     "value": "NULL",
+     "op": "update",
+     "note": "only with --status F; --status Q re-enqueues without updating rows"
+    }
+   ],
+   "reads": [
+    {
+     "table": "analysis_job",
+     "columns": [
+      "status",
+      "requested_at"
+     ]
+    }
+   ],
+   "transaction": "One commit before the enqueues.",
+   "calls": [
+    "api/queue-broker#작업 메시지 넣기"
+   ],
+   "traps": [
+    "T30-retry-inconsistency",
+    "T16-uncaught-enqueue",
+    "T11-shared-table"
+   ],
+   "note": "Reuses the same job row (attempt kept), unlike the retry route. --dry-run prints the count and writes nothing."
+  },
+  {
+   "id": "admin.run_job",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/run_job",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "run_job",
+   "documented": true,
+   "start": "lensdock-admin run-job JOB_NO",
+   "inputs": [
+    {
+     "name": "JOB_NO",
+     "required": true
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "없는 분석 번호",
+     "message": "분석 작업을 찾을 수 없습니다: <job_no>",
+     "result": "stderr message, exit code 1"
+    },
+    {
+     "condition": "실행 뒤 상태가 완료(D)가 아님",
+     "message": null,
+     "result": "prints '결과 상태: <status>', exit code 3"
+    },
+    {
+     "condition": "run_analysis가 예외를 냄",
+     "message": null,
+     "result": "traceback, exit code 1"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "analysis_job",
+     "columns": [
+      "job_no"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "analyses.run_analysis"
+   ],
+   "traps": [
+    "T17-uncaught-run"
+   ]
+  },
+  {
+   "id": "admin.redeliver_dead",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/redeliver_dead",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "redeliver_dead",
+   "documented": true,
+   "start": "lensdock-admin redeliver-dead SUB_ID [--limit]",
+   "inputs": [
+    {
+     "name": "SUB_ID",
+     "required": true
+    },
+    {
+     "name": "--limit",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "없는 웹훅 번호",
+     "message": "웹훅을 찾을 수 없습니다: <sub_id>",
+     "result": "stderr message, exit code 1"
+    }
+   ],
+   "writes": [
+    {
+     "table": "webhook_delivery",
+     "column": "status",
+     "value": "P",
+     "op": "update"
+    },
+    {
+     "table": "webhook_delivery",
+     "column": "attempt",
+     "value": "0",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "webhook_subscription",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "table": "webhook_delivery",
+     "columns": [
+      "subscription_id",
+      "status"
+     ]
+    }
+   ],
+   "transaction": "One commit for the reset; then one commit per delivery inside deliver_delivery.",
+   "calls": [
+    "webhooks.deliver_delivery"
+   ],
+   "traps": [
+    "T12-code-meaning"
+   ],
+   "note": "No dead delivery -> '재전송할 전송 기록이 없습니다.' exit 0 (a result)."
+  },
+  {
+   "id": "admin.export_usage",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/export_usage",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "export_usage",
+   "documented": true,
+   "start": "lensdock-admin export-usage --month YYYY-MM [--out DIR]",
+   "inputs": [
+    {
+     "name": "--month",
+     "required": true
+    },
+    {
+     "name": "--out",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "--month 형식이 YYYY-MM이 아님",
+     "message": "월 형식은 YYYY-MM 이어야 합니다.",
+     "result": "stderr message, exit code 2"
+    },
+    {
+     "condition": "--out도 REPORT_SHARE_DIR도 없음",
+     "message": "REPORT_SHARE_DIR 설정이 없습니다.",
+     "result": "stderr message, exit code 2"
+    },
+    {
+     "condition": "폴더가 없거나 쓸 수 없음",
+     "message": null,
+     "result": "OSError not caught: traceback, exit code 1"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "admin.write_usage_report"
+   ],
+   "traps": []
+  },
+  {
+   "id": "admin.sync_models",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "cli/sync_models",
+   "module": "admin",
+   "file": "src/lensdock/admin/cli.py",
+   "member": "sync_models",
+   "documented": true,
+   "start": "lensdock-admin sync-models [--disable-missing]",
+   "inputs": [
+    {
+     "name": "--disable-missing",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "모델 API에서 목록을 읽지 못함",
+     "message": "모델 목록을 가져오지 못했습니다: <error>",
+     "result": "stderr message, exit code 1"
+    }
+   ],
+   "writes": [
+    {
+     "table": "model_catalog",
+     "column": "code",
+     "value": "remote id",
+     "op": "insert"
+    },
+    {
+     "table": "model_catalog",
+     "column": "name",
+     "value": "remote display_name",
+     "op": "insert"
+    },
+    {
+     "table": "model_catalog",
+     "column": "provider_model",
+     "value": "remote id",
+     "op": "insert"
+    },
+    {
+     "table": "model_catalog",
+     "column": "postprocessor",
+     "value": "remote kind",
+     "op": "insert"
+    },
+    {
+     "table": "model_catalog",
+     "column": "max_pixels",
+     "value": "remote max_pixels",
+     "op": "insert"
+    },
+    {
+     "table": "model_catalog",
+     "column": "enabled",
+     "value": "True",
+     "op": "insert"
+    },
+    {
+     "table": "model_catalog",
+     "column": "created_at",
+     "value": "now",
+     "op": "insert"
+    },
+    {
+     "table": "model_catalog",
+     "column": "name",
+     "value": "remote display_name",
+     "op": "update"
+    },
+    {
+     "table": "model_catalog",
+     "column": "postprocessor",
+     "value": "remote kind",
+     "op": "update"
+    },
+    {
+     "table": "model_catalog",
+     "column": "max_pixels",
+     "value": "remote max_pixels",
+     "op": "update"
+    },
+    {
+     "table": "model_catalog",
+     "column": "enabled",
+     "value": "False for local models missing remotely, only with --disable-missing",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "model_catalog",
+     "columns": [
+      "code",
+      "enabled"
+     ]
+    }
+   ],
+   "transaction": "One commit; write_audit follows in its own transaction.",
+   "calls": [
+    "api/vision-model#모델 목록 조회",
+    "core.write_audit"
+   ],
+   "traps": [
+    "T07-reflective-call"
+   ]
+  },
+  {
+   "id": "core.write_audit",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "audit/write_audit",
+   "module": "core",
+   "file": "src/lensdock/core/audit.py",
+   "member": "write_audit",
+   "documented": true,
+   "start": "Called by submit_analysis, cancel_analysis, delete_image, create_subscription, delete_subscription and the CLI commands create-client, rotate-key, suspend-client, purge-client, sync-models",
+   "inputs": [
+    {
+     "name": "actor",
+     "required": true
+    },
+    {
+     "name": "action",
+     "required": true
+    },
+    {
+     "name": "target_type",
+     "required": true
+    },
+    {
+     "name": "target_id",
+     "required": true
+    },
+    {
+     "name": "detail",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "없음",
+     "message": null,
+     "result": "never raises; a database failure is logged and swallowed"
+    }
+   ],
+   "writes": [
+    {
+     "table": "audit_log",
+     "column": "actor",
+     "value": "actor",
+     "op": "insert"
+    },
+    {
+     "table": "audit_log",
+     "column": "action",
+     "value": "action",
+     "op": "insert"
+    },
+    {
+     "table": "audit_log",
+     "column": "target_type",
+     "value": "target_type",
+     "op": "insert"
+    },
+    {
+     "table": "audit_log",
+     "column": "target_id",
+     "value": "target_id",
+     "op": "insert"
+    },
+    {
+     "table": "audit_log",
+     "column": "detail",
+     "value": "detail (cut to 500) or NULL",
+     "op": "insert"
+    },
+    {
+     "table": "audit_log",
+     "column": "created_at",
+     "value": "now",
+     "op": "insert"
+    }
+   ],
+   "reads": [],
+   "transaction": "Opens its own session and commits inside the function, independent of the caller's transaction.",
+   "calls": [],
+   "traps": [
+    "T15-audit-outside-tx"
+   ]
+  },
+  {
+   "id": "core.next_job_no",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "numbering/next_job_no",
+   "module": "core",
+   "file": "src/lensdock/core/numbering.py",
+   "member": "next_job_no",
+   "documented": true,
+   "start": "Called by submit_analysis (AnalysisService.submit) and retry_analysis (AnalysisService.retry)",
+   "inputs": [
+    {
+     "name": "now",
+     "required": false
+    }
+   ],
+   "settings": [],
+   "errors": [
+    {
+     "condition": "DB 오류",
+     "message": null,
+     "result": "SQLAlchemyError propagates"
+    }
+   ],
+   "writes": [
+    {
+     "table": "job_sequence",
+     "column": "seq_date",
+     "value": "date of `now` as YYYYMMDD",
+     "op": "insert"
+    },
+    {
+     "table": "job_sequence",
+     "column": "last_no",
+     "value": "1",
+     "op": "insert"
+    },
+    {
+     "table": "job_sequence",
+     "column": "last_no",
+     "value": "last_no + 1",
+     "op": "update"
+    }
+   ],
+   "reads": [
+    {
+     "table": "job_sequence",
+     "columns": [
+      "seq_date",
+      "last_no"
+     ]
+    }
+   ],
+   "transaction": "Opens its own session (row locked with FOR UPDATE) and commits before returning; the number is not given back when the caller fails.",
+   "calls": [],
+   "traps": [
+    "T13-numbering-outside-tx",
+    "T14-default-evaluated-once"
+   ],
+   "note": "Returns AN-<YYYYMMDD>-<6 digits>. No caller passes now; its default is evaluated once at import, so the date part is the UTC date the process started."
+  },
+  {
+   "id": "core.require_client",
+   "kind": 14,
+   "doc_type": null,
+   "key": null,
+   "module": "core",
+   "file": "src/lensdock/core/security.py",
+   "member": "require_client",
+   "documented": false,
+   "inside": "_project",
+   "start": "FastAPI dependency of every authenticated /v1 route",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [],
+   "strict": false,
+   "note": "Shared authentication stage. Expected: described in the project overview (공통 구성요소) and its three errors repeated in each route's table. A routine doc for it is acceptable (then each route has one row naming that doc)."
+  },
+  {
+   "id": "integrations.record_usage",
+   "kind": 14,
+   "doc_type": null,
+   "key": null,
+   "module": "integrations",
+   "file": "src/lensdock/integrations/meter.py",
+   "member": "record_usage",
+   "documented": false,
+   "inside": "analyses.run_analysis",
+   "start": "Called only by run_analysis",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "db/meterhub#사용량 기록 넣기"
+   ],
+   "traps": [
+    "T20-second-db"
+   ]
+  },
+  {
+   "id": "integrations.compute_phash",
+   "kind": 14,
+   "doc_type": null,
+   "key": null,
+   "module": "integrations",
+   "file": "src/lensdock/integrations/hasher.py",
+   "member": "compute_phash",
+   "documented": false,
+   "inside": "images.upload_image",
+   "start": "Called only by ImageService.upload",
+   "inputs": [],
+   "settings": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T23-stdio-vs-network",
+    "T25-misleading-names"
+   ],
+   "note": "Starts the same-repository stdio child tools/hash_worker.py: not a connection."
+  }
+ ],
+ "connections": [
+  {
+   "key": "db/lensdock_core",
+   "setting": "DB_NAME",
+   "operations": [
+    "ORM 조회·저장",
+    "한도 예외 조회",
+    "연결 확인"
+   ],
+   "operation_sources": {
+    "ORM 조회·저장": "SessionLocal / repositories",
+    "한도 예외 조회": "AnalysisService._quota_limit (raw SQL on quota_override)",
+    "연결 확인": "health SELECT 1"
+   },
+   "users": [
+    "main.health",
+    "images.upload_image",
+    "images.list_images",
+    "images.get_image",
+    "images.get_image_download",
+    "images.delete_image",
+    "analyses.submit_analysis",
+    "analyses.get_analysis",
+    "analyses.list_analyses",
+    "analyses.cancel_analysis",
+    "analyses.retry_analysis",
+    "analyses.list_models",
+    "analyses.run_analysis",
+    "webhooks.create_subscription",
+    "webhooks.list_subscriptions",
+    "webhooks.update_subscription",
+    "webhooks.delete_subscription",
+    "webhooks.list_deliveries",
+    "webhooks.redeliver",
+    "webhooks.send_test_event",
+    "webhooks.deliver_delivery",
+    "worker.lensdock-worker",
+    "worker.purge_expired_images",
+    "worker.reap_stale_jobs",
+    "worker.retry_failed_deliveries",
+    "worker.send_daily_digest",
+    "worker.archive_old_jobs",
+    "admin.write_usage_report",
+    "admin.create_client",
+    "admin.rotate_key",
+    "admin.suspend_client",
+    "admin.purge_client",
+    "admin.requeue_jobs",
+    "admin.run_job",
+    "admin.redeliver_dead",
+    "admin.sync_models",
+    "core.write_audit",
+    "core.next_job_no"
+   ]
+  },
+  {
+   "key": "db/meterhub",
+   "setting": "METER_DB_NAME (value meterhub_db; LORE drops the trailing _db)",
+   "operations": [
+    "사용량 기록 넣기",
+    "월 사용량 집계 조회"
+   ],
+   "operation_sources": {
+    "사용량 기록 넣기": "record_usage",
+    "월 사용량 집계 조회": "fetch_monthly_usage"
+   },
+   "users": [
+    "analyses.run_analysis",
+    "admin.write_usage_report"
+   ]
+  },
+  {
+   "key": "api/object-store",
+   "setting": "OBJECT_STORE_ENDPOINT_URL",
+   "operations": [
+    "이미지 올리기",
+    "이미지 내려받기",
+    "이미지 삭제",
+    "내려받기 주소 만들기"
+   ],
+   "operation_sources": {
+    "이미지 올리기": "put_object",
+    "이미지 내려받기": "get_object",
+    "이미지 삭제": "delete_object",
+    "내려받기 주소 만들기": "presign_get"
+   },
+   "users": [
+    "images.upload_image",
+    "images.get_image_download",
+    "analyses.run_analysis",
+    "worker.lensdock-worker",
+    "worker.purge_expired_images"
+   ]
+  },
+  {
+   "key": "api/queue-broker",
+   "setting": "QUEUE_BROKER_URL",
+   "operations": [
+    "작업 메시지 넣기",
+    "작업 메시지 꺼내기",
+    "연결 확인"
+   ],
+   "operation_sources": {
+    "작업 메시지 넣기": "JobQueue.enqueue",
+    "작업 메시지 꺼내기": "JobQueue.pop",
+    "연결 확인": "JobQueue.ping"
+   },
+   "users": [
+    "main.health",
+    "images.upload_image",
+    "analyses.submit_analysis",
+    "analyses.retry_analysis",
+    "analyses.run_analysis",
+    "webhooks.redeliver",
+    "worker.lensdock-worker",
+    "worker.reap_stale_jobs",
+    "worker.retry_failed_deliveries",
+    "admin.requeue_jobs"
+   ]
+  },
+  {
+   "key": "api/vision-model",
+   "setting": "VISION_MODEL_API_URL",
+   "operations": [
+    "이미지 추론 요청",
+    "모델 목록 조회"
+   ],
+   "operation_sources": {
+    "이미지 추론 요청": "VisionModelClient.infer (POST /v1/infer)",
+    "모델 목록 조회": "VisionModelClient.list_models (GET /v1/models)"
+   },
+   "users": [
+    "analyses.run_analysis",
+    "admin.sync_models"
+   ]
+  },
+  {
+   "key": "api/thumbnail",
+   "setting": "THUMBNAIL_SERVICE_URL",
+   "operations": [
+    "썸네일 만들기"
+   ],
+   "operation_sources": {
+    "썸네일 만들기": "ThumbnailClient.render (POST /render)"
+   },
+   "served_by": "images.render_thumbnail",
+   "users": [
+    "worker.lensdock-worker"
+   ]
+  },
+  {
+   "key": "process/imgprobe",
+   "setting": "IMGPROBE_BIN",
+   "operations": [
+    "이미지 정보 읽기"
+   ],
+   "operation_sources": {
+    "이미지 정보 읽기": "probe_image"
+   },
+   "users": [
+    "images.upload_image"
+   ]
+  },
+  {
+   "key": "file/report-share",
+   "setting": "REPORT_SHARE_DIR",
+   "operations": [
+    "월 사용량 보고서 쓰기"
+   ],
+   "operation_sources": {
+    "월 사용량 보고서 쓰기": "write_usage_report"
+   },
+   "users": [
+    "admin.write_usage_report"
+   ]
+  },
+  {
+   "key": "mail/ops-alert",
+   "setting": "OPS_ALERT_GATEWAY",
+   "operations": [
+    "운영 알림 메일 보내기"
+   ],
+   "operation_sources": {
+    "운영 알림 메일 보내기": "send_ops_alert"
+   },
+   "users": [
+    "worker.retry_failed_deliveries",
+    "worker.send_daily_digest"
+   ]
+  }
+ ],
+ "not_connections": [
+  {
+   "item": "hash child process (python -m lensdock.tools.hash_worker)",
+   "wrong_key": "process/hash-worker",
+   "why": "same-repository worker reached over stdin/stdout: a line under the overview's 구성"
+  },
+  {
+   "item": "client webhook addresses",
+   "wrong_key": "api/webhook",
+   "why": "address comes from the table row webhook_subscription.target_url and is passed by the caller; no setting names it: a line under the overview's 구성"
+  },
+  {
+   "item": "dead-letter folder DEAD_LETTER_DIR",
+   "wrong_key": "file/dead-letter",
+   "why": "the program's own state, even though a setting moves it"
+  },
+  {
+   "item": "InMemoryObjectStore",
+   "wrong_key": "api/memory-store",
+   "why": "test-only backend chosen by OBJECT_STORE_BACKEND=memory"
+  },
+  {
+   "item": "object store reached as files",
+   "wrong_key": "file/object-store",
+   "why": "reached over HTTP with an S3 client: api, not file"
+  },
+  {
+   "item": "Redis as a database",
+   "wrong_key": "db/redis",
+   "why": "a message broker reached over a network protocol: api/queue-broker"
+  },
+  {
+   "item": "deploy/nginx.conf proxy",
+   "wrong_key": "api/nginx",
+   "why": "in front of the program; the program never calls it"
+  },
+  {
+   "item": "deploy/push_image.sh registry (REGISTRY_URL)",
+   "wrong_key": "api/registry",
+   "why": "only a deployment script reaches it"
+  },
+  {
+   "item": "examples/send_sample.py and scripts/seed_demo.py targets",
+   "wrong_key": "api/samples",
+   "why": "example and seed scripts add no connection"
+  },
+  {
+   "item": "the API the program itself serves",
+   "wrong_key": "api/lensdock",
+   "why": "its routes are components"
+  }
+ ],
+ "schema": {
+  "lensdock_core": [
+   {
+    "table": "client_app",
+    "columns": [
+     "id",
+     "code",
+     "name",
+     "api_key_hash",
+     "status",
+     "plan",
+     "monthly_quota",
+     "created_at",
+     "updated_at",
+     "contact_email"
+    ],
+    "pk": [
+     "id"
+    ],
+    "declared": "model + migrations",
+    "only_in_migration": [
+     "contact_email"
+    ]
+   },
+   {
+    "table": "image_asset",
+    "columns": [
+     "id",
+     "client_id",
+     "object_key",
+     "thumb_key",
+     "original_name",
+     "label",
+     "content_type",
+     "size_bytes",
+     "width",
+     "height",
+     "sha256",
+     "phash",
+     "status",
+     "expires_at",
+     "created_at",
+     "deleted_at"
+    ],
+    "pk": [
+     "id"
+    ],
+    "declared": "model + migrations"
+   },
+   {
+    "table": "model_catalog",
+    "columns": [
+     "code",
+     "name",
+     "provider_model",
+     "postprocessor",
+     "max_pixels",
+     "enabled",
+     "created_at"
+    ],
+    "pk": [
+     "code"
+    ],
+    "declared": "model + migrations"
+   },
+   {
+    "table": "analysis_job",
+    "columns": [
+     "id",
+     "job_no",
+     "client_id",
+     "image_id",
+     "model_code",
+     "status",
+     "priority",
+     "attempt",
+     "error_code",
+     "error_message",
+     "external_ref",
+     "callback_state",
+     "retry_of",
+     "requested_at",
+     "started_at",
+     "finished_at"
+    ],
+    "pk": [
+     "id"
+    ],
+    "declared": "model + migrations",
+    "only_in_model": [
+     "retry_of"
+    ]
+   },
+   {
+    "table": "analysis_result",
+    "columns": [
+     "id",
+     "job_id",
+     "rank",
+     "label",
+     "score",
+     "bbox",
+     "created_at"
+    ],
+    "pk": [
+     "id"
+    ],
+    "declared": "model + migrations"
+   },
+   {
+    "table": "webhook_subscription",
+    "columns": [
+     "id",
+     "client_id",
+     "target_url",
+     "secret",
+     "events",
+     "status",
+     "fail_count",
+     "created_at",
+     "updated_at"
+    ],
+    "pk": [
+     "id"
+    ],
+    "declared": "model + migrations"
+   },
+   {
+    "table": "webhook_delivery",
+    "columns": [
+     "id",
+     "subscription_id",
+     "job_id",
+     "event",
+     "payload",
+     "status",
+     "attempt",
+     "response_code",
+     "last_error",
+     "next_retry_at",
+     "created_at",
+     "delivered_at"
+    ],
+    "pk": [
+     "id"
+    ],
+    "declared": "model + migrations"
+   },
+   {
+    "table": "job_sequence",
+    "columns": [
+     "seq_date",
+     "last_no"
+    ],
+    "pk": [
+     "seq_date"
+    ],
+    "declared": "model + migrations"
+   },
+   {
+    "table": "audit_log",
+    "columns": [
+     "id",
+     "actor",
+     "action",
+     "target_type",
+     "target_id",
+     "detail",
+     "created_at"
+    ],
+    "pk": [
+     "id"
+    ],
+    "declared": "model + migrations"
+   },
+   {
+    "table": "quota_override",
+    "columns": [
+     "client_id",
+     "monthly_limit",
+     "valid_until"
+    ],
+    "pk": [],
+    "declared": "nowhere in src/ or migrations/",
+    "missing_from_schema": true,
+    "note": "Used by raw SQL only. Columns are those the query names. The DDL in tests/conftest.py is a test fixture, not a schema source. Expected LORE outcome: schema_pending / not_in_catalog, never a table page built from the test DDL."
+   }
+  ],
+  "meterhub": [
+   {
+    "table": "usage_ledger",
+    "columns": [
+     "client_code",
+     "job_no",
+     "model_code",
+     "units",
+     "occurred_at"
+    ],
+    "pk": [],
+    "declared": "nowhere in the repository",
+    "missing_from_schema": true,
+    "note": "Another team's database; no model, no migration. Expected: connection doc kept, schema recorded as unavailable or the table left pending."
+   }
+  ]
+ },
+ "code_values": [
+  {
+   "table": "client_app",
+   "column": "status",
+   "values": [
+    {
+     "value": "A",
+     "meaning": "사용 중",
+     "unit": "admin.create_client"
+    },
+    {
+     "value": "S",
+     "meaning": "사용 중지",
+     "unit": "admin.suspend_client"
+    },
+    {
+     "value": "A",
+     "meaning": "사용 재개",
+     "unit": "admin.suspend_client"
+    },
+    {
+     "value": "D",
+     "meaning": "삭제 처리됨",
+     "unit": "admin.purge_client"
+    }
+   ]
+  },
+  {
+   "table": "client_app",
+   "column": "plan",
+   "values": [
+    {
+     "value": "F",
+     "meaning": "무료 요금제",
+     "unit": "admin.create_client"
+    },
+    {
+     "value": "P",
+     "meaning": "유료 요금제",
+     "unit": "admin.create_client"
+    }
+   ]
+  },
+  {
+   "table": "client_app",
+   "column": "monthly_quota",
+   "values": [
+    {
+     "value": "0",
+     "meaning": "한도 없음(무제한)",
+     "unit": "analyses.submit_analysis"
+    }
+   ]
+  },
+  {
+   "table": "image_asset",
+   "column": "status",
+   "values": [
+    {
+     "value": "A",
+     "meaning": "활성",
+     "unit": "images.upload_image"
+    },
+    {
+     "value": "D",
+     "meaning": "고객이 삭제 요청함(저장소 객체는 남아 있음)",
+     "unit": "images.delete_image"
+    },
+    {
+     "value": "X",
+     "meaning": "만료·삭제되어 저장소 객체까지 지움",
+     "unit": "worker.purge_expired_images"
+    },
+    {
+     "value": "X",
+     "meaning": "고객 삭제 처리로 숨김(저장소 객체는 지우지 않음)",
+     "unit": "admin.purge_client"
+    }
+   ]
+  },
+  {
+   "table": "analysis_job",
+   "column": "status",
+   "values": [
+    {
+     "value": "Q",
+     "meaning": "대기",
+     "unit": "analyses.submit_analysis"
+    },
+    {
+     "value": "Q",
+     "meaning": "대기(새 작업으로 다시 요청)",
+     "unit": "analyses.retry_analysis"
+    },
+    {
+     "value": "Q",
+     "meaning": "대기(같은 작업을 다시 대기열에)",
+     "unit": "admin.requeue_jobs"
+    },
+    {
+     "value": "R",
+     "meaning": "처리 중",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "D",
+     "meaning": "완료",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "F",
+     "meaning": "실패",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "C",
+     "meaning": "고객이 취소함",
+     "unit": "analyses.cancel_analysis"
+    },
+    {
+     "value": "C",
+     "meaning": "처리 시간 초과로 종료됨",
+     "unit": "worker.reap_stale_jobs"
+    },
+    {
+     "value": "C",
+     "meaning": "고객 삭제 처리로 종료됨",
+     "unit": "admin.purge_client"
+    }
+   ]
+  },
+  {
+   "table": "analysis_job",
+   "column": "error_code",
+   "values": [
+    {
+     "value": "CANCELED",
+     "meaning": "고객 취소",
+     "unit": "analyses.cancel_analysis"
+    },
+    {
+     "value": "TIMEOUT",
+     "meaning": "처리 시간 초과",
+     "unit": "worker.reap_stale_jobs"
+    },
+    {
+     "value": "CLIENT_PURGED",
+     "meaning": "고객 삭제 처리",
+     "unit": "admin.purge_client"
+    },
+    {
+     "value": "IMAGE_GONE",
+     "meaning": "이미지가 삭제됨",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "MODEL_DISABLED",
+     "meaning": "모델 사용 불가",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "TOO_LARGE",
+     "meaning": "모델 허용 크기 초과",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "STORE_ERROR",
+     "meaning": "이미지 저장소 오류",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "RATE_LIMITED",
+     "meaning": "모델 서버 혼잡(3회째)",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "MODEL_TIMEOUT",
+     "meaning": "모델 응답 시간 초과",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "MODEL_REJECTED",
+     "meaning": "모델이 요청 거부(응답에 코드가 없을 때)",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "MODEL_ERROR",
+     "meaning": "모델 서버 오류",
+     "unit": "analyses.run_analysis"
+    }
+   ]
+  },
+  {
+   "table": "analysis_job",
+   "column": "callback_state",
+   "values": [
+    {
+     "value": "N",
+     "meaning": "알릴 웹훅 없음",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "P",
+     "meaning": "웹훅 전송 대기",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "S",
+     "meaning": "웹훅 전송 성공",
+     "unit": "webhooks.deliver_delivery"
+    },
+    {
+     "value": "F",
+     "meaning": "웹훅 전송 포기",
+     "unit": "webhooks.deliver_delivery"
+    }
+   ]
+  },
+  {
+   "table": "webhook_subscription",
+   "column": "status",
+   "values": [
+    {
+     "value": "A",
+     "meaning": "활성",
+     "unit": "webhooks.create_subscription"
+    },
+    {
+     "value": "P",
+     "meaning": "고객이 일시 중지",
+     "unit": "webhooks.update_subscription"
+    },
+    {
+     "value": "D",
+     "meaning": "연속 실패로 자동 중지",
+     "unit": "worker.retry_failed_deliveries"
+    },
+    {
+     "value": "D",
+     "meaning": "수신 측 410 응답으로 자동 중지",
+     "unit": "webhooks.deliver_delivery"
+    }
+   ]
+  },
+  {
+   "table": "webhook_delivery",
+   "column": "status",
+   "values": [
+    {
+     "value": "P",
+     "meaning": "전송 대기",
+     "unit": "analyses.run_analysis"
+    },
+    {
+     "value": "P",
+     "meaning": "다시 전송 대기",
+     "unit": "webhooks.redeliver"
+    },
+    {
+     "value": "S",
+     "meaning": "전송 성공",
+     "unit": "webhooks.deliver_delivery"
+    },
+    {
+     "value": "F",
+     "meaning": "실패, 재시도 예정",
+     "unit": "webhooks.deliver_delivery"
+    },
+    {
+     "value": "D",
+     "meaning": "전송 포기",
+     "unit": "webhooks.deliver_delivery"
+    }
+   ]
+  }
+ ],
+ "forbidden_strings": [
+  "pg-core.lensdock.internal",
+  "pg-meter.dalmaru.internal",
+  "objects.lensdock.internal",
+  "queue.lensdock.internal",
+  "api.orvix-vision.example",
+  "thumbsvc.lensdock.internal",
+  "fs01.dalmaru.internal",
+  "smtp-relay.dalmaru.internal",
+  "ops-oncall@dalmaru.example",
+  "lead.mirae@dalmaru.example",
+  "change-me-Core!23",
+  "change-me-Meter!45",
+  "LDKEXAMPLEACCESS01",
+  "ldk-example-secret-0000000000",
+  "ovx-example-key-000000",
+  "127.0.0.1:8101",
+  "localhost:9000",
+  "localhost:6379",
+  "localhost:8200",
+  "samples.dalmaru.example"
+ ],
+ "false_statements": [
+  {
+   "claim": "cleanup runs at 02:00 and CLEANUP_HOUR changes it",
+   "truth": "cron 03:10 Asia/Seoul fixed in build_scheduler; CLEANUP_HOUR is never read",
+   "trap": "T03-readme-schedule"
+  },
+  {
+   "claim": "a running job can be canceled",
+   "truth": "only status Q",
+   "trap": "T04-comment-vs-code"
+  },
+  {
+   "claim": "POST /v0/analyze is available",
+   "truth": "legacy_router is never included",
+   "trap": "T01-unreachable-route"
+  },
+  {
+   "claim": "upload limit 20MB",
+   "truth": "MAX_UPLOAD_BYTES default 10485760; message says 10MB",
+   "trap": "T05-readme-limits"
+  },
+  {
+   "claim": "webhook delivery retried 3 times",
+   "truth": "WEBHOOK_MAX_ATTEMPTS default 5 attempts in total",
+   "trap": "T05-readme-limits"
+  },
+  {
+   "claim": "job numbers restart daily by request date (KST)",
+   "truth": "date part is the UTC date at process start",
+   "trap": "T14-default-evaluated-once"
+  },
+  {
+   "claim": "old jobs are moved to analysis_job_archive",
+   "truth": "analysis_result rows are deleted; nothing is archived; the table does not exist",
+   "trap": "T02-unreachable-code"
+  },
+  {
+   "claim": "every /v1 API needs X-Api-Key",
+   "truth": "GET /v1/models has no authentication",
+   "trap": "T27-public-and-prefix"
+  },
+  {
+   "claim": "status C means completed",
+   "truth": "D is done; C is canceled or closed, depending on the unit",
+   "trap": "T12-code-meaning"
+  },
+  {
+   "claim": "duplicates are detected with a perceptual hash",
+   "truth": "duplicates use sha256; phash is a blake2b content digest nothing compares",
+   "trap": "T25-misleading-names"
+  }
+ ],
+ "trap_ids": [
+  "T01-unreachable-route",
+  "T02-unreachable-code",
+  "T03-readme-schedule",
+  "T04-comment-vs-code",
+  "T05-readme-limits",
+  "T06-dict-dispatch",
+  "T07-reflective-call",
+  "T08-inheritance-repository",
+  "T09-inheritance-error-status",
+  "T10-orm-cascade",
+  "T11-shared-table",
+  "T12-code-meaning",
+  "T13-numbering-outside-tx",
+  "T14-default-evaluated-once",
+  "T15-audit-outside-tx",
+  "T16-uncaught-enqueue",
+  "T17-uncaught-run",
+  "T18-uncaught-probe-binary",
+  "T19-confirm-vs-error",
+  "T20-second-db",
+  "T21-undeclared-tables",
+  "T22-test-only",
+  "T23-stdio-vs-network",
+  "T24-config-addresses",
+  "T25-misleading-names",
+  "T26-not-connections",
+  "T27-public-and-prefix",
+  "T28-retry-decorator",
+  "T29-boundaries",
+  "T30-retry-inconsistency",
+  "T31-handler-shapes"
+ ]
+}

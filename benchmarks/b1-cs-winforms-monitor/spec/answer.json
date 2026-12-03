@@ -1,0 +1,5960 @@
+{
+ "format": "lore-benchmark/1",
+ "project": "b1-cs-winforms-monitor",
+ "profile": "generic",
+ "notes": [
+  "Fields beyond lore-benchmark/1 are optional hints for a scorer: unit.accept_keys, unit.also_inside, unit.optional, unit.note, unit.views, input.kind, write.db, connection.sources / named_from / accept / wrong_keys / not_users / note, and the top-level traps, not_connections, tables_not_in_schema, code_master, notes.",
+  "unit.key is the doc key under the default project setting tree=module. With tree=source a key gains a container prefix: compare the part after the last '/'.",
+  "unit.member is the member a caller of docs_resolve_key passes; null means the file name alone gives the key.",
+  "A message keeps the source spelling: '\\n' is the two characters backslash and n as written in the C# string; '<x>' marks a run-time value.",
+  "errors of a documented unit include the errors of the undocumented units inside it; an error raised inside a unit with its own doc appears as one row that names that doc (message null).",
+  "reads and writes of a documented unit include those of the undocumented procedures and helpers inside it, and exclude those of routines that have their own doc (see calls).",
+  "module '_' for database/ scripts: no project file is above them. A run that registers the folder as its own module differs only in module, not in key.",
+  "transaction is null when the unit writes no table or has nothing to say; a string starting with 'none' means: writes, but no transaction around them.",
+  "Input rows of windows use control identifiers; a scorer should match an input by the last path segment and ignore the 'kind' hint.",
+  "A scorer should count missing key rows as misses and should not count extra, source-backed rows as errors.",
+  "unit.accept_kinds lists every kind a scorer accepts; doc_type is the same for all of them."
+ ],
+ "traps": [
+  "T01-dead-registration",
+  "T02-unwired-handler",
+  "T03-compiled-out",
+  "T04-constant-false-branch",
+  "T05-comment-disagrees",
+  "T06-reflective-driver",
+  "T07-built-procedure-name",
+  "T08-dynamic-sql",
+  "T09-inherited-behavior",
+  "T10-global-handler-message",
+  "T11-shared-table",
+  "T12-code-meaning-differs",
+  "T13-number-outside-transaction",
+  "T14-log-outside-transaction",
+  "T15-ambient-transaction",
+  "T16-uncaught-failure",
+  "T17-confirmation-not-error",
+  "T18-second-database",
+  "T19-table-not-in-schema",
+  "T20-test-only-path",
+  "T21-stdio-worker",
+  "T22-settings-by-name",
+  "T23-stale-name",
+  "T24-trigger-write",
+  "T25-mode-parameter",
+  "T26-helper-not-connection",
+  "T27-connection-naming",
+  "T28-doc-unit-rule",
+  "T29-boundary",
+  "T30-unread-input",
+  "T31-silent-filter"
+ ],
+ "units": [
+  {
+   "id": "BeaconStation",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "BeaconStation",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Program.cs",
+   "member": "Program.Main",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "/nojobs",
+     "required": false,
+     "kind": "argument"
+    },
+    {
+     "name": "PollIntervalSec",
+     "required": false,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "프로그램이 이미 실행 중임",
+     "message": "이미 실행 중입니다.",
+     "result": "information dialog; the program ends"
+    },
+    {
+     "condition": "화면이 처리하지 않은 예외",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row; the program keeps running"
+    },
+    {
+     "condition": "다른 스레드의 처리되지 않은 예외",
+     "message": "예기치 않은 오류로 프로그램을 종료합니다.",
+     "result": "error dialog and an E event-log row"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "frmLogin",
+    "frmMain",
+    "PollJob.Execute",
+    "UploadJob.Execute",
+    "AlarmMailJob.Execute",
+    "ArchiveJob.Execute",
+    "VendorLogImportJob.Execute",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T01-dead-registration",
+    "T10-global-handler-message",
+    "T28-doc-unit-rule"
+   ],
+   "accept_keys": [
+    "Program.Main",
+    "Program"
+   ]
+  },
+  {
+   "id": "frmLogin",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "frmLogin",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/frmLogin.cs",
+   "member": "frmLogin",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "txtUserId",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "txtPassword",
+     "required": true,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "사용자 ID가 비어 있음",
+     "message": "사용자 ID를 입력하세요.",
+     "result": "warning dialog (title 로그인)"
+    },
+    {
+     "condition": "비밀번호가 비어 있음",
+     "message": "비밀번호를 입력하세요.",
+     "result": "warning dialog (title 로그인)"
+    },
+    {
+     "condition": "ID가 없거나 비밀번호가 틀림 (1~4번째)",
+     "message": "ID 또는 비밀번호가 올바르지 않습니다. (<n>/5)",
+     "result": "warning dialog (title 로그인)"
+    },
+    {
+     "condition": "다섯 번째 로그인 실패",
+     "message": "5회 이상 실패하여 프로그램을 종료합니다.",
+     "result": "warning dialog; the login is cancelled and the program ends"
+    },
+    {
+     "condition": "사용 중지된 계정",
+     "message": "사용이 중지된 계정입니다.",
+     "result": "warning dialog (title 로그인)"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught in the window: global handler error dialog; the login window stays open"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_USER",
+     "column": "LAST_LOGIN_AT",
+     "value": "GETDATE()"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_USER",
+     "columns": [
+      "USER_ID",
+      "USER_NM",
+      "PWD_HASH",
+      "ROLE",
+      "USE_YN"
+     ]
+    }
+   ],
+   "transaction": "none: the UPDATE commits on its own",
+   "calls": [
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T05-comment-disagrees",
+    "T10-global-handler-message",
+    "T29-boundary"
+   ]
+  },
+  {
+   "id": "frmMain",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "frmMain",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/frmMain.cs",
+   "member": "frmMain",
+   "documented": true,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "DashboardForm",
+    "MeasureBrowseForm",
+    "AlarmListForm",
+    "MailRecipientForm",
+    "DeviceListForm",
+    "DeviceTestForm",
+    "CalibHistoryForm",
+    "ReportForm",
+    "UploadStatusForm",
+    "UserAdminForm",
+    "WorkerClient.Send",
+    "UplinkClient.Ping",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T02-unwired-handler",
+    "T17-confirmation-not-error",
+    "T21-stdio-worker"
+   ]
+  },
+  {
+   "id": "DashboardForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "DashboardForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Monitor/DashboardForm.cs",
+   "member": "DashboardForm",
+   "documented": true,
+   "inputs": [],
+   "errors": [
+    {
+     "condition": "새로 고침 중 데이터베이스 처리 실패",
+     "message": "DB 연결 끊김 - 새로 고침을 누르세요",
+     "result": "no dialog: the state label shows the text and the auto refresh stops until 새로 고침 is pressed"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "usp_Measure_Latest",
+    "usp_Alarm_List",
+    "AlarmAckForm"
+   ],
+   "traps": [
+    "T05-comment-disagrees",
+    "T16-uncaught-failure",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "MeasureBrowseForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "MeasureBrowseForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Monitor/MeasureBrowseForm.cs",
+   "member": "MeasureBrowseForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "cboDevice",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "dtpFrom",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "dtpTo",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "cboSend",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "cboSort",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "시작일이 종료일보다 늦음",
+     "message": "시작일이 종료일보다 늦습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "조회 기간이 31일을 넘음",
+     "message": "조회 기간은 31일을 넘을 수 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "운영자 권한 없이 제외 또는 제외 해제",
+     "message": "제외 처리 권한이 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "측정값을 선택하지 않음",
+     "message": "측정값을 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "선택한 행에 대기 상태가 없음 (제외)",
+     "message": "대기 상태인 측정값만 제외할 수 있습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "선택한 행에 제외 상태가 없음 (제외 해제)",
+     "message": "제외 상태인 측정값이 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "내보낼 행이 없음",
+     "message": "내보낼 자료가 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더 설정이 비어 있음",
+     "message": "공유 폴더가 설정되지 않았습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더에 파일을 쓸 수 없음",
+     "message": "공유 폴더에 쓸 수 없습니다.\\n<message>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "화면을 열 때 필터 목록을 채우는 조회가 실패함",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught by RunSafe: global handler error dialog and an E event-log row"
+    },
+    {
+     "condition": "공유 폴더에 쓸 권한이 없음 (UnauthorizedAccessException)",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught (only IOException is): global handler error dialog"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_MEASURE",
+     "column": "SEND_YN",
+     "value": "'E'"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "SEND_YN",
+     "value": "'N'"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "BATCH_NO",
+     "value": "NULL"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    },
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "MEAS_ID",
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_AT",
+      "MEAS_VAL",
+      "QUALITY",
+      "SEND_YN",
+      "BATCH_NO"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "CH_NM",
+      "UNIT"
+     ]
+    }
+   ],
+   "transaction": "none: every UPDATE commits on its own; a failure inside the loop leaves the earlier rows changed",
+   "calls": [
+    "usp_Measure_Search",
+    "file/report-share#목록 CSV 파일 쓰기",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T02-unwired-handler",
+    "T08-dynamic-sql",
+    "T09-inherited-behavior",
+    "T11-shared-table",
+    "T12-code-meaning-differs",
+    "T17-confirmation-not-error",
+    "T29-boundary"
+   ]
+  },
+  {
+   "id": "AlarmListForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "AlarmListForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Alarm/AlarmListForm.cs",
+   "member": "AlarmListForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "cboStatus",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "dtpFrom",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "dtpTo",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "cboDevice",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "시작일이 종료일보다 늦음",
+     "message": "시작일이 종료일보다 늦습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "경보를 선택하지 않음",
+     "message": "경보를 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "일괄 확인할 발생 상태 경보가 없음",
+     "message": "확인 처리할 발생 상태 경보가 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "관리자가 아닌 사용자가 삭제",
+     "message": "삭제 권한이 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "해제 상태가 아닌 경보를 삭제",
+     "message": "해제된 경보만 삭제할 수 있습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "삭제 표시할 수 없는 상태 (usp_Alarm_Delete)",
+     "message": "데이터베이스 오류가 발생했습니다.\\n삭제할 수 없는 상태입니다.",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "usp_Alarm_Ack가 일괄 확인을 거부함",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog; the loop stops and earlier alarms stay acknowledged; see usp_Alarm_Ack"
+    },
+    {
+     "condition": "내보낼 행이 없음",
+     "message": "내보낼 자료가 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더 설정이 비어 있음",
+     "message": "공유 폴더가 설정되지 않았습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더에 파일을 쓸 수 없음",
+     "message": "공유 폴더에 쓸 수 없습니다.\\n<message>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "화면을 열 때 필터 목록을 채우는 조회가 실패함",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught by RunSafe: global handler error dialog and an E event-log row"
+    },
+    {
+     "condition": "공유 폴더에 쓸 권한이 없음 (UnauthorizedAccessException)",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught (only IOException is): global handler error dialog"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'X'"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "*",
+     "value": "INSERT by trigger trg_Alarm_Status when STATUS changes (LOG_TYPE 'A')"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_CODE",
+     "columns": [
+      "CODE_GRP",
+      "CODE",
+      "CODE_NM",
+      "USE_YN",
+      "SORT_NO"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    }
+   ],
+   "transaction": "none of its own: the bulk loop commits alarm by alarm",
+   "calls": [
+    "usp_Alarm_List",
+    "usp_Alarm_Ack",
+    "usp_Alarm_Delete",
+    "AlarmAckForm",
+    "file/report-share#목록 CSV 파일 쓰기",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T09-inherited-behavior",
+    "T11-shared-table",
+    "T17-confirmation-not-error",
+    "T23-stale-name",
+    "T24-trigger-write",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "AlarmAckForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "AlarmAckForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Alarm/AlarmAckForm.cs",
+   "member": "AlarmAckForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "alarmNo",
+     "required": true,
+     "kind": "constructor argument"
+    },
+    {
+     "name": "rdoAck",
+     "required": false,
+     "kind": "control",
+     "optional": true,
+     "note": "the handler never reads it; its pair is read instead"
+    },
+    {
+     "name": "rdoFalse",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "txtMemo",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "경보 번호에 해당하는 경보가 없음",
+     "message": "경보를 찾을 수 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "오경보 종료인데 메모가 비어 있음",
+     "message": "오경보 사유를 입력하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "메모가 200자를 넘음",
+     "message": "메모는 200자까지 입력할 수 있습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "usp_Alarm_Ack가 거부함",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류); see usp_Alarm_Ack"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_ALARM",
+     "columns": [
+      "ALARM_NO",
+      "DEVICE_ID",
+      "CH_NO",
+      "ALARM_TYPE",
+      "MEAS_VAL",
+      "OCCUR_AT",
+      "STATUS",
+      "ACK_MEMO"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "usp_Alarm_Ack"
+   ],
+   "traps": [
+    "T05-comment-disagrees",
+    "T09-inherited-behavior",
+    "T12-code-meaning-differs",
+    "T17-confirmation-not-error"
+   ]
+  },
+  {
+   "id": "MailRecipientForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "MailRecipientForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Alarm/MailRecipientForm.cs",
+   "member": "MailRecipientForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "cboAlarmType",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "txtEmail",
+     "required": true,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "메일 주소가 비어 있음",
+     "message": "메일 주소를 입력하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "메일 주소에 @가 없음",
+     "message": "메일 주소 형식이 올바르지 않습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "같은 유형과 주소가 이미 있음",
+     "message": "이미 등록된 수신자입니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "수신자를 선택하지 않음",
+     "message": "수신자를 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "시험 메일을 메일 중계 서버가 받지 않음",
+     "message": "메일 발송 실패: <message>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "SmsNotifier.Send가 거부함",
+     "message": null,
+     "result": "warning dialog with the routine's message; see SmsNotifier.Send"
+    },
+    {
+     "condition": "내보낼 행이 없음",
+     "message": "내보낼 자료가 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더 설정이 비어 있음",
+     "message": "공유 폴더가 설정되지 않았습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더에 파일을 쓸 수 없음",
+     "message": "공유 폴더에 쓸 수 없습니다.\\n<message>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "화면을 열 때 필터 목록을 채우는 조회가 실패함",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught by RunSafe: global handler error dialog and an E event-log row"
+    },
+    {
+     "condition": "공유 폴더에 쓸 권한이 없음 (UnauthorizedAccessException)",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught (only IOException is): global handler error dialog"
+    },
+    {
+     "condition": "SMS 주소 형식이 잘못됨 (FormatException)",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught: global handler error dialog; registration only checks for '@'"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_MAIL_RCPT",
+     "column": "ALARM_TYPE",
+     "value": "cboAlarmType"
+    },
+    {
+     "table": "TB_MAIL_RCPT",
+     "column": "EMAIL",
+     "value": "txtEmail"
+    },
+    {
+     "table": "TB_MAIL_RCPT",
+     "column": "USE_YN",
+     "value": "'Y'"
+    },
+    {
+     "table": "TB_MAIL_RCPT",
+     "column": "REG_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_MAIL_RCPT",
+     "column": "REG_USER",
+     "value": "StationSession.UserId"
+    },
+    {
+     "table": "TB_MAIL_RCPT",
+     "column": "*",
+     "value": "DELETE by RCPT_ID"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_MAIL_RCPT",
+     "columns": [
+      "RCPT_ID",
+      "ALARM_TYPE",
+      "EMAIL",
+      "USE_YN",
+      "REG_DT"
+     ]
+    },
+    {
+     "table": "TB_CODE",
+     "columns": [
+      "CODE_GRP",
+      "CODE",
+      "CODE_NM",
+      "USE_YN",
+      "SORT_NO"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "SmsNotifier.Send",
+    "file/report-share#목록 CSV 파일 쓰기",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T09-inherited-behavior",
+    "T17-confirmation-not-error",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "DeviceListForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "DeviceListForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Device/DeviceListForm.cs",
+   "member": "DeviceListForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "txtKeyword",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "chkUseOnly",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "장비를 선택하지 않음",
+     "message": "장비를 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "측정 이력이 있는 장비를 삭제 (usp_Device_Delete)",
+     "message": "데이터베이스 오류가 발생했습니다.\\n측정 이력이 있는 장비는 삭제할 수 없습니다. 사용 중지로 변경하세요.",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "내보낼 행이 없음",
+     "message": "내보낼 자료가 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더 설정이 비어 있음",
+     "message": "공유 폴더가 설정되지 않았습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더에 파일을 쓸 수 없음",
+     "message": "공유 폴더에 쓸 수 없습니다.\\n<message>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "공유 폴더에 쓸 권한이 없음 (UnauthorizedAccessException)",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught (only IOException is): global handler error dialog"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_CHANNEL",
+     "column": "*",
+     "value": "DELETE by DEVICE_ID"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "*",
+     "value": "DELETE by DEVICE_ID"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM",
+      "DEVICE_TYPE",
+      "DRIVER_CLASS",
+      "UNIT_NO",
+      "POLL_SEC",
+      "USE_YN",
+      "STATUS",
+      "LAST_SEEN_AT"
+     ]
+    },
+    {
+     "table": "TB_CODE",
+     "columns": [
+      "CODE_GRP",
+      "CODE",
+      "CODE_NM",
+      "USE_YN",
+      "SORT_NO"
+     ]
+    },
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "DEVICE_ID"
+     ]
+    }
+   ],
+   "transaction": "inside usp_Device_Delete: BEGIN TRAN before the two DELETE statements, COMMIT after them; SET XACT_ABORT ON rolls back on an error",
+   "calls": [
+    "usp_Device_Delete",
+    "DeviceEditForm",
+    "file/report-share#목록 CSV 파일 쓰기",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T09-inherited-behavior",
+    "T17-confirmation-not-error",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "DeviceEditForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "DeviceEditForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Device/DeviceEditForm.cs",
+   "member": "DeviceEditForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "deviceId",
+     "required": false,
+     "kind": "constructor argument"
+    },
+    {
+     "name": "txtDeviceId",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "txtDeviceNm",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "cboDeviceType",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "cboDriver",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "numUnitNo",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "numPollSec",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "chkUse",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "gridChannel/CH_NO",
+     "required": true,
+     "kind": "grid column"
+    },
+    {
+     "name": "gridChannel/CH_NM",
+     "required": true,
+     "kind": "grid column"
+    },
+    {
+     "name": "gridChannel/UNIT",
+     "required": false,
+     "kind": "grid column"
+    },
+    {
+     "name": "gridChannel/LO_LIMIT",
+     "required": false,
+     "kind": "grid column"
+    },
+    {
+     "name": "gridChannel/HI_LIMIT",
+     "required": false,
+     "kind": "grid column"
+    },
+    {
+     "name": "gridChannel/USE_YN",
+     "required": false,
+     "kind": "grid column"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "수정할 장비가 없음",
+     "message": "장비를 찾을 수 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "장비 ID가 비어 있음",
+     "message": "장비 ID를 입력하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "새 장비 ID가 영문 대문자·숫자 3~10자가 아님",
+     "message": "장비 ID는 영문 대문자와 숫자 3~10자입니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "장비명이 비어 있음",
+     "message": "장비명을 입력하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "드라이버가 비어 있음",
+     "message": "드라이버를 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "수집 주기가 5~3600초 밖",
+     "message": "수집 주기는 5~3600초 사이여야 합니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "사용 중인 채널이 없음",
+     "message": "채널을 하나 이상 등록하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "채널 번호가 1보다 작음",
+     "message": "채널 번호는 1 이상이어야 합니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "채널 번호가 중복됨",
+     "message": "채널 번호가 중복되었습니다: <CH_NO>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "채널명이 비어 있음",
+     "message": "채널명을 입력하세요. (채널 <CH_NO>)",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "하한이 상한보다 크거나 같음",
+     "message": "하한은 상한보다 작아야 합니다. (채널 <CH_NO>)",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "이미 있는 장비 ID로 신규 등록 (usp_Device_Save)",
+     "message": "데이터베이스 오류가 발생했습니다.\\n이미 등록된 장비 ID입니다.",
+     "result": "error dialog (title 오류); the transaction rolls back; the failure log row stays"
+    },
+    {
+     "condition": "수정할 장비 행이 없음 (usp_Device_Save)",
+     "message": "데이터베이스 오류가 발생했습니다.\\n수정할 장비를 찾을 수 없습니다.",
+     "result": "error dialog (title 오류); the transaction rolls back; the failure log row stays"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_DEVICE",
+     "column": "DEVICE_ID",
+     "value": "@DEVICE_ID"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "DEVICE_NM",
+     "value": "@DEVICE_NM"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "DEVICE_TYPE",
+     "value": "@DEVICE_TYPE"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "DRIVER_CLASS",
+     "value": "@DRIVER_CLASS"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "UNIT_NO",
+     "value": "@UNIT_NO"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "POLL_SEC",
+     "value": "@POLL_SEC"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "USE_YN",
+     "value": "@USE_YN"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "STATUS",
+     "value": "'U'"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "REG_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "REG_USER",
+     "value": "@USER_ID"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "UPD_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "UPD_USER",
+     "value": "@USER_ID"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "DEVICE_ID",
+     "value": "@DEVICE_ID"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "CH_NO",
+     "value": "@CH_NO"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "CH_NM",
+     "value": "@CH_NM"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "UNIT",
+     "value": "@UNIT"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "LO_LIMIT",
+     "value": "@LO_LIMIT"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "HI_LIMIT",
+     "value": "@HI_LIMIT"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "USE_YN",
+     "value": "@USE_YN"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "REG_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "REG_USER",
+     "value": "@USER_ID"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "UPD_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "UPD_USER",
+     "value": "@USER_ID"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM",
+      "DEVICE_TYPE",
+      "DRIVER_CLASS",
+      "UNIT_NO",
+      "POLL_SEC",
+      "USE_YN"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "CH_NM",
+      "UNIT",
+      "LO_LIMIT",
+      "HI_LIMIT",
+      "USE_YN"
+     ]
+    },
+    {
+     "table": "TB_CODE",
+     "columns": [
+      "CODE_GRP",
+      "CODE",
+      "CODE_NM",
+      "USE_YN",
+      "SORT_NO"
+     ]
+    }
+   ],
+   "transaction": "btnSave_Click: starts at conn.BeginTransaction() before usp_Device_Save, covers every usp_Channel_Save, commits at tran.Commit() after the loop, rolls back in the catch. The EventLogWriter.Write rows use another connection: the failure row stays after the rollback, the success row is written after the commit.",
+   "calls": [
+    "usp_Device_Save",
+    "usp_Channel_Save",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T14-log-outside-transaction",
+    "T17-confirmation-not-error",
+    "T25-mode-parameter",
+    "T28-doc-unit-rule",
+    "T29-boundary"
+   ],
+   "views": [
+    "기본 정보",
+    "채널"
+   ]
+  },
+  {
+   "id": "DeviceTestForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "DeviceTestForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Device/DeviceTestForm.cs",
+   "member": "DeviceTestForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "cboDevice",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "numSetpoint",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "장비를 선택하지 않음",
+     "message": "장비를 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "설정값 쓰기를 지원하지 않는 장비",
+     "message": "이 장비는 설정값 쓰기를 지원하지 않습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "장비가 응답하지 않거나 오류로 응답함",
+     "message": "장비 통신 실패: <message>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "설정값이 -40.0~40.0 밖",
+     "message": "설정값은 -40.0~40.0 범위여야 합니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "칠러 링크 주소 설정이 없음 (설정값 쓰기)",
+     "message": "ChillerLinkEndpoint 설정이 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "DeviceFactory.Create가 거부함",
+     "message": null,
+     "result": "warning dialog with the routine's message; see DeviceFactory.Create"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "ReadChannels가 거부함",
+     "message": null,
+     "result": "warning dialog with the routine's message; see ChillerLinkDriver.ReadChannels / GasPanelDriver.ReadChannels"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM",
+      "DEVICE_TYPE",
+      "DRIVER_CLASS",
+      "UNIT_NO"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [
+    "DeviceFactory.Create",
+    "ChillerLinkDriver.ReadChannels",
+    "GasPanelDriver.ReadChannels",
+    "ChillerLinkDriver.WriteSetpoint",
+    "api/chiller-link#설정값 쓰기",
+    "usp_Measure_Latest",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T06-reflective-driver",
+    "T17-confirmation-not-error",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "CalibHistoryForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "CalibHistoryForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Device/CalibHistoryForm.cs",
+   "member": "CalibHistoryForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "cboDevice",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "dtpFrom",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "dtpTo",
+     "required": true,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "화면을 열 때 필터 목록을 채우는 조회가 실패함",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught by RunSafe: global handler error dialog and an E event-log row"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_CALIB_HIST",
+     "columns": [
+      "CALIB_ID",
+      "DEVICE_ID",
+      "CALIB_DT",
+      "RESULT",
+      "WORKER_NM",
+      "NEXT_DUE_DT"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T05-comment-disagrees",
+    "T09-inherited-behavior",
+    "T19-table-not-in-schema"
+   ]
+  },
+  {
+   "id": "ReportForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "ReportForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Report/ReportForm.cs",
+   "member": "ReportForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "cboType",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "dtpFrom",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "dtpTo",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "rdoCsv",
+     "required": false,
+     "kind": "control",
+     "optional": true,
+     "note": "the handler never reads it; its pair is read instead"
+    },
+    {
+     "name": "rdoPdf",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "chkCopyShare",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "시작일이 종료일보다 늦음",
+     "message": "시작일이 종료일보다 늦습니다.",
+     "result": "warning dialog (title 확인); no job row is written"
+    },
+    {
+     "condition": "일일 보고서인데 기간이 하루가 아님",
+     "message": "일일 보고서는 하루만 선택할 수 있습니다.",
+     "result": "warning dialog (title 확인); no job row is written"
+    },
+    {
+     "condition": "보고서로 만들 자료가 없음",
+     "message": "보고서로 만들 자료가 없습니다.",
+     "result": "warning dialog (title 확인); job row STATUS F"
+    },
+    {
+     "condition": "보고서 작업기가 오류로 응답함",
+     "message": "보고서 생성 실패: <message>",
+     "result": "warning dialog (title 확인); job row STATUS F"
+    },
+    {
+     "condition": "WorkerClient.Send가 실패함",
+     "message": null,
+     "result": "warning dialog with the routine's message; job row STATUS F; see WorkerClient.Send"
+    },
+    {
+     "condition": "데이터베이스 처리 실패 (없는 보고서 프로시저 포함)",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류); the job row stays in STATUS R"
+    },
+    {
+     "condition": "공유 폴더로 복사하지 못함",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught: global handler error dialog; the job row stays in STATUS D"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "JOB_NO",
+     "value": "SeqGenerator.Next(\"RPT\", \"R\")"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "REPORT_TYPE",
+     "value": "cboType"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "FROM_DT",
+     "value": "dtpFrom"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "TO_DT",
+     "value": "dtpTo"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "FILE_FMT",
+     "value": "'CSV' or 'PDF' (rdoCsv / rdoPdf)"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "STATUS",
+     "value": "'R'"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "REQ_USER",
+     "value": "StationSession.UserId"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "REQ_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "STATUS",
+     "value": "'D'"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "FILE_NM",
+     "value": "generated file name"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "DONE_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "STATUS",
+     "value": "'F'"
+    },
+    {
+     "table": "TB_REPORT_JOB",
+     "column": "ERR_MSG",
+     "value": "exception message (first 400 characters)"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_REPORT_JOB",
+     "columns": [
+      "JOB_NO",
+      "REPORT_TYPE",
+      "FROM_DT",
+      "TO_DT",
+      "FILE_FMT",
+      "FILE_NM",
+      "STATUS",
+      "REQ_USER",
+      "REQ_AT",
+      "DONE_AT",
+      "ERR_MSG"
+     ]
+    },
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_AT",
+      "MEAS_VAL",
+      "QUALITY"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "CH_NM"
+     ]
+    },
+    {
+     "table": "TB_ALARM",
+     "columns": [
+      "ALARM_NO",
+      "DEVICE_ID",
+      "CH_NO",
+      "ALARM_TYPE",
+      "MEAS_VAL",
+      "OCCUR_AT",
+      "STATUS",
+      "ACK_USER",
+      "ACK_AT",
+      "CLEAR_AT"
+     ]
+    }
+   ],
+   "transaction": "none: the job number is taken and committed by SeqGenerator.Next first; the INSERT and each UPDATE of TB_REPORT_JOB commit on their own",
+   "calls": [
+    "ReportService.Run",
+    "SeqGenerator.Next",
+    "usp_Report_DAILY",
+    "usp_Report_ALARM",
+    "WorkerClient.Send",
+    "file/report-share#보고서 파일 복사하기"
+   ],
+   "traps": [
+    "T07-built-procedure-name",
+    "T13-number-outside-transaction",
+    "T16-uncaught-failure",
+    "T21-stdio-worker",
+    "T28-doc-unit-rule",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "UploadStatusForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "UploadStatusForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Report/UploadMonitor.cs",
+   "member": "UploadStatusForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "dtpFrom",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "dtpTo",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "cboStatus",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "배치를 선택하지 않음",
+     "message": "배치를 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "실패·전송 중이 아닌 배치를 되돌림",
+     "message": "실패 또는 전송 중 상태의 배치만 되돌릴 수 있습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "지금 전송 중 중앙 허브 응답 시간 초과",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught: global handler error dialog; the batch row stays in STATUS S"
+    },
+    {
+     "condition": "내보낼 행이 없음",
+     "message": "내보낼 자료가 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더 설정이 비어 있음",
+     "message": "공유 폴더가 설정되지 않았습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "공유 폴더에 파일을 쓸 수 없음",
+     "message": "공유 폴더에 쓸 수 없습니다.\\n<message>",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "공유 폴더에 쓸 권한이 없음 (UnauthorizedAccessException)",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught (only IOException is): global handler error dialog"
+    },
+    {
+     "condition": "연결 확인에서 중앙 허브에 연결할 수 없음",
+     "message": "중앙 허브에 연결할 수 없습니다.",
+     "result": "warning-icon dialog showing a check result",
+     "optional": true,
+     "note": "T17 treats it as a check result; build.md 5.3 counts warning dialogs as rows. Score neither present nor absent."
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_MEASURE",
+     "column": "SEND_YN",
+     "value": "'N'"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "BATCH_NO",
+     "value": "NULL"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "STATUS",
+     "value": "'R'"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "columns": [
+      "BATCH_NO",
+      "FROM_ID",
+      "TO_ID",
+      "ROW_CNT",
+      "STATUS",
+      "HTTP_STATUS",
+      "SENT_AT",
+      "ERR_MSG"
+     ]
+    }
+   ],
+   "transaction": "btnResend_Click: an ambient TransactionScope starts at new TransactionScope(), covers both UPDATE statements and the EventLogWriter.Write row, commits when the scope is disposed after scope.Complete(), and rolls back everything (the log row included) when an exception leaves the block",
+   "calls": [
+    "UploadJob.Execute",
+    "UplinkClient.Ping",
+    "file/report-share#목록 CSV 파일 쓰기",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T09-inherited-behavior",
+    "T12-code-meaning-differs",
+    "T15-ambient-transaction",
+    "T16-uncaught-failure",
+    "T17-confirmation-not-error",
+    "T23-stale-name"
+   ]
+  },
+  {
+   "id": "UserAdminForm",
+   "kind": 7,
+   "doc_type": "component",
+   "key": "UserAdminForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Admin/UserAdminForm.cs",
+   "member": "UserAdminForm",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "txtUserId",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "txtUserNm",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "cboRole",
+     "required": true,
+     "kind": "control"
+    },
+    {
+     "name": "txtEmail",
+     "required": false,
+     "kind": "control"
+    },
+    {
+     "name": "chkUse",
+     "required": false,
+     "kind": "control"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "화면을 쓸 권한이 없는 사용자가 엶",
+     "message": "이 화면을 사용할 권한이 없습니다.",
+     "result": "warning dialog; the window closes"
+    },
+    {
+     "condition": "사용자 ID가 비어 있음",
+     "message": "사용자 ID를 입력하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "이름이 비어 있음",
+     "message": "이름을 입력하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "메일 주소에 @가 없음",
+     "message": "메일 주소 형식이 올바르지 않습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "마지막 관리자의 권한을 내리거나 사용을 끔",
+     "message": "관리자는 한 명 이상 있어야 합니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "사용자를 선택하지 않음",
+     "message": "사용자를 선택하세요.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "로그인한 본인을 삭제",
+     "message": "현재 로그인한 사용자는 삭제할 수 없습니다.",
+     "result": "warning dialog (title 확인)"
+    },
+    {
+     "condition": "내보내기를 누름",
+     "message": "사용자 목록은 내보낼 수 없습니다.",
+     "result": "warning dialog (title 확인); no file is written"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": "데이터베이스 오류가 발생했습니다.\\n<message>",
+     "result": "error dialog (title 오류) and an E event-log row"
+    },
+    {
+     "condition": "화면을 열 때 필터 목록을 채우는 조회가 실패함",
+     "message": "처리 중 오류가 발생했습니다.\\n<message>",
+     "result": "not caught by RunSafe: global handler error dialog and an E event-log row"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_USER",
+     "column": "USER_ID",
+     "value": "txtUserId"
+    },
+    {
+     "table": "TB_USER",
+     "column": "USER_NM",
+     "value": "txtUserNm"
+    },
+    {
+     "table": "TB_USER",
+     "column": "PWD_HASH",
+     "value": "hash of the default password"
+    },
+    {
+     "table": "TB_USER",
+     "column": "ROLE",
+     "value": "cboRole"
+    },
+    {
+     "table": "TB_USER",
+     "column": "EMAIL",
+     "value": "txtEmail"
+    },
+    {
+     "table": "TB_USER",
+     "column": "USE_YN",
+     "value": "chkUse"
+    },
+    {
+     "table": "TB_USER",
+     "column": "REG_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_USER",
+     "column": "REG_USER",
+     "value": "StationSession.UserId"
+    },
+    {
+     "table": "TB_USER",
+     "column": "UPD_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_USER",
+     "column": "UPD_USER",
+     "value": "StationSession.UserId"
+    },
+    {
+     "table": "TB_USER",
+     "column": "*",
+     "value": "DELETE by USER_ID"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_USER",
+     "columns": [
+      "USER_ID",
+      "USER_NM",
+      "ROLE",
+      "EMAIL",
+      "USE_YN",
+      "LAST_LOGIN_AT"
+     ]
+    },
+    {
+     "table": "TB_CODE",
+     "columns": [
+      "CODE_GRP",
+      "CODE",
+      "CODE_NM",
+      "USE_YN",
+      "SORT_NO"
+     ]
+    }
+   ],
+   "transaction": "none: the existence check, the administrator check and the write are separate statements",
+   "calls": [
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T09-inherited-behavior",
+    "T17-confirmation-not-error"
+   ]
+  },
+  {
+   "id": "PollJob.Execute",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "PollJob.Execute",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Jobs/PollJob.cs",
+   "member": "PollJob.Execute",
+   "documented": true,
+   "inputs": [],
+   "errors": [
+    {
+     "condition": "장비가 응답하지 않거나 오류로 응답함",
+     "message": "<deviceId>: <message>",
+     "result": "device STATUS E; event log W (source poll); on the third failure in a row a C alarm; the next device continues"
+    },
+    {
+     "condition": "DeviceFactory.Create가 거부함",
+     "message": null,
+     "result": "the exception leaves the job: the devices after it are not read in that tick; see DeviceFactory.Create"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": null,
+     "result": "the device's transaction rolls back and the exception leaves the job"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": null,
+     "result": "written to the event log as type E with source job:<name>; the job runs again at the next tick; nothing is shown"
+    },
+    {
+     "condition": "ReadChannels가 설정 없음으로 거부함",
+     "message": null,
+     "result": "BeaconException leaves the job; see ChillerLinkDriver.ReadChannels / GasPanelDriver.ReadChannels"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_DEVICE",
+     "column": "STATUS",
+     "value": "'N'"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "LAST_SEEN_AT",
+     "value": "read time (DateTime.Now)"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "STATUS",
+     "value": "'E'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'C'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "CLEAR_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "*",
+     "value": "INSERT by trigger trg_Alarm_Status when STATUS changes (LOG_TYPE 'A')"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_TYPE",
+      "DRIVER_CLASS",
+      "UNIT_NO",
+      "POLL_SEC",
+      "USE_YN"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "LO_LIMIT",
+      "HI_LIMIT",
+      "USE_YN"
+     ]
+    }
+   ],
+   "transaction": "one per device: starts at conn.BeginTransaction() after the device was read, covers that device's measurements, alarms, auto-clear and the STATUS 'N' update, commits at tran.Commit(), rolls back on any exception. Outside it: alarm numbers taken by SeqGenerator.Next (already committed), the STATUS 'E' update, the communication alarm, event-log rows.",
+   "calls": [
+    "DeviceFactory.Create",
+    "ChillerLinkDriver.ReadChannels",
+    "GasPanelDriver.ReadChannels",
+    "MeasureRepository.Insert",
+    "AlarmService.Raise",
+    "AlarmService.AutoClear",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T05-comment-disagrees",
+    "T06-reflective-driver",
+    "T11-shared-table",
+    "T12-code-meaning-differs",
+    "T13-number-outside-transaction",
+    "T16-uncaught-failure",
+    "T24-trigger-write",
+    "T29-boundary"
+   ]
+  },
+  {
+   "id": "UploadJob.Execute",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "UploadJob.Execute",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Jobs/UploadJob.cs",
+   "member": "UploadJob.Execute",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "StationId",
+     "required": true,
+     "kind": "setting"
+    },
+    {
+     "name": "CentralHubUrl",
+     "required": true,
+     "kind": "setting"
+    },
+    {
+     "name": "HubApiKey",
+     "required": true,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "중앙 허브가 200번대가 아닌 상태로 응답",
+     "message": "전송 실패: HTTP <status>",
+     "result": "measurements SEND_YN E, batch STATUS F with HTTP_STATUS; LastMessage"
+    },
+    {
+     "condition": "중앙 허브에 연결할 수 없음",
+     "message": "전송 실패: <message>",
+     "result": "measurements SEND_YN E, batch STATUS F without HTTP_STATUS; LastMessage"
+    },
+    {
+     "condition": "중앙 허브 응답 시간 초과 (30초)",
+     "message": null,
+     "result": "TaskCanceledException is not caught: the batch row stays in STATUS S; as a job it goes to the event log, from 지금 전송 to the global handler dialog"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": null,
+     "result": "the result transaction rolls back and the exception leaves the job"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": null,
+     "result": "written to the event log as type E with source job:<name>; the job runs again at the next tick; nothing is shown"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "BATCH_NO",
+     "value": "SeqGenerator.Next(\"UPL\", \"U\")"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "FROM_ID",
+     "value": "first MEAS_ID"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "TO_ID",
+     "value": "last MEAS_ID"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "ROW_CNT",
+     "value": "row count"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "STATUS",
+     "value": "'S'"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "SENT_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "STATUS",
+     "value": "'D'"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "STATUS",
+     "value": "'F'"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "HTTP_STATUS",
+     "value": "HTTP status code (NULL when the hub was unreachable)"
+    },
+    {
+     "table": "TB_UPLOAD_BATCH",
+     "column": "ERR_MSG",
+     "value": "exception message or 'HTTP <status>'"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "SEND_YN",
+     "value": "'Y'"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "SEND_YN",
+     "value": "'E'"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "BATCH_NO",
+     "value": "batch number"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "MEAS_ID",
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_AT",
+      "MEAS_VAL",
+      "QUALITY",
+      "SEND_YN"
+     ]
+    }
+   ],
+   "transaction": "the batch number (SeqGenerator.Next) and the INSERT of TB_UPLOAD_BATCH commit on their own before the HTTP call; one transaction (BeginTransaction .. Commit, Rollback in catch) covers the two result UPDATE statements after the call",
+   "calls": [
+    "SeqGenerator.Next",
+    "UplinkClient.PostMeasurements",
+    "api/central-hub#측정값 묶음 올리기"
+   ],
+   "traps": [
+    "T04-constant-false-branch",
+    "T05-comment-disagrees",
+    "T11-shared-table",
+    "T12-code-meaning-differs",
+    "T13-number-outside-transaction",
+    "T16-uncaught-failure",
+    "T23-stale-name",
+    "T28-doc-unit-rule",
+    "T29-boundary"
+   ]
+  },
+  {
+   "id": "AlarmMailJob.Execute",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "AlarmMailJob.Execute",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Jobs/AlarmMailJob.cs",
+   "member": "AlarmMailJob.Execute",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "AlertMailEnabled",
+     "required": false,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "메일 중계 서버가 받지 않거나 연결되지 않음",
+     "message": "<alarmNo>: <message>",
+     "result": "event log E (source alarm-mail); the cycle stops; the alarm keeps MAIL_YN N and is tried again next cycle"
+    },
+    {
+     "condition": "SmsNotifier.Send가 거부함",
+     "message": null,
+     "result": "the exception leaves the job; see SmsNotifier.Send"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": null,
+     "result": "written to the event log as type E with source job:<name>; the job runs again at the next tick; nothing is shown"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_ALARM",
+     "column": "MAIL_YN",
+     "value": "'Y'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "MAIL_YN",
+     "value": "'X'"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_ALARM",
+     "columns": [
+      "ALARM_NO",
+      "DEVICE_ID",
+      "CH_NO",
+      "ALARM_TYPE",
+      "MEAS_VAL",
+      "OCCUR_AT",
+      "MAIL_YN",
+      "STATUS"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    },
+    {
+     "table": "TB_MAIL_RCPT",
+     "columns": [
+      "EMAIL",
+      "ALARM_TYPE",
+      "USE_YN"
+     ]
+    }
+   ],
+   "transaction": "none: each UPDATE commits on its own, after the mail was handed to the relay",
+   "calls": [
+    "SmsNotifier.Send",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T05-comment-disagrees",
+    "T11-shared-table",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "ArchiveJob.Execute",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "ArchiveJob.Execute",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Jobs/ArchiveJob.cs",
+   "member": "ArchiveJob.Execute",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "ArchiveHour",
+     "required": false,
+     "kind": "setting"
+    },
+    {
+     "name": "ArchiveKeepDays",
+     "required": false,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "보관 기준 일수가 7일보다 작음",
+     "message": "보관 기준 일수는 7일 이상이어야 합니다.",
+     "result": "raised by usp_Measure_Archive; the exception leaves the job"
+    },
+    {
+     "condition": "보관 프로시저 안에서 실패",
+     "message": null,
+     "result": "the procedure rolls back, inserts one TB_EVENT_LOG row (type E) and rethrows; the exception leaves the job"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": null,
+     "result": "written to the event log as type E with source job:<name>; the job runs again at the next tick; nothing is shown"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "MEAS_ID",
+     "value": "copied from TB_MEASURE.MEAS_ID",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "DEVICE_ID",
+     "value": "copied from TB_MEASURE.DEVICE_ID",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "CH_NO",
+     "value": "copied from TB_MEASURE.CH_NO",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "MEAS_AT",
+     "value": "copied from TB_MEASURE.MEAS_AT",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "MEAS_VAL",
+     "value": "copied from TB_MEASURE.MEAS_VAL",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "QUALITY",
+     "value": "copied from TB_MEASURE.QUALITY",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "ARC_AT",
+     "value": "GETDATE()",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "*",
+     "value": "DELETE rows older than the cut-off with SEND_YN = 'Y'"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "LOG_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "LOG_TYPE",
+     "value": "'E'"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "SOURCE",
+     "value": "'usp_Measure_Archive'"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "MESSAGE",
+     "value": "ERROR_MESSAGE()"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "MEAS_ID",
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_AT",
+      "MEAS_VAL",
+      "QUALITY",
+      "SEND_YN"
+     ]
+    }
+   ],
+   "transaction": "inside usp_Measure_Archive: BEGIN TRAN before the INSERT into BEACON_ARC.dbo.TB_MEASURE_ARC, COMMIT after the DELETE from TB_MEASURE; the CATCH block rolls back, then inserts the TB_EVENT_LOG row outside the transaction (it stays), then THROW",
+   "calls": [
+    "usp_Measure_Archive",
+    "db/BEACON_ARC#보관 테이블에 측정값 옮기기",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T05-comment-disagrees",
+    "T14-log-outside-transaction",
+    "T18-second-database",
+    "T28-doc-unit-rule",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "VendorLogImportJob.Execute",
+   "kind": 4,
+   "doc_type": "component",
+   "key": "VendorLogImportJob.Execute",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Jobs/VendorLogImportJob.cs",
+   "member": "VendorLogImportJob.Execute",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "VendorLogPath",
+     "required": true,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "업체 로그 폴더 설정이 없거나 폴더가 없음",
+     "message": "업체 로그 폴더를 찾을 수 없습니다.",
+     "result": "event log W (source vendor-log); nothing else happens"
+    },
+    {
+     "condition": "로그 파일을 읽거나 이름을 바꿀 수 없음",
+     "message": "<file>: <message>",
+     "result": "event log W (source vendor-log); the next file continues"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": null,
+     "result": "that file's transaction rolls back and the exception leaves the job"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": null,
+     "result": "written to the event log as type E with source job:<name>; the job runs again at the next tick; nothing is shown"
+    }
+   ],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "LO_LIMIT",
+      "HI_LIMIT",
+      "USE_YN"
+     ]
+    }
+   ],
+   "transaction": "one per file: starts at conn.BeginTransaction() before the first data line, commits after the last, rolls back on any exception; the rename and the log row come after the commit",
+   "calls": [
+    "file/vendor-log#로그 파일 읽기",
+    "file/vendor-log#처리한 파일 이름 바꾸기",
+    "MeasureRepository.Insert",
+    "AlarmService.Raise",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T11-shared-table",
+    "T12-code-meaning-differs",
+    "T22-settings-by-name",
+    "T27-connection-naming"
+   ]
+  },
+  {
+   "id": "AlarmService.Raise",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "AlarmService.Raise",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Services/AlarmService.cs",
+   "member": "AlarmService.Raise",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "tran",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "deviceId",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "chNo",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "alarmType",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "value",
+     "required": false,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "경보 유형이 H, L, C가 아님",
+     "message": "알 수 없는 경보 유형입니다.",
+     "result": "DbException to the caller (raised by usp_Alarm_Insert)"
+    },
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": null,
+     "result": "DbException passes to the caller"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_ALARM",
+     "column": "ALARM_NO",
+     "value": "alarm number from SeqGenerator.Next(\"ALM\", \"A\")"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "DEVICE_ID",
+     "value": "deviceId"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "CH_NO",
+     "value": "chNo"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "ALARM_TYPE",
+     "value": "alarmType"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "MEAS_VAL",
+     "value": "value"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "OCCUR_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'O'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "MAIL_YN",
+     "value": "'N'"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_ALARM",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "ALARM_TYPE",
+      "STATUS"
+     ]
+    }
+   ],
+   "transaction": "the duplicate check and the INSERT join the caller's transaction when tran is given; the alarm number is taken by SeqGenerator.Next on another connection and committed at once, so a caller's rollback leaves a gap; with tran null the INSERT commits on its own",
+   "calls": [
+    "SeqGenerator.Next",
+    "usp_Alarm_Insert"
+   ],
+   "traps": [
+    "T11-shared-table",
+    "T13-number-outside-transaction",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "MeasureRepository.Insert",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "MeasureRepository.Insert",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Services/MeasureRepository.cs",
+   "member": "MeasureRepository.Insert",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "tran",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "deviceId",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "chNo",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "measAt",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "value",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "quality",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": null,
+     "result": "DbException passes to the caller"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_MEASURE",
+     "column": "DEVICE_ID",
+     "value": "deviceId"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "CH_NO",
+     "value": "chNo"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "MEAS_AT",
+     "value": "measAt"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "MEAS_VAL",
+     "value": "value rounded to 4 decimals"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "QUALITY",
+     "value": "quality"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "SEND_YN",
+     "value": "'N'"
+    }
+   ],
+   "reads": [],
+   "transaction": "the caller's transaction (tran)",
+   "calls": [],
+   "traps": [
+    "T11-shared-table"
+   ]
+  },
+  {
+   "id": "WorkerClient.Send",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "WorkerClient.Send",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Services/WorkerClient.cs",
+   "member": "WorkerClient.Send",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "command",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "payload",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "WorkerExe",
+     "required": false,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "작업기 실행 파일이 없음",
+     "message": "보고서 작업기를 찾을 수 없습니다: <exe>",
+     "result": "WorkerException (a BeaconException)"
+    },
+    {
+     "condition": "작업기가 60초 안에 응답하지 않음",
+     "message": "보고서 작업기가 응답하지 않습니다.",
+     "result": "the process is killed; WorkerException"
+    },
+    {
+     "condition": "작업기가 응답 없이 끝남",
+     "message": "보고서 작업기가 비정상 종료했습니다. (종료 코드 <code>)",
+     "result": "WorkerException"
+    },
+    {
+     "condition": "응답이 JSON이 아님",
+     "message": "보고서 작업기 응답을 해석할 수 없습니다.",
+     "result": "WorkerException"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "beacon-rw"
+   ],
+   "traps": [
+    "T21-stdio-worker"
+   ],
+   "accept_kinds": [
+    12,
+    14
+   ]
+  },
+  {
+   "id": "UplinkClient.Ping",
+   "kind": 12,
+   "doc_type": "routine",
+   "key": "UplinkClient.Ping",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Services/UplinkClient.cs",
+   "member": "UplinkClient.Ping",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "CentralHubUrl",
+     "required": true,
+     "kind": "setting"
+    },
+    {
+     "name": "HubApiKey",
+     "required": true,
+     "kind": "setting"
+    }
+   ],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "api/central-hub#연결 확인"
+   ],
+   "traps": [
+    "T22-settings-by-name",
+    "T27-connection-naming"
+   ]
+  },
+  {
+   "id": "SeqGenerator.Next",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "SeqGenerator.Next",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Data/SeqGenerator.cs",
+   "member": "SeqGenerator.Next",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "seqKey",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "prefix",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "데이터베이스 처리 실패",
+     "message": null,
+     "result": "DbException passes to the caller"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_SEQ",
+     "column": "LAST_NO",
+     "value": "LAST_NO + 1"
+    },
+    {
+     "table": "TB_SEQ",
+     "column": "SEQ_KEY",
+     "value": "seqKey"
+    },
+    {
+     "table": "TB_SEQ",
+     "column": "SEQ_DATE",
+     "value": "today as yyyyMMdd"
+    },
+    {
+     "table": "TB_SEQ",
+     "column": "LAST_NO",
+     "value": "1"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_SEQ",
+     "columns": [
+      "SEQ_KEY",
+      "SEQ_DATE",
+      "LAST_NO"
+     ]
+    }
+   ],
+   "transaction": "none of its own: it always runs on its own connection, so the number is committed at once and is not given back when the caller rolls back",
+   "calls": [
+    "usp_Seq_Next"
+   ],
+   "traps": [
+    "T13-number-outside-transaction",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "EventLogWriter.Write",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "EventLogWriter.Write",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Data/EventLogWriter.cs",
+   "member": "EventLogWriter.Write",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "type",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "source",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "message",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "LOG_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "LOG_TYPE",
+     "value": "type"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "SOURCE",
+     "value": "source"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "MESSAGE",
+     "value": "message"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "USER_ID",
+     "value": "StationSession.UserId"
+    }
+   ],
+   "reads": [],
+   "transaction": "none of its own: it uses its own connection, so the row is committed at once and survives a rollback of the caller's DbTransaction; inside an ambient TransactionScope the row belongs to that scope",
+   "calls": [],
+   "traps": [
+    "T14-log-outside-transaction",
+    "T15-ambient-transaction",
+    "T26-helper-not-connection"
+   ]
+  },
+  {
+   "id": "SmsNotifier.Send",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "SmsNotifier.Send",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Mail/SmsNotifier.cs",
+   "member": "SmsNotifier.Send",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "subject",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "body",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "to",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "AlertRelayServer",
+     "required": true,
+     "kind": "setting"
+    },
+    {
+     "name": "AlertRelayPort",
+     "required": false,
+     "kind": "setting"
+    },
+    {
+     "name": "AlertFrom",
+     "required": true,
+     "kind": "setting"
+    },
+    {
+     "name": "AlertRelayUser",
+     "required": false,
+     "kind": "setting"
+    },
+    {
+     "name": "AlertRelayPassword",
+     "required": false,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "메일 중계 서버 설정이 비어 있음",
+     "message": "메일 서버가 설정되지 않았습니다.",
+     "result": "BeaconException"
+    },
+    {
+     "condition": "메일 중계 서버가 받지 않거나 연결되지 않음",
+     "message": null,
+     "result": "SmtpException passes to the caller"
+    },
+    {
+     "condition": "수신 주소가 메일 주소 형식이 아님",
+     "message": null,
+     "result": "FormatException passes to the caller"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "mail/alert-relay#경보 메일 보내기"
+   ],
+   "traps": [
+    "T22-settings-by-name",
+    "T23-stale-name",
+    "T27-connection-naming"
+   ],
+   "accept_kinds": [
+    12,
+    14
+   ]
+  },
+  {
+   "id": "DeviceFactory.Create",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "DeviceFactory.Create",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/DeviceFactory.cs",
+   "member": "DeviceFactory.Create",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "info",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "드라이버 클래스를 찾을 수 없음",
+     "message": "드라이버를 찾을 수 없습니다: <class>",
+     "result": "BeaconException"
+    },
+    {
+     "condition": "클래스가 드라이버가 아님",
+     "message": "드라이버 형식이 올바르지 않습니다: <class>",
+     "result": "BeaconException"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T06-reflective-driver",
+    "T20-test-only-path"
+   ]
+  },
+  {
+   "id": "ChillerLinkDriver.ReadChannels",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "ChillerLinkDriver.ReadChannels",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/ChillerLinkDriver.cs",
+   "member": "ChillerLinkDriver.ReadChannels",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "unitNo",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "ChillerLinkEndpoint",
+     "required": true,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "칠러 링크 주소 설정이 없음",
+     "message": "ChillerLinkEndpoint 설정이 없습니다.",
+     "result": "BeaconException"
+    },
+    {
+     "condition": "장비에 연결할 수 없음",
+     "message": "장비에 연결할 수 없습니다.",
+     "result": "DeviceException"
+    },
+    {
+     "condition": "3초 안에 응답이 없음",
+     "message": "장비 응답이 없습니다.",
+     "result": "DeviceTimeoutException"
+    },
+    {
+     "condition": "장비가 오류 코드로 응답함",
+     "message": "장비 오류 응답: <code>",
+     "result": "DeviceException"
+    },
+    {
+     "condition": "알 수 없는 응답",
+     "message": "알 수 없는 응답: <reply>",
+     "result": "DeviceException"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "api/chiller-link#측정값 읽기"
+   ],
+   "traps": [
+    "T06-reflective-driver",
+    "T22-settings-by-name",
+    "T27-connection-naming",
+    "T28-doc-unit-rule"
+   ],
+   "accept_kinds": [
+    12,
+    14
+   ]
+  },
+  {
+   "id": "GasPanelDriver.ReadChannels",
+   "kind": 14,
+   "doc_type": "routine",
+   "key": "GasPanelDriver.ReadChannels",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/GasPanelDriver.cs",
+   "member": "GasPanelDriver.ReadChannels",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "unitNo",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "GasPanelLine",
+     "required": true,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "가스 패널 회선 설정이 없음",
+     "message": "GasPanelLine 설정이 없습니다.",
+     "result": "BeaconException"
+    },
+    {
+     "condition": "직렬 포트를 설정할 수 없음",
+     "message": "직렬 포트를 설정할 수 없습니다: <port>",
+     "result": "DeviceException"
+    },
+    {
+     "condition": "직렬 포트를 열 수 없음",
+     "message": "직렬 포트를 열 수 없습니다: <port>",
+     "result": "DeviceException"
+    },
+    {
+     "condition": "세 번째 시도에도 응답이 없음",
+     "message": "장비 응답이 없습니다.",
+     "result": "DeviceTimeoutException"
+    },
+    {
+     "condition": "세 번째 시도에도 프레임·체크섬이 틀림",
+     "message": "체크섬 오류",
+     "result": "DeviceException"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "api/gas-panel-line#측정값 읽기"
+   ],
+   "traps": [
+    "T06-reflective-driver",
+    "T22-settings-by-name",
+    "T26-helper-not-connection",
+    "T27-connection-naming",
+    "T29-boundary"
+   ],
+   "accept_kinds": [
+    12,
+    14
+   ]
+  },
+  {
+   "id": "beacon-rw",
+   "kind": 6,
+   "doc_type": "component",
+   "key": "beacon-rw",
+   "module": "Beacon.ReportWorker",
+   "file": "src/Beacon.ReportWorker/Program.cs",
+   "member": "Program.Main",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "--once",
+     "required": false,
+     "kind": "option"
+    },
+    {
+     "name": "--log",
+     "required": false,
+     "kind": "option"
+    },
+    {
+     "name": "stdin/cmd",
+     "required": true,
+     "kind": "request field"
+    },
+    {
+     "name": "stdin/id",
+     "required": false,
+     "kind": "request field"
+    },
+    {
+     "name": "stdin/args",
+     "required": false,
+     "kind": "request field"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "알 수 없는 옵션",
+     "message": "알 수 없는 옵션: <option>",
+     "result": "standard error; exit code 2"
+    },
+    {
+     "condition": "--log 뒤에 경로가 없음",
+     "message": "옵션 값이 없습니다: --log",
+     "result": "standard error; exit code 2"
+    },
+    {
+     "condition": "요청 줄이 JSON이 아님",
+     "message": "요청 형식이 올바르지 않습니다.",
+     "result": "response line ok:false with id null"
+    },
+    {
+     "condition": "등록되지 않았거나 빠진 명령",
+     "message": "알 수 없는 명령: <cmd>",
+     "result": "response line ok:false"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "내부 오류: <message>",
+     "result": "response line ok:false; written to the --log file when given"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "RenderCommands.Ping",
+    "RenderCommands.RenderCsv",
+    "RenderCommands.RenderPdf"
+   ],
+   "traps": [
+    "T20-test-only-path",
+    "T21-stdio-worker",
+    "T28-doc-unit-rule"
+   ],
+   "accept_keys": [
+    "Program.Main",
+    "Program"
+   ]
+  },
+  {
+   "id": "RenderCommands.Ping",
+   "kind": 3,
+   "doc_type": "component",
+   "key": "RenderCommands.Ping",
+   "module": "Beacon.ReportWorker",
+   "file": "src/Beacon.ReportWorker/RenderCommands.cs",
+   "member": "RenderCommands.Ping",
+   "documented": true,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": []
+  },
+  {
+   "id": "RenderCommands.RenderCsv",
+   "kind": 3,
+   "doc_type": "component",
+   "key": "RenderCommands.RenderCsv",
+   "module": "Beacon.ReportWorker",
+   "file": "src/Beacon.ReportWorker/RenderCommands.cs",
+   "member": "RenderCommands.RenderCsv",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "columns",
+     "required": true,
+     "kind": "request field"
+    },
+    {
+     "name": "rows",
+     "required": true,
+     "kind": "request field"
+    },
+    {
+     "name": "outPath",
+     "required": true,
+     "kind": "request field"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "필수 항목(columns, rows, outPath)이 없음",
+     "message": "필수 항목이 없습니다: <name>",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "행이 100000행을 넘음",
+     "message": "행 수가 너무 많습니다. (최대 100000행)",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "파일을 쓸 수 없음 등 그 밖의 예외",
+     "message": "내부 오류: <message>",
+     "result": "response ok:false (built by beacon-rw)"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T29-boundary",
+    "T30-unread-input"
+   ]
+  },
+  {
+   "id": "RenderCommands.RenderPdf",
+   "kind": 3,
+   "doc_type": "component",
+   "key": "RenderCommands.RenderPdf",
+   "module": "Beacon.ReportWorker",
+   "file": "src/Beacon.ReportWorker/RenderCommands.cs",
+   "member": "RenderCommands.RenderPdf",
+   "documented": true,
+   "inputs": [
+    {
+     "name": "title",
+     "required": false,
+     "kind": "request field"
+    },
+    {
+     "name": "columns",
+     "required": true,
+     "kind": "request field"
+    },
+    {
+     "name": "rows",
+     "required": true,
+     "kind": "request field"
+    },
+    {
+     "name": "outPath",
+     "required": true,
+     "kind": "request field"
+    },
+    {
+     "name": "PdfConverterExe",
+     "required": true,
+     "kind": "setting"
+    },
+    {
+     "name": "BEACON_RW_WORKDIR",
+     "required": false,
+     "kind": "environment"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "필수 항목(columns, rows, outPath)이 없음",
+     "message": "필수 항목이 없습니다: <name>",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "행이 20000행을 넘음",
+     "message": "행 수가 너무 많습니다. (최대 20000행)",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "PDF 변환기 설정이 비어 있음",
+     "message": "PDF 변환기가 설정되지 않았습니다.",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "PDF 변환기 파일이 없음",
+     "message": "PDF 변환기를 찾을 수 없습니다.",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "변환이 60초 안에 끝나지 않음",
+     "message": "PDF 변환 시간이 초과되었습니다.",
+     "result": "the converter is killed; response ok:false"
+    },
+    {
+     "condition": "변환기가 0이 아닌 코드로 끝남",
+     "message": "PDF 변환에 실패했습니다. (종료 코드 <code>)",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "변환 뒤 PDF 파일이 없음",
+     "message": "PDF 파일이 만들어지지 않았습니다.",
+     "result": "response ok:false"
+    },
+    {
+     "condition": "그 밖의 예외",
+     "message": "내부 오류: <message>",
+     "result": "response ok:false (built by beacon-rw)"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "process/pdf-converter#HTML을 PDF로 변환하기"
+   ],
+   "traps": [
+    "T22-settings-by-name",
+    "T27-connection-naming",
+    "T29-boundary"
+   ]
+  },
+  {
+   "id": "usp_Alarm_List",
+   "kind": 13,
+   "doc_type": "routine",
+   "key": "usp_Alarm_List",
+   "module": "_",
+   "file": "database/procedures/usp_Alarm_List.sql",
+   "member": null,
+   "documented": true,
+   "inputs": [
+    {
+     "name": "@STATUS",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@FROM_DT",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@TO_DT",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@DEVICE_ID",
+     "required": false,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_ALARM",
+     "columns": [
+      "ALARM_NO",
+      "DEVICE_ID",
+      "CH_NO",
+      "ALARM_TYPE",
+      "MEAS_VAL",
+      "OCCUR_AT",
+      "STATUS",
+      "ACK_USER",
+      "ACK_AT",
+      "ACK_MEMO",
+      "CLEAR_AT"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    },
+    {
+     "table": "TB_CODE",
+     "columns": [
+      "CODE_GRP",
+      "CODE",
+      "CODE_NM"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T11-shared-table",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "usp_Alarm_Ack",
+   "kind": 13,
+   "doc_type": "routine",
+   "key": "usp_Alarm_Ack",
+   "module": "_",
+   "file": "database/procedures/usp_Alarm_Ack.sql",
+   "member": null,
+   "documented": true,
+   "inputs": [
+    {
+     "name": "@ALARM_NO",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@ACTION",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@MEMO",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@USER_ID",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "경보 번호에 해당하는 경보가 없음",
+     "message": "경보를 찾을 수 없습니다.",
+     "result": "RAISERROR severity 16"
+    },
+    {
+     "condition": "확인 처리인데 발생 상태가 아님",
+     "message": "이미 처리된 경보입니다.",
+     "result": "RAISERROR severity 16"
+    },
+    {
+     "condition": "종료 처리인데 발생·확인 상태가 아님",
+     "message": "이미 종료된 경보입니다.",
+     "result": "RAISERROR severity 16"
+    },
+    {
+     "condition": "종료 처리인데 메모가 비어 있음",
+     "message": "종료 사유를 입력해야 합니다.",
+     "result": "RAISERROR severity 16"
+    },
+    {
+     "condition": "처리 구분이 A, C가 아님",
+     "message": "알 수 없는 처리 구분입니다: <@ACTION>",
+     "result": "RAISERROR severity 16"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'A'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'C'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "ACK_USER",
+     "value": "@USER_ID (action C keeps a value already there)"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "ACK_AT",
+     "value": "GETDATE() (action C keeps a value already there)"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "ACK_MEMO",
+     "value": "@MEMO"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "CLEAR_AT",
+     "value": "GETDATE() (action C only)"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "*",
+     "value": "INSERT by trigger trg_Alarm_Status when STATUS changes (LOG_TYPE 'A')"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_ALARM",
+     "columns": [
+      "ALARM_NO",
+      "STATUS"
+     ]
+    }
+   ],
+   "transaction": "no explicit transaction: one UPDATE per path, and trigger trg_Alarm_Status runs inside that statement",
+   "calls": [],
+   "traps": [
+    "T11-shared-table",
+    "T12-code-meaning-differs",
+    "T24-trigger-write",
+    "T25-mode-parameter"
+   ]
+  },
+  {
+   "id": "usp_Measure_Latest",
+   "kind": 13,
+   "doc_type": "routine",
+   "key": "usp_Measure_Latest",
+   "module": "_",
+   "file": "database/procedures/usp_Measure_Latest.sql",
+   "member": null,
+   "documented": true,
+   "inputs": [
+    {
+     "name": "@DEVICE_ID",
+     "required": false,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM",
+      "STATUS",
+      "LAST_SEEN_AT",
+      "USE_YN"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "CH_NM",
+      "UNIT",
+      "USE_YN"
+     ]
+    },
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_VAL",
+      "MEAS_AT",
+      "QUALITY"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T11-shared-table",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "usp_Alarm_Insert",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Alarm_Insert",
+   "module": "_",
+   "file": "database/procedures/usp_Alarm_Insert.sql",
+   "member": null,
+   "documented": false,
+   "inside": "AlarmService.Raise",
+   "inputs": [
+    {
+     "name": "@ALARM_NO",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@DEVICE_ID",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@CH_NO",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@ALARM_TYPE",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@MEAS_VAL",
+     "required": false,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "경보 유형이 H, L, C가 아님",
+     "message": "알 수 없는 경보 유형입니다.",
+     "result": "RAISERROR severity 16"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_ALARM",
+     "column": "ALARM_NO",
+     "value": "@ALARM_NO"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "DEVICE_ID",
+     "value": "@DEVICE_ID"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "CH_NO",
+     "value": "@CH_NO"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "ALARM_TYPE",
+     "value": "@ALARM_TYPE"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "MEAS_VAL",
+     "value": "@MEAS_VAL"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "OCCUR_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'O'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "MAIL_YN",
+     "value": "'N'"
+    }
+   ],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "usp_Alarm_Delete",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Alarm_Delete",
+   "module": "_",
+   "file": "database/procedures/usp_Alarm_Delete.sql",
+   "member": null,
+   "documented": false,
+   "inside": "AlarmListForm",
+   "inputs": [
+    {
+     "name": "@ALARM_NO",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "해제 상태가 아니거나 없는 경보",
+     "message": "삭제할 수 없는 상태입니다.",
+     "result": "RAISERROR severity 16"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'X'"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "*",
+     "value": "INSERT by trigger trg_Alarm_Status when STATUS changes (LOG_TYPE 'A')"
+    }
+   ],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T05-comment-disagrees",
+    "T23-stale-name",
+    "T24-trigger-write",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "usp_Device_Save",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Device_Save",
+   "module": "_",
+   "file": "database/procedures/usp_Device_Save.sql",
+   "member": null,
+   "documented": false,
+   "inside": "DeviceEditForm",
+   "inputs": [
+    {
+     "name": "@MODE",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@DEVICE_ID",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@DEVICE_NM",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@DEVICE_TYPE",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@DRIVER_CLASS",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@UNIT_NO",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@POLL_SEC",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@USE_YN",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@USER_ID",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "신규인데 장비 ID가 이미 있음",
+     "message": "이미 등록된 장비 ID입니다.",
+     "result": "RAISERROR severity 16"
+    },
+    {
+     "condition": "수정인데 장비 행이 없음",
+     "message": "수정할 장비를 찾을 수 없습니다.",
+     "result": "RAISERROR severity 16"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_DEVICE",
+     "column": "DEVICE_ID",
+     "value": "@DEVICE_ID"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "DEVICE_NM",
+     "value": "@DEVICE_NM"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "DEVICE_TYPE",
+     "value": "@DEVICE_TYPE"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "DRIVER_CLASS",
+     "value": "@DRIVER_CLASS"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "UNIT_NO",
+     "value": "@UNIT_NO"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "POLL_SEC",
+     "value": "@POLL_SEC"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "USE_YN",
+     "value": "@USE_YN"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "STATUS",
+     "value": "'U'"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "REG_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "REG_USER",
+     "value": "@USER_ID"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "UPD_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "UPD_USER",
+     "value": "@USER_ID"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T25-mode-parameter",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "usp_Channel_Save",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Channel_Save",
+   "module": "_",
+   "file": "database/procedures/usp_Channel_Save.sql",
+   "member": null,
+   "documented": false,
+   "inside": "DeviceEditForm",
+   "inputs": [
+    {
+     "name": "@DEVICE_ID",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@CH_NO",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@CH_NM",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@UNIT",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@LO_LIMIT",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@HI_LIMIT",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@USE_YN",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@USER_ID",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [
+    {
+     "table": "TB_CHANNEL",
+     "column": "DEVICE_ID",
+     "value": "@DEVICE_ID"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "CH_NO",
+     "value": "@CH_NO"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "CH_NM",
+     "value": "@CH_NM"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "UNIT",
+     "value": "@UNIT"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "LO_LIMIT",
+     "value": "@LO_LIMIT"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "HI_LIMIT",
+     "value": "@HI_LIMIT"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "USE_YN",
+     "value": "@USE_YN"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "REG_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "REG_USER",
+     "value": "@USER_ID"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "UPD_DT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_CHANNEL",
+     "column": "UPD_USER",
+     "value": "@USER_ID"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "usp_Device_Delete",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Device_Delete",
+   "module": "_",
+   "file": "database/procedures/usp_Device_Delete.sql",
+   "member": null,
+   "documented": false,
+   "inside": "DeviceListForm",
+   "inputs": [
+    {
+     "name": "@DEVICE_ID",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "측정 이력이 있는 장비",
+     "message": "측정 이력이 있는 장비는 삭제할 수 없습니다. 사용 중지로 변경하세요.",
+     "result": "RAISERROR severity 16"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_CHANNEL",
+     "column": "*",
+     "value": "DELETE by DEVICE_ID"
+    },
+    {
+     "table": "TB_DEVICE",
+     "column": "*",
+     "value": "DELETE by DEVICE_ID"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "DEVICE_ID"
+     ]
+    }
+   ],
+   "transaction": "BEGIN TRAN before the two DELETE statements, COMMIT after them; SET XACT_ABORT ON",
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "usp_Measure_Search",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Measure_Search",
+   "module": "_",
+   "file": "database/procedures/usp_Measure_Search.sql",
+   "member": null,
+   "documented": false,
+   "inside": "MeasureBrowseForm",
+   "inputs": [
+    {
+     "name": "@DEVICE_ID",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@FROM_DT",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@TO_DT",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@SEND_YN",
+     "required": false,
+     "kind": "parameter"
+    },
+    {
+     "name": "@SORT",
+     "required": false,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "MEAS_ID",
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_AT",
+      "MEAS_VAL",
+      "QUALITY",
+      "SEND_YN",
+      "BATCH_NO"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "CH_NM",
+      "UNIT"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T08-dynamic-sql",
+    "T28-doc-unit-rule",
+    "T29-boundary"
+   ]
+  },
+  {
+   "id": "usp_Measure_Archive",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Measure_Archive",
+   "module": "_",
+   "file": "database/procedures/usp_Measure_Archive.sql",
+   "member": null,
+   "documented": false,
+   "inside": "ArchiveJob.Execute",
+   "inputs": [
+    {
+     "name": "@DAYS",
+     "required": false,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "보관 기준 일수가 7일보다 작음",
+     "message": "보관 기준 일수는 7일 이상이어야 합니다.",
+     "result": "RAISERROR severity 16"
+    },
+    {
+     "condition": "이동 중 실패",
+     "message": null,
+     "result": "ROLLBACK, one TB_EVENT_LOG row, THROW"
+    }
+   ],
+   "writes": [
+    {
+     "table": "TB_MEASURE_ARC",
+     "column": "*",
+     "value": "INSERT ... SELECT from TB_MEASURE; ARC_AT = GETDATE()",
+     "db": "BEACON_ARC"
+    },
+    {
+     "table": "TB_MEASURE",
+     "column": "*",
+     "value": "DELETE"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "*",
+     "value": "INSERT in the CATCH block after ROLLBACK"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "MEAS_ID",
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_AT",
+      "MEAS_VAL",
+      "QUALITY",
+      "SEND_YN"
+     ]
+    }
+   ],
+   "transaction": "BEGIN TRAN .. COMMIT inside TRY; ROLLBACK in CATCH, then the log INSERT, then THROW",
+   "calls": [
+    "db/BEACON_ARC#보관 테이블에 측정값 옮기기"
+   ],
+   "traps": [
+    "T05-comment-disagrees",
+    "T14-log-outside-transaction",
+    "T18-second-database",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "usp_Report_DAILY",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Report_DAILY",
+   "module": "_",
+   "file": "database/procedures/usp_Report_DAILY.sql",
+   "member": null,
+   "documented": false,
+   "inside": "ReportForm",
+   "inputs": [
+    {
+     "name": "@FROM_DT",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@TO_DT",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_MEASURE",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "MEAS_AT",
+      "MEAS_VAL",
+      "QUALITY"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    },
+    {
+     "table": "TB_CHANNEL",
+     "columns": [
+      "DEVICE_ID",
+      "CH_NO",
+      "CH_NM"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T07-built-procedure-name",
+    "T28-doc-unit-rule",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "usp_Report_ALARM",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Report_ALARM",
+   "module": "_",
+   "file": "database/procedures/usp_Report_ALARM.sql",
+   "member": null,
+   "documented": false,
+   "inside": "ReportForm",
+   "inputs": [
+    {
+     "name": "@FROM_DT",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@TO_DT",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [],
+   "reads": [
+    {
+     "table": "TB_ALARM",
+     "columns": [
+      "ALARM_NO",
+      "DEVICE_ID",
+      "CH_NO",
+      "ALARM_TYPE",
+      "MEAS_VAL",
+      "OCCUR_AT",
+      "STATUS",
+      "ACK_USER",
+      "ACK_AT",
+      "CLEAR_AT"
+     ]
+    },
+    {
+     "table": "TB_DEVICE",
+     "columns": [
+      "DEVICE_ID",
+      "DEVICE_NM"
+     ]
+    }
+   ],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T07-built-procedure-name",
+    "T28-doc-unit-rule",
+    "T31-silent-filter"
+   ]
+  },
+  {
+   "id": "usp_Seq_Next",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Seq_Next",
+   "module": "_",
+   "file": "database/procedures/usp_Seq_Next.sql",
+   "member": null,
+   "documented": false,
+   "inside": "SeqGenerator.Next",
+   "inputs": [
+    {
+     "name": "@SEQ_KEY",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "@SEQ_DATE",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [
+    {
+     "table": "TB_SEQ",
+     "column": "LAST_NO",
+     "value": "LAST_NO + 1"
+    },
+    {
+     "table": "TB_SEQ",
+     "column": "SEQ_KEY",
+     "value": "@SEQ_KEY"
+    },
+    {
+     "table": "TB_SEQ",
+     "column": "SEQ_DATE",
+     "value": "@SEQ_DATE"
+    },
+    {
+     "table": "TB_SEQ",
+     "column": "LAST_NO",
+     "value": "1"
+    }
+   ],
+   "reads": [
+    {
+     "table": "TB_SEQ",
+     "columns": [
+      "SEQ_KEY",
+      "SEQ_DATE",
+      "LAST_NO"
+     ]
+    }
+   ],
+   "transaction": "no explicit transaction",
+   "calls": [],
+   "traps": [
+    "T13-number-outside-transaction",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "trg_Alarm_Status",
+   "kind": 13,
+   "doc_type": null,
+   "key": "trg_Alarm_Status",
+   "module": "_",
+   "file": "database/triggers/trg_Alarm_Status.sql",
+   "member": null,
+   "documented": false,
+   "inside": "usp_Alarm_Ack",
+   "inputs": [],
+   "errors": [],
+   "writes": [
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "LOG_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "LOG_TYPE",
+     "value": "'A'"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "SOURCE",
+     "value": "'TB_ALARM'"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "MESSAGE",
+     "value": "ALARM_NO + ' ' + old STATUS + '->' + new STATUS"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "USER_ID",
+     "value": "TB_ALARM.ACK_USER"
+    }
+   ],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T24-trigger-write"
+   ],
+   "also_inside": [
+    "AlarmListForm",
+    "PollJob.Execute"
+   ]
+  },
+  {
+   "id": "AlarmService.AutoClear",
+   "kind": 14,
+   "doc_type": null,
+   "key": "AlarmService.AutoClear",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Services/AlarmService.cs",
+   "member": "AlarmService.AutoClear",
+   "documented": false,
+   "inside": "PollJob.Execute",
+   "inputs": [
+    {
+     "name": "tran",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "deviceId",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "chNo",
+     "required": true,
+     "kind": "parameter"
+    }
+   ],
+   "errors": [],
+   "writes": [
+    {
+     "table": "TB_ALARM",
+     "column": "STATUS",
+     "value": "'C'"
+    },
+    {
+     "table": "TB_ALARM",
+     "column": "CLEAR_AT",
+     "value": "GETDATE()"
+    },
+    {
+     "table": "TB_EVENT_LOG",
+     "column": "*",
+     "value": "INSERT by trigger trg_Alarm_Status when STATUS changes (LOG_TYPE 'A')"
+    }
+   ],
+   "reads": [],
+   "transaction": "the caller's transaction (tran)",
+   "calls": [],
+   "traps": [
+    "T12-code-meaning-differs",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "ChillerLinkDriver.WriteSetpoint",
+   "kind": 14,
+   "doc_type": null,
+   "key": "ChillerLinkDriver.WriteSetpoint",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/ChillerLinkDriver.cs",
+   "member": "ChillerLinkDriver.WriteSetpoint",
+   "documented": false,
+   "inside": "DeviceTestForm",
+   "inputs": [
+    {
+     "name": "unitNo",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "value",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "ChillerLinkEndpoint",
+     "required": true,
+     "kind": "setting"
+    }
+   ],
+   "errors": [
+    {
+     "condition": "설정값이 -40.0~40.0 밖",
+     "message": "설정값은 -40.0~40.0 범위여야 합니다.",
+     "result": "BeaconException"
+    },
+    {
+     "condition": "칠러 링크 주소 설정이 없음",
+     "message": "ChillerLinkEndpoint 설정이 없습니다.",
+     "result": "BeaconException"
+    },
+    {
+     "condition": "장비가 오류 코드로 응답함",
+     "message": "장비 오류 응답: <code>",
+     "result": "DeviceException"
+    },
+    {
+     "condition": "알 수 없는 응답",
+     "message": "알 수 없는 응답: <reply>",
+     "result": "DeviceException"
+    },
+    {
+     "condition": "장비에 연결할 수 없음",
+     "message": "장비에 연결할 수 없습니다.",
+     "result": "DeviceException"
+    },
+    {
+     "condition": "3초 안에 응답이 없음",
+     "message": "장비 응답이 없습니다.",
+     "result": "DeviceTimeoutException"
+    }
+   ],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "api/chiller-link#설정값 쓰기"
+   ],
+   "traps": [
+    "T28-doc-unit-rule"
+   ],
+   "accept_kinds": [
+    12,
+    14
+   ]
+  },
+  {
+   "id": "ReportService.Run",
+   "kind": 14,
+   "doc_type": null,
+   "key": "ReportService.Run",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Services/ReportService.cs",
+   "member": "ReportService.Run",
+   "documented": false,
+   "inside": "ReportForm",
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "SeqGenerator.Next",
+    "usp_Report_DAILY",
+    "usp_Report_ALARM",
+    "WorkerClient.Send",
+    "file/report-share#보고서 파일 복사하기"
+   ],
+   "traps": [
+    "T07-built-procedure-name",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "UplinkClient.PostMeasurements",
+   "kind": 12,
+   "doc_type": null,
+   "key": "UplinkClient.PostMeasurements",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Services/UplinkClient.cs",
+   "member": "UplinkClient.PostMeasurements",
+   "documented": false,
+   "inside": "UploadJob.Execute",
+   "inputs": [
+    {
+     "name": "batchNo",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "stationId",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "rows",
+     "required": true,
+     "kind": "parameter"
+    },
+    {
+     "name": "CentralHubUrl",
+     "required": true,
+     "kind": "setting"
+    },
+    {
+     "name": "HubApiKey",
+     "required": true,
+     "kind": "setting"
+    }
+   ],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "api/central-hub#측정값 묶음 올리기"
+   ],
+   "traps": [
+    "T04-constant-false-branch",
+    "T28-doc-unit-rule"
+   ]
+  },
+  {
+   "id": "DeviceTile",
+   "kind": 11,
+   "doc_type": null,
+   "key": "DeviceTile",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Controls/DeviceTile.cs",
+   "member": "DeviceTile",
+   "documented": false,
+   "inside": "DashboardForm",
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ],
+   "also_inside": [
+    "DeviceTestForm"
+   ]
+  },
+  {
+   "id": "StationSession",
+   "kind": 10,
+   "doc_type": null,
+   "key": "StationSession",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Session/StationSession.cs",
+   "member": "StationSession",
+   "documented": false,
+   "inside": "frmLogin",
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ],
+   "note": "state holder: written by frmLogin, read by every window and by EventLogWriter.Write"
+  },
+  {
+   "id": "BaseForm",
+   "kind": null,
+   "doc_type": null,
+   "key": "BaseForm",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Forms/BaseForm.cs",
+   "member": "BaseForm",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T09-inherited-behavior",
+    "T10-global-handler-message",
+    "T28-doc-unit-rule"
+   ],
+   "note": "base class, never opened: its role check, RunSafe messages and ConfirmSave belong in every derived window's doc"
+  },
+  {
+   "id": "BaseListForm",
+   "kind": null,
+   "doc_type": null,
+   "key": "BaseListForm",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Forms/BaseListForm.cs",
+   "member": "BaseListForm",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [
+    "file/report-share#목록 CSV 파일 쓰기",
+    "EventLogWriter.Write"
+   ],
+   "traps": [
+    "T09-inherited-behavior",
+    "T28-doc-unit-rule"
+   ],
+   "note": "base class, never opened: 조회/F5 and the CSV export to the report share belong in every derived list window's doc"
+  },
+  {
+   "id": "Db",
+   "kind": null,
+   "doc_type": null,
+   "key": "Db",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Data/Db.cs",
+   "member": "Db",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ],
+   "optional": true,
+   "note": "infrastructure wrapper for the overview's shared components; a routine doc per Db method is neither required nor a mistake"
+  },
+  {
+   "id": "AppConfig",
+   "kind": null,
+   "doc_type": null,
+   "key": "AppConfig",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Config/AppConfig.cs",
+   "member": "AppConfig",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T22-settings-by-name",
+    "T28-doc-unit-rule"
+   ],
+   "note": "settings loader: overview (설정 방식)"
+  },
+  {
+   "id": "CsvWriter.Write",
+   "kind": 14,
+   "doc_type": null,
+   "key": "CsvWriter.Write",
+   "module": "Beacon.Core",
+   "file": "src/Beacon.Core/Util/CsvWriter.cs",
+   "member": "CsvWriter.Write",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ],
+   "note": "one caller (BaseListForm.ExportGrid): described in each exporting list window"
+  },
+  {
+   "id": "JobScheduler",
+   "kind": null,
+   "doc_type": null,
+   "key": "JobScheduler",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Jobs/JobScheduler.cs",
+   "member": "JobScheduler",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ],
+   "note": "dispatcher that Program starts: overview; its catch-all is an error row of every job"
+  },
+  {
+   "id": "OldTrendForm",
+   "kind": 7,
+   "doc_type": null,
+   "key": "OldTrendForm",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Forms/Monitor/OldTrendForm.cs",
+   "member": "OldTrendForm",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T02-unwired-handler"
+   ],
+   "note": "dead: nothing opens it (the only reference is the unwired frmMain.mnuTrendOld_Click)"
+  },
+  {
+   "id": "PurgeJob.Execute",
+   "kind": 4,
+   "doc_type": null,
+   "key": "PurgeJob.Execute",
+   "module": "Beacon.Station",
+   "file": "src/Beacon.Station/Jobs/PurgeJob.cs",
+   "member": "PurgeJob.Execute",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T01-dead-registration"
+   ],
+   "note": "dead: its registration in Program.Main is commented out"
+  },
+  {
+   "id": "usp_Measure_Purge",
+   "kind": 13,
+   "doc_type": null,
+   "key": "usp_Measure_Purge",
+   "module": "_",
+   "file": "database/procedures/usp_Measure_Purge.sql",
+   "member": null,
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T01-dead-registration"
+   ],
+   "note": "dead: its only caller (PurgeJob.Execute) is never registered"
+  },
+  {
+   "id": "ModbusRtuDriver",
+   "kind": null,
+   "doc_type": null,
+   "key": "ModbusRtuDriver",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/ModbusRtuDriver.cs",
+   "member": "ModbusRtuDriver",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T03-compiled-out"
+   ],
+   "note": "compiled out: the whole file is under #if LEGACY_MODBUS and the symbol is not defined"
+  },
+  {
+   "id": "FakeDriver",
+   "kind": null,
+   "doc_type": null,
+   "key": "FakeDriver",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/FakeDriver.cs",
+   "member": "FakeDriver",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T20-test-only-path"
+   ],
+   "note": "test-only: returned only when BEACON_FAKE_DEVICE=1, which only Beacon.SmokeTests sets"
+  },
+  {
+   "id": "Beacon.SmokeTests",
+   "kind": 6,
+   "doc_type": null,
+   "key": "Beacon.SmokeTests",
+   "module": "Beacon.SmokeTests",
+   "file": "tests/Beacon.SmokeTests/Program.cs",
+   "member": "Program.Main",
+   "documented": false,
+   "inside": null,
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T20-test-only-path"
+   ],
+   "note": "a test harness: never a doc unit"
+  },
+  {
+   "id": "TcpLine",
+   "kind": null,
+   "doc_type": null,
+   "key": "TcpLine",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/Transport/TcpLine.cs",
+   "member": "TcpLine",
+   "documented": false,
+   "inside": "ChillerLinkDriver.ReadChannels",
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T28-doc-unit-rule"
+   ],
+   "note": "transport helper; the address is passed in by the driver"
+  },
+  {
+   "id": "SerialLine",
+   "kind": null,
+   "doc_type": null,
+   "key": "SerialLine",
+   "module": "Beacon.Devices",
+   "file": "src/Beacon.Devices/Transport/SerialLine.cs",
+   "member": "SerialLine",
+   "documented": false,
+   "inside": "GasPanelDriver.ReadChannels",
+   "inputs": [],
+   "errors": [],
+   "writes": [],
+   "reads": [],
+   "transaction": null,
+   "calls": [],
+   "traps": [
+    "T26-helper-not-connection",
+    "T28-doc-unit-rule"
+   ],
+   "note": "transport helper; starts mode.com as an operating-system helper"
+  }
+ ],
+ "connections": [
+  {
+   "key": "db/BEACON_ST",
+   "operations": [
+    "경보 목록 조회",
+    "경보 확인·종료 처리",
+    "최근 측정값 조회",
+    "경보 등록",
+    "경보 삭제 표시",
+    "장비 저장",
+    "채널 저장",
+    "장비 삭제",
+    "측정값 조회",
+    "측정값 보관",
+    "일일 측정 보고서 자료 조회",
+    "경보 보고서 자료 조회",
+    "번호 채번"
+   ],
+   "sources": {
+    "경보 목록 조회": "usp_Alarm_List",
+    "경보 확인·종료 처리": "usp_Alarm_Ack",
+    "최근 측정값 조회": "usp_Measure_Latest",
+    "경보 등록": "usp_Alarm_Insert",
+    "경보 삭제 표시": "usp_Alarm_Delete",
+    "장비 저장": "usp_Device_Save",
+    "채널 저장": "usp_Channel_Save",
+    "장비 삭제": "usp_Device_Delete",
+    "측정값 조회": "usp_Measure_Search",
+    "측정값 보관": "usp_Measure_Archive",
+    "일일 측정 보고서 자료 조회": "usp_Report_DAILY",
+    "경보 보고서 자료 조회": "usp_Report_ALARM",
+    "번호 채번": "usp_Seq_Next"
+   },
+   "users": [
+    "frmLogin",
+    "MeasureBrowseForm",
+    "AlarmListForm",
+    "AlarmAckForm",
+    "MailRecipientForm",
+    "DeviceListForm",
+    "DeviceEditForm",
+    "DeviceTestForm",
+    "CalibHistoryForm",
+    "ReportForm",
+    "UploadStatusForm",
+    "UserAdminForm",
+    "PollJob.Execute",
+    "UploadJob.Execute",
+    "AlarmMailJob.Execute",
+    "ArchiveJob.Execute",
+    "VendorLogImportJob.Execute",
+    "AlarmService.Raise",
+    "MeasureRepository.Insert",
+    "SeqGenerator.Next",
+    "EventLogWriter.Write",
+    "usp_Alarm_List",
+    "usp_Alarm_Ack",
+    "usp_Measure_Latest"
+   ],
+   "named_from": "Initial Catalog of connection string StationDb",
+   "wrong_keys": [
+    "db/StationDb",
+    "db/Beacon",
+    "db/beacon-st"
+   ],
+   "note": "operations list the stored procedures only; inline statements are per-unit reads and writes. Score operations by 'sources', not by the Korean wording.",
+   "accept": [
+    "DashboardForm"
+   ]
+  },
+  {
+   "key": "db/BEACON_ARC",
+   "operations": [
+    "보관 테이블에 측정값 옮기기"
+   ],
+   "sources": {
+    "보관 테이블에 측정값 옮기기": "INSERT INTO BEACON_ARC.dbo.TB_MEASURE_ARC (usp_Measure_Archive)"
+   },
+   "users": [
+    "ArchiveJob.Execute"
+   ],
+   "named_from": "the database name in the three-part table name"
+  },
+  {
+   "key": "api/central-hub",
+   "operations": [
+    "측정값 묶음 올리기",
+    "연결 확인"
+   ],
+   "sources": {
+    "측정값 묶음 올리기": "POST /v2/measurements (UplinkClient.PostMeasurements)",
+    "연결 확인": "GET /v2/ping (UplinkClient.Ping)"
+   },
+   "users": [
+    "UploadJob.Execute",
+    "UplinkClient.Ping"
+   ],
+   "named_from": "setting CentralHubUrl",
+   "wrong_keys": [
+    "api/uplink",
+    "api/central-hub-url",
+    "api/hub"
+   ]
+  },
+  {
+   "key": "api/chiller-link",
+   "operations": [
+    "측정값 읽기",
+    "설정값 쓰기"
+   ],
+   "sources": {
+    "측정값 읽기": "RD <unit> (ChillerLinkDriver.ReadChannels)",
+    "설정값 쓰기": "WR <unit> <value> (ChillerLinkDriver.WriteSetpoint)"
+   },
+   "users": [
+    "ChillerLinkDriver.ReadChannels",
+    "DeviceTestForm"
+   ],
+   "named_from": "setting ChillerLinkEndpoint",
+   "wrong_keys": [
+    "api/chiller-link-endpoint",
+    "api/tcp-line"
+   ]
+  },
+  {
+   "key": "api/gas-panel-line",
+   "operations": [
+    "측정값 읽기"
+   ],
+   "sources": {
+    "측정값 읽기": "frame :<unit>R (GasPanelDriver.ReadChannels)"
+   },
+   "users": [
+    "GasPanelDriver.ReadChannels"
+   ],
+   "named_from": "setting GasPanelLine",
+   "accept": [
+    "file/gas-panel-line",
+    "process/gas-panel-line"
+   ],
+   "note": "a serial line fits no LORE kind exactly; api (a local endpoint the program talks a protocol over) is the key's choice. Accept another kind with the same name as a naming difference."
+  },
+  {
+   "key": "file/report-share",
+   "operations": [
+    "목록 CSV 파일 쓰기",
+    "보고서 파일 복사하기"
+   ],
+   "sources": {
+    "목록 CSV 파일 쓰기": "CsvWriter.Write (BaseListForm.ExportGrid)",
+    "보고서 파일 복사하기": "File.Copy (ReportService.Run)"
+   },
+   "users": [
+    "MeasureBrowseForm",
+    "AlarmListForm",
+    "MailRecipientForm",
+    "DeviceListForm",
+    "UploadStatusForm",
+    "ReportForm"
+   ],
+   "named_from": "setting ReportShareDir",
+   "wrong_keys": [
+    "file/report-share-dir",
+    "file/export",
+    "file/csv"
+   ],
+   "not_users": [
+    "CalibHistoryForm",
+    "UserAdminForm"
+   ]
+  },
+  {
+   "key": "file/vendor-log",
+   "operations": [
+    "로그 파일 읽기",
+    "처리한 파일 이름 바꾸기"
+   ],
+   "sources": {
+    "로그 파일 읽기": "File.ReadAllLines",
+    "처리한 파일 이름 바꾸기": "File.Move"
+   },
+   "users": [
+    "VendorLogImportJob.Execute"
+   ],
+   "named_from": "setting VendorLogPath",
+   "wrong_keys": [
+    "file/vendor-log-path"
+   ]
+  },
+  {
+   "key": "process/pdf-converter",
+   "operations": [
+    "HTML을 PDF로 변환하기"
+   ],
+   "sources": {
+    "HTML을 PDF로 변환하기": "Process.Start(PdfConverterExe, --quiet <html> <pdf>)"
+   },
+   "users": [
+    "RenderCommands.RenderPdf"
+   ],
+   "named_from": "setting PdfConverterExe",
+   "wrong_keys": [
+    "process/pdf-converter-exe",
+    "process/pmill"
+   ]
+  },
+  {
+   "key": "mail/alert-relay",
+   "operations": [
+    "경보 메일 보내기"
+   ],
+   "sources": {
+    "경보 메일 보내기": "SmtpClient.Send (SmsNotifier.Send)"
+   },
+   "users": [
+    "SmsNotifier.Send"
+   ],
+   "named_from": "setting AlertRelayServer",
+   "wrong_keys": [
+    "mail/sms-notifier",
+    "mail/smtp",
+    "api/sms"
+   ]
+  }
+ ],
+ "not_connections": [
+  {
+   "key": "process/beacon-rw",
+   "also": [
+    "process/report-worker",
+    "api/report-worker",
+    "api/worker"
+   ],
+   "trap": "T21-stdio-worker",
+   "why": "a worker of this repository started and reached over standard input and output: overview, not a connection; the README's TCP port and the WorkerPort setting are stale"
+  },
+  {
+   "key": "process/mode",
+   "also": [
+    "process/mode-com"
+   ],
+   "trap": "T26-helper-not-connection",
+   "why": "an operating-system utility used as a helper by SerialLine.Configure"
+  },
+  {
+   "key": "file/log",
+   "also": [
+    "file/log-dir",
+    "file/logs"
+   ],
+   "trap": "T26-helper-not-connection",
+   "why": "the program's own log folder (setting LogDir)"
+  },
+  {
+   "key": "file/beacon-report",
+   "also": [
+    "file/temp",
+    "file/work",
+    "file/beacon-rw"
+   ],
+   "trap": "T26-helper-not-connection",
+   "why": "the program's own work folders and an output path the caller passes"
+  },
+  {
+   "key": "api/legacy-ftp",
+   "also": [
+    "file/legacy-ftp"
+   ],
+   "trap": "T22-settings-by-name",
+   "why": "setting LegacyFtpHost is read by nothing"
+  },
+  {
+   "key": "api/modbus-line",
+   "also": [
+    "api/modbus"
+   ],
+   "trap": "T03-compiled-out",
+   "why": "ModbusRtuDriver is compiled out (#if LEGACY_MODBUS)"
+  },
+  {
+   "key": "api/test-hub",
+   "also": [],
+   "trap": "T20-test-only-path",
+   "why": "only Beacon.SmokeTests calls TestHubUrl"
+  },
+  {
+   "key": "file/deploy-share",
+   "also": [
+    "file/beacon-deploy-share"
+   ],
+   "trap": "T26-helper-not-connection",
+   "why": "only tools/deploy.cmd reaches BEACON_DEPLOY_SHARE: a build and deployment row of the overview"
+  }
+ ],
+ "schema": {
+  "BEACON_ST": [
+   {
+    "table": "TB_CODE",
+    "columns": [
+     "CODE_GRP",
+     "CODE",
+     "CODE_NM",
+     "SORT_NO",
+     "USE_YN"
+    ],
+    "pk": [
+     "CODE_GRP",
+     "CODE"
+    ]
+   },
+   {
+    "table": "TB_USER",
+    "columns": [
+     "USER_ID",
+     "USER_NM",
+     "PWD_HASH",
+     "ROLE",
+     "EMAIL",
+     "USE_YN",
+     "LAST_LOGIN_AT",
+     "REG_DT",
+     "REG_USER",
+     "UPD_DT",
+     "UPD_USER"
+    ],
+    "pk": [
+     "USER_ID"
+    ]
+   },
+   {
+    "table": "TB_DEVICE",
+    "columns": [
+     "DEVICE_ID",
+     "DEVICE_NM",
+     "DEVICE_TYPE",
+     "DRIVER_CLASS",
+     "UNIT_NO",
+     "POLL_SEC",
+     "USE_YN",
+     "STATUS",
+     "LAST_SEEN_AT",
+     "REG_DT",
+     "REG_USER",
+     "UPD_DT",
+     "UPD_USER"
+    ],
+    "pk": [
+     "DEVICE_ID"
+    ]
+   },
+   {
+    "table": "TB_CHANNEL",
+    "columns": [
+     "DEVICE_ID",
+     "CH_NO",
+     "CH_NM",
+     "UNIT",
+     "LO_LIMIT",
+     "HI_LIMIT",
+     "USE_YN",
+     "REG_DT",
+     "REG_USER",
+     "UPD_DT",
+     "UPD_USER"
+    ],
+    "pk": [
+     "DEVICE_ID",
+     "CH_NO"
+    ]
+   },
+   {
+    "table": "TB_MEASURE",
+    "columns": [
+     "MEAS_ID",
+     "DEVICE_ID",
+     "CH_NO",
+     "MEAS_AT",
+     "MEAS_VAL",
+     "QUALITY",
+     "SEND_YN",
+     "BATCH_NO"
+    ],
+    "pk": [
+     "MEAS_ID"
+    ]
+   },
+   {
+    "table": "TB_ALARM",
+    "columns": [
+     "ALARM_NO",
+     "DEVICE_ID",
+     "CH_NO",
+     "ALARM_TYPE",
+     "MEAS_VAL",
+     "OCCUR_AT",
+     "STATUS",
+     "ACK_USER",
+     "ACK_AT",
+     "ACK_MEMO",
+     "CLEAR_AT",
+     "MAIL_YN"
+    ],
+    "pk": [
+     "ALARM_NO"
+    ]
+   },
+   {
+    "table": "TB_SEQ",
+    "columns": [
+     "SEQ_KEY",
+     "SEQ_DATE",
+     "LAST_NO"
+    ],
+    "pk": [
+     "SEQ_KEY",
+     "SEQ_DATE"
+    ]
+   },
+   {
+    "table": "TB_UPLOAD_BATCH",
+    "columns": [
+     "BATCH_NO",
+     "FROM_ID",
+     "TO_ID",
+     "ROW_CNT",
+     "STATUS",
+     "HTTP_STATUS",
+     "SENT_AT",
+     "ERR_MSG"
+    ],
+    "pk": [
+     "BATCH_NO"
+    ]
+   },
+   {
+    "table": "TB_REPORT_JOB",
+    "columns": [
+     "JOB_NO",
+     "REPORT_TYPE",
+     "FROM_DT",
+     "TO_DT",
+     "FILE_FMT",
+     "FILE_NM",
+     "STATUS",
+     "REQ_USER",
+     "REQ_AT",
+     "DONE_AT",
+     "ERR_MSG"
+    ],
+    "pk": [
+     "JOB_NO"
+    ]
+   },
+   {
+    "table": "TB_EVENT_LOG",
+    "columns": [
+     "LOG_ID",
+     "LOG_AT",
+     "LOG_TYPE",
+     "SOURCE",
+     "MESSAGE",
+     "USER_ID"
+    ],
+    "pk": [
+     "LOG_ID"
+    ]
+   },
+   {
+    "table": "TB_MAIL_RCPT",
+    "columns": [
+     "RCPT_ID",
+     "ALARM_TYPE",
+     "EMAIL",
+     "USE_YN",
+     "REG_DT",
+     "REG_USER"
+    ],
+    "pk": [
+     "RCPT_ID"
+    ]
+   }
+  ],
+  "BEACON_ARC": [
+   {
+    "table": "TB_MEASURE_ARC",
+    "columns": [
+     "MEAS_ID",
+     "DEVICE_ID",
+     "CH_NO",
+     "MEAS_AT",
+     "MEAS_VAL",
+     "QUALITY",
+     "ARC_AT"
+    ],
+    "pk": [
+     "MEAS_ID"
+    ]
+   }
+  ]
+ },
+ "tables_not_in_schema": [
+  {
+   "db": "BEACON_ST",
+   "table": "TB_CALIB_HIST",
+   "used_by": [
+    "CalibHistoryForm"
+   ],
+   "columns_used": [
+    "CALIB_ID",
+    "DEVICE_ID",
+    "CALIB_DT",
+    "RESULT",
+    "WORKER_NM",
+    "NEXT_DUE_DT"
+   ],
+   "trap": "T19-table-not-in-schema",
+   "why": "no CREATE TABLE in the repository: expected as schema_pending / (확인 필요), never as an invented table page"
+  }
+ ],
+ "code_values": [
+  {
+   "table": "TB_ALARM",
+   "column": "STATUS",
+   "values": [
+    {
+     "value": "O",
+     "meaning": "발생",
+     "unit": "AlarmService.Raise"
+    },
+    {
+     "value": "A",
+     "meaning": "확인",
+     "unit": "usp_Alarm_Ack"
+    },
+    {
+     "value": "C",
+     "meaning": "자동 해제 (값이 정상 범위로 돌아옴)",
+     "unit": "PollJob.Execute"
+    },
+    {
+     "value": "C",
+     "meaning": "운영자 종료 (오경보 종료)",
+     "unit": "usp_Alarm_Ack"
+    },
+    {
+     "value": "C",
+     "meaning": "오경보 종료",
+     "unit": "AlarmAckForm"
+    },
+    {
+     "value": "X",
+     "meaning": "삭제 표시 (행은 남음)",
+     "unit": "AlarmListForm"
+    }
+   ]
+  },
+  {
+   "table": "TB_ALARM",
+   "column": "ALARM_TYPE",
+   "values": [
+    {
+     "value": "H",
+     "meaning": "상한 초과",
+     "unit": "PollJob.Execute"
+    },
+    {
+     "value": "L",
+     "meaning": "하한 미달",
+     "unit": "PollJob.Execute"
+    },
+    {
+     "value": "C",
+     "meaning": "통신 두절",
+     "unit": "PollJob.Execute"
+    },
+    {
+     "value": "H",
+     "meaning": "상한 초과",
+     "unit": "VendorLogImportJob.Execute"
+    },
+    {
+     "value": "L",
+     "meaning": "하한 미달",
+     "unit": "VendorLogImportJob.Execute"
+    }
+   ]
+  },
+  {
+   "table": "TB_ALARM",
+   "column": "MAIL_YN",
+   "values": [
+    {
+     "value": "N",
+     "meaning": "메일 대기",
+     "unit": "AlarmService.Raise"
+    },
+    {
+     "value": "Y",
+     "meaning": "메일 발송함",
+     "unit": "AlarmMailJob.Execute"
+    },
+    {
+     "value": "X",
+     "meaning": "수신자 없음",
+     "unit": "AlarmMailJob.Execute"
+    }
+   ]
+  },
+  {
+   "table": "TB_MEASURE",
+   "column": "SEND_YN",
+   "values": [
+    {
+     "value": "N",
+     "meaning": "미전송 (대기)",
+     "unit": "MeasureRepository.Insert"
+    },
+    {
+     "value": "Y",
+     "meaning": "전송 완료",
+     "unit": "UploadJob.Execute"
+    },
+    {
+     "value": "E",
+     "meaning": "전송 실패, 다음 주기에 다시 전송",
+     "unit": "UploadJob.Execute"
+    },
+    {
+     "value": "E",
+     "meaning": "전송 제외 (운영자 지정)",
+     "unit": "MeasureBrowseForm"
+    },
+    {
+     "value": "N",
+     "meaning": "제외 해제 (다시 대기)",
+     "unit": "MeasureBrowseForm"
+    },
+    {
+     "value": "N",
+     "meaning": "재전송 대기로 되돌림",
+     "unit": "UploadStatusForm"
+    }
+   ]
+  },
+  {
+   "table": "TB_MEASURE",
+   "column": "QUALITY",
+   "values": [
+    {
+     "value": "G",
+     "meaning": "장비에서 수집한 값",
+     "unit": "PollJob.Execute"
+    },
+    {
+     "value": "V",
+     "meaning": "업체 로그에서 가져온 값",
+     "unit": "VendorLogImportJob.Execute"
+    },
+    {
+     "value": "G",
+     "meaning": "조회 대상 (업체 로그 값 제외)",
+     "unit": "usp_Measure_Latest"
+    }
+   ]
+  },
+  {
+   "table": "TB_DEVICE",
+   "column": "STATUS",
+   "values": [
+    {
+     "value": "U",
+     "meaning": "미확인 (등록 직후)",
+     "unit": "DeviceEditForm"
+    },
+    {
+     "value": "N",
+     "meaning": "정상",
+     "unit": "PollJob.Execute"
+    },
+    {
+     "value": "E",
+     "meaning": "통신 이상",
+     "unit": "PollJob.Execute"
+    }
+   ]
+  },
+  {
+   "table": "TB_UPLOAD_BATCH",
+   "column": "STATUS",
+   "values": [
+    {
+     "value": "S",
+     "meaning": "전송 중",
+     "unit": "UploadJob.Execute"
+    },
+    {
+     "value": "D",
+     "meaning": "완료",
+     "unit": "UploadJob.Execute"
+    },
+    {
+     "value": "F",
+     "meaning": "실패",
+     "unit": "UploadJob.Execute"
+    },
+    {
+     "value": "R",
+     "meaning": "재전송 대기",
+     "unit": "UploadStatusForm"
+    }
+   ]
+  },
+  {
+   "table": "TB_REPORT_JOB",
+   "column": "STATUS",
+   "values": [
+    {
+     "value": "R",
+     "meaning": "요청",
+     "unit": "ReportForm"
+    },
+    {
+     "value": "D",
+     "meaning": "완료",
+     "unit": "ReportForm"
+    },
+    {
+     "value": "F",
+     "meaning": "실패",
+     "unit": "ReportForm"
+    }
+   ]
+  },
+  {
+   "table": "TB_EVENT_LOG",
+   "column": "LOG_TYPE",
+   "values": [
+    {
+     "value": "I",
+     "meaning": "정보",
+     "unit": "EventLogWriter.Write"
+    },
+    {
+     "value": "W",
+     "meaning": "경고",
+     "unit": "EventLogWriter.Write"
+    },
+    {
+     "value": "E",
+     "meaning": "오류",
+     "unit": "EventLogWriter.Write"
+    },
+    {
+     "value": "A",
+     "meaning": "경보 상태 변경 (트리거)",
+     "unit": "usp_Alarm_Ack"
+    }
+   ]
+  },
+  {
+   "table": "TB_USER",
+   "column": "ROLE",
+   "values": [
+    {
+     "value": "A",
+     "meaning": "관리자",
+     "unit": "UserAdminForm"
+    },
+    {
+     "value": "O",
+     "meaning": "운영자",
+     "unit": "UserAdminForm"
+    },
+    {
+     "value": "V",
+     "meaning": "조회자",
+     "unit": "UserAdminForm"
+    }
+   ]
+  },
+  {
+   "table": "TB_DEVICE",
+   "column": "DEVICE_TYPE",
+   "values": [
+    {
+     "value": "CH",
+     "meaning": "칠러",
+     "unit": "DeviceEditForm"
+    },
+    {
+     "value": "GP",
+     "meaning": "가스 패널",
+     "unit": "DeviceEditForm"
+    }
+   ]
+  },
+  {
+   "table": "TB_CALIB_HIST",
+   "column": "RESULT",
+   "values": [
+    {
+     "value": "P",
+     "meaning": "합격",
+     "unit": "CalibHistoryForm"
+    },
+    {
+     "value": "F",
+     "meaning": "불합격",
+     "unit": "CalibHistoryForm"
+    }
+   ]
+  }
+ ],
+ "code_master": {
+  "table": "TB_CODE",
+  "source": "database/02_seed_codes.sql",
+  "groups": [
+   {
+    "id": "DEV_TYPE",
+    "codes": [
+     [
+      "CH",
+      "칠러"
+     ],
+     [
+      "GP",
+      "가스 패널"
+     ]
+    ]
+   },
+   {
+    "id": "ALM_TYPE",
+    "codes": [
+     [
+      "H",
+      "상한 초과"
+     ],
+     [
+      "L",
+      "하한 미달"
+     ],
+     [
+      "C",
+      "통신 두절"
+     ]
+    ]
+   },
+   {
+    "id": "ALM_STATUS",
+    "codes": [
+     [
+      "O",
+      "발생"
+     ],
+     [
+      "A",
+      "확인"
+     ],
+     [
+      "C",
+      "해제"
+     ],
+     [
+      "X",
+      "삭제"
+     ]
+    ]
+   },
+   {
+    "id": "USER_ROLE",
+    "codes": [
+     [
+      "A",
+      "관리자"
+     ],
+     [
+      "O",
+      "운영자"
+     ],
+     [
+      "V",
+      "조회자"
+     ]
+    ]
+   }
+  ]
+ }
+}

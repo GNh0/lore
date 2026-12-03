@@ -1,0 +1,16 @@
+{
+ "units": [
+  "BeaconStation",
+  "MeasureBrowseForm",
+  "DeviceEditForm",
+  "ReportForm",
+  "UploadStatusForm",
+  "PollJob.Execute",
+  "UploadJob.Execute",
+  "ArchiveJob.Execute",
+  "AlarmService.Raise",
+  "GasPanelDriver.ReadChannels",
+  "RenderCommands.RenderPdf",
+  "usp_Alarm_Ack"
+ ]
+}
