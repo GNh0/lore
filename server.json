@@ -4,12 +4,12 @@
   "title": "LORE",
   "description": "Operating docs, change history, and evidence ledgers for maintainers.",
   "repository": { "url": "https://github.com/GNh0/lore", "source": "github" },
-  "version": "0.3.0",
+  "version": "0.3.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@gnh0/lore",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "runtimeHint": "npx",
       "transport": { "type": "stdio" },
       "packageArguments": [{ "type": "positional", "value": "mcp" }]

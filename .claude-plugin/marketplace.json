@@ -4,7 +4,7 @@
   "plugins": [
     {
       "name": "lore",
-      "source": { "source": "npm", "package": "@gnh0/lore", "version": "0.3.0" }
+      "source": { "source": "npm", "package": "@gnh0/lore", "version": "0.3.1" }
     }
   ]
 }

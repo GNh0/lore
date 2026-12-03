@@ -5,6 +5,8 @@ versions refer to the package, not the internal development milestones.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-03
+
 ### Added
 
 - Benchmarks: two made-up projects (C# WinForms with SQL Server procedures, Python FastAPI) with answer keys, a run brief and a scorer weighted toward doc content (`benchmarks/`).
