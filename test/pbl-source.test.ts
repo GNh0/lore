@@ -11,14 +11,14 @@ const reader = fileURLToPath(new URL('../../.agents/skills/lore/scripts/pbl-sour
 const object = 'w_order.srw';
 const source = 'forward\r\n// 주문 창\r\n' + '// a long source line\r\n'.repeat(15) + 'end forward\r\n';
 
-function sampleLibrary() {
+function sampleLibrary(text = source) {
   const library = Buffer.alloc(5632);
   library.write('HDR*');
   library.write('PowerBuilder\0\0' + '0600', 4, 'utf16le');
   library.write('NOD*', 1536);
   library.writeUInt16LE(2, 1536 + 20);
   const comment = '창 설명';
-  const payload = Buffer.from(comment + source + '\0', 'utf16le');
+  const payload = Buffer.from(comment + text + '\0', 'utf16le');
   let entry = 1536 + 32;
   for (const name of [object, 'w_order.win']) {
     const filename = Buffer.from(name + '\0', 'utf16le');
@@ -136,4 +136,14 @@ test('DataWindow: 컬럼의 DB 컬럼·키·수정 테이블·조회 인자를 �
   assert.deepEqual(parsed.update, { table: 'order_head', where: 1, keys: ['order_head.order_no'] });
   assert.deepEqual(parsed.arguments, [{ name: 'as_no', type: 'string' }]);
   assert.equal(parsed.retrieve, 'SELECT order_no, amount, "N" AS chk FROM order_head WHERE order_no = :as_no');
+});
+
+test('PBL 소스: 깨진 UTF-16 문자가 든 객체도 내보내고 경고로 알립니다', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-pbl-bad-'));
+  const input = join(temp.path, 'order.pbl');
+  writeFileSync(input, sampleLibrary(source.replace('주문 창', '주문\uD800창')));
+  const result = spawnSync(process.execPath, [reader, 'export', input, join(temp.path, 'export')], { encoding: 'utf8', timeout: 10000, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /U\+FFFD in w_order\.srw/u);
+  assert.match(readFileSync(join(temp.path, 'export', object), 'utf8'), /주문�창/u);
 });

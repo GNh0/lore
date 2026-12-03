@@ -5,6 +5,8 @@ const blockSize = 512;
 const firstDirectory = 3 * blockSize;
 const directorySize = 6 * blockSize;
 const decoder = new TextDecoder('utf-16le', { fatal: true, ignoreBOM: true });
+// Object text can hold a stray code unit (a damaged property value); keep the rest of the source readable.
+const sourceDecoder = new TextDecoder('utf-16le', { fatal: false, ignoreBOM: true });
 const header = Buffer.from('PowerBuilder\0\0' + '0600', 'utf16le');
 const entryVersion = Buffer.from('0600', 'utf16le');
 const sourceExtension = /\.sr[a-z]$/iu;
@@ -69,7 +71,7 @@ function readSource(file, { start, size, commentBytes, name }) {
     offset = file.readUInt32LE(offset + 4);
   }
   requireFormat(remaining === 0 && commentBytes < size && size % 2 === 0, 'Incomplete PBL source for ' + name);
-  const source = decoder.decode(Buffer.concat(chunks, size).subarray(commentBytes)).replace(/\0+$/u, '');
+  const source = sourceDecoder.decode(Buffer.concat(chunks, size).subarray(commentBytes)).replace(/\0+$/u, '');
   requireFormat(source.length > 0 && !source.includes('\0'), 'Invalid PBL source text for ' + name);
   return source;
 }
@@ -131,6 +133,8 @@ function main([action, input, output, name, ...extra]) {
   const sources = selected.map(entry => ({ name: entry.name, text: readSource(file, entry) }));
   mkdirSync(output);
   for (const source of sources) writeFileSync(join(output, source.name), source.text, { flag: 'wx' });
+  const damaged = sources.filter(source => source.text.includes('�')).map(source => source.name);
+  if (damaged.length) console.error('Warning: invalid characters were replaced with U+FFFD in ' + damaged.join(', ') + '.');
   console.log('Exported ' + sources.length + ' source files.');
 }
 
