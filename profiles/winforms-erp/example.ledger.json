@@ -1,0 +1,180 @@
+{
+  "scope": { "files": [], "inputs": [], "not_read": [] },
+  "findings": [
+    {
+      "id": "S1", "section": "개요", "claim": "출고할 품목과 수량을 입력하고 미확정 요청을 고칩니다.", "kind": "observed",
+      "evidence": [
+        { "type": "designer", "ref": "OrderForm.Designer.cs", "where": "InitializeComponent / RequestListTab and RequestEditTab" },
+        { "type": "call_site", "ref": "OrderForm.cs", "where": "Save_Click / save request" }
+      ]
+    },
+    {
+      "id": "Q1", "section": "조회 조건", "claim": "사용자가 입력한 요청일 범위로 찾아 요청 번호 순으로 보여 줍니다.", "kind": "observed",
+      "evidence": [
+        { "type": "call_site", "ref": "OrderForm.cs", "where": "Search_Click / period parameters" },
+        { "type": "routine_body", "ref": "usp_SHIP_REQUEST_LIST", "where": "Request lookup / date range and order" }
+      ]
+    },
+    {
+      "id": "Q2", "section": "조회 제외 조건", "claim": "요청일이 범위 밖인 요청은 제외합니다.", "kind": "observed",
+      "evidence": [{ "type": "routine_body", "ref": "usp_SHIP_REQUEST_LIST", "where": "Request lookup / date range predicate" }]
+    },
+    {
+      "id": "Q3", "section": "조회 제외 조건", "claim": "결과가 없으면 목록을 비우고 선택을 해제합니다.", "kind": "observed",
+      "evidence": [{ "type": "call_site", "ref": "OrderForm.cs", "where": "Search_Click / empty result" }]
+    },
+    {
+      "id": "W1", "section": "제한 및 오류", "claim": "요청일이 없으면 화면에서 저장을 막고 루틴은 별도로 검사하지 않습니다.", "kind": "observed", "row": "요청일이 비어 있음",
+      "evidence": [
+        { "type": "client_check", "ref": "OrderForm.cs", "where": "ValidateRequest / missing request date" },
+        { "type": "routine_body", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save / validated inputs" }
+      ]
+    },
+    {
+      "id": "W2", "section": "제한 및 오류", "claim": "품목을 선택하지 않으면 화면에서 저장을 막습니다.", "kind": "observed", "row": "품목을 선택하지 않음",
+      "evidence": [{ "type": "client_check", "ref": "OrderForm.cs", "where": "ValidateRequest / missing item" }]
+    },
+    {
+      "id": "W3", "section": "제한 및 오류", "claim": "수량이 0 이하이면 화면에서 저장을 막습니다.", "kind": "observed", "row": "수량이 0 이하",
+      "evidence": [{ "type": "client_check", "ref": "OrderForm.cs", "where": "ValidateRequest / empty or nonpositive quantity" }]
+    },
+    {
+      "id": "W4", "section": "제한 및 오류", "claim": "창고에서 이미 확정한 요청은 루틴에서 수정을 막습니다.", "kind": "observed", "row": "이미 확정된 요청",
+      "evidence": [{ "type": "server_error", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save / confirmed request rejection" }]
+    },
+    {
+      "id": "W5", "section": "저장 항목", "claim": "요청 기본 정보와 품목 수량을 저장합니다.", "kind": "observed",
+      "evidence": [{ "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save / writes to tbl_ShipRequest and tbl_ShipRequestLine" }]
+    },
+    {
+      "id": "D1", "section": "데이터 흐름", "claim": "저장한 요청은 창고 담당자의 작업 목록에 들어갑니다.", "kind": "observed",
+      "evidence": [
+        { "type": "call_site", "ref": "OrderForm.cs", "where": "Save_Click / return to request list" },
+        { "type": "routine_body", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save / status for warehouse queue" },
+        { "type": "data_flow", "ref": "WarehouseQueue.cs", "where": "LoadRequests / pending request selection" }
+      ]
+    },
+    {
+      "id": "M1", "section": "개발 참고", "claim": "공통 폼의 저장 동작을 Save_Click에 연결합니다.", "kind": "observed",
+      "evidence": [{ "type": "common_code", "ref": "OrderForm.cs", "where": "OrderForm / inherited SaveCommand" }]
+    },
+    {
+      "id": "B1", "section": "요청 목록 탭 / 기능", "claim": "추가로 빈 요청을 열고 미확정 요청만 수정합니다.", "kind": "observed",
+      "evidence": [
+        { "type": "designer", "ref": "OrderForm.Designer.cs", "where": "InitializeComponent / AddButton and EditButton" },
+        { "type": "handler", "ref": "OrderForm.cs", "where": "Add_Click and Edit_Click / new or pending request" }
+      ]
+    },
+    {
+      "id": "G1", "section": "요청 목록 탭 / 목록", "claim": "요청 번호, 요청일, 상태 이름을 목록에 표시합니다.", "kind": "observed",
+      "evidence": [
+        { "type": "designer", "ref": "OrderForm.Designer.cs", "where": "InitializeComponent / RequestListGrid columns" },
+        { "type": "handler", "ref": "OrderForm.cs", "where": "Search_Click / bind returned rows" },
+        { "type": "data_binding", "ref": "OrderForm.cs", "where": "BindRequests / REQUEST_STATUS display name" }
+      ]
+    },
+    {
+      "id": "B2", "section": "요청 입력 탭 / 기능", "claim": "취소하면 목록으로 돌아가고 품목 선택은 요청 행을 채웁니다.", "kind": "observed",
+      "evidence": [
+        { "type": "designer", "ref": "OrderForm.Designer.cs", "where": "InitializeComponent / CancelButton and PickItemButton" },
+        { "type": "handler", "ref": "OrderForm.cs", "where": "Cancel_Click and PickItem_Click / edit actions" }
+      ]
+    },
+    {
+      "id": "G2", "section": "요청 입력 탭 / 목록", "claim": "요청 기본정보와 품목별 수량을 입력하고 합계를 확인합니다.", "kind": "observed",
+      "evidence": [
+        { "type": "designer", "ref": "OrderForm.Designer.cs", "where": "InitializeComponent / detail editor and grid" },
+        { "type": "handler", "ref": "OrderForm.cs", "where": "EditRequest / fill request editors" },
+        { "type": "data_binding", "ref": "OrderForm.cs", "where": "BindRequest / REQUEST_DATE, QUANTITY and TOTAL_QUANTITY" }
+      ]
+    },
+    {
+      "id": "G3", "section": "요청 입력 탭 / 목록", "claim": "다시 열어도 전달 메모의 줄바꿈을 유지합니다.", "kind": "needs_runtime", "open": "여러 줄 메모를 저장한 뒤 요청을 다시 열어 줄바꿈을 확인합니다.",
+      "evidence": []
+    },
+    {
+      "id": "I1", "section": "요청 입력 탭 / 입력 규칙", "claim": "수량을 바꾸면 합계를 다시 계산하고 수량 열에만 숫자를 붙여넣습니다.", "kind": "observed",
+      "evidence": [{ "type": "handler", "ref": "OrderForm.cs", "where": "QuantityChanged and PasteLines / quantity handling" }]
+    },
+    {
+      "id": "T1", "section": "요청 목록 탭 / 공통 도구 모음", "claim": "목록에서 조회하고 입력에서 저장합니다.", "kind": "observed",
+      "evidence": [{ "type": "handler", "ref": "OrderForm.cs", "where": "UpdateToolbar / view-specific actions" }]
+    }
+  ],
+  "checklist": [
+    { "section": "개요", "status": "answered", "open": [] },
+    { "section": "조회 조건", "status": "answered", "open": [] },
+    { "section": "조회 제외 조건", "status": "answered", "open": [] },
+    { "section": "저장 항목", "status": "answered", "open": [] },
+    { "section": "제한 및 오류", "status": "answered", "open": [] },
+    { "section": "데이터 흐름", "status": "answered", "open": [] },
+    { "section": "개발 참고", "status": "answered", "open": [] },
+    { "section": "변경 이력", "status": "answered", "open": [] },
+    { "section": "요청 목록 탭 / 기능", "status": "answered", "open": [] },
+    { "section": "요청 목록 탭 / 목록", "status": "answered", "open": [] },
+    { "section": "요청 입력 탭 / 기능", "status": "answered", "open": [] },
+    { "section": "요청 입력 탭 / 목록", "status": "partial", "open": ["G3"] },
+    { "section": "요청 입력 탭 / 입력 규칙", "status": "answered", "open": [] },
+    { "section": "요청 목록 탭 / 공통 도구 모음", "status": "answered", "open": [] }
+  ],
+  "columns": [
+    {
+      "table": "tbl_ShipRequest", "column": "REQUEST_NO", "label": "요청 번호",
+      "evidence": [{ "type": "routine_body", "ref": "usp_SHIP_REQUEST_LIST", "where": "Request lookup / returned request number" }]
+    },
+    {
+      "table": "tbl_ShipRequest", "column": "REQUEST_DATE", "label": "요청일",
+      "evidence": [{ "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save header / REQUEST_DATE assignment" }]
+    },
+    {
+      "table": "tbl_ShipRequest", "column": "REQUEST_STATUS", "label": "요청 상태",
+      "evidence": [{ "type": "routine_body", "ref": "usp_SHIP_REQUEST_LIST", "where": "Request lookup / returned status" }]
+    },
+    {
+      "table": "tbl_ShipRequest", "column": "MEMO", "label": "전달 메모",
+      "evidence": [{ "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save header / MEMO assignment" }]
+    },
+    {
+      "table": "tbl_ShipRequestLine", "column": "ITEM_CODE", "label": "품목",
+      "evidence": [{ "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save lines / ITEM_CODE assignment" }]
+    },
+    {
+      "table": "tbl_ShipRequestLine", "column": "QUANTITY", "label": "수량",
+      "evidence": [{ "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save lines / QUANTITY assignment" }]
+    }
+  ],
+  "links": [
+    {
+      "from": { "kind": "field", "name": "요청일", "control": "RequestDateEditor", "binding": "REQUEST_DATE" },
+      "to": { "kind": "param", "name": "usp_SHIP_REQUEST_SAVE.@REQUEST_DATE" },
+      "evidence": [{ "type": "call_site", "ref": "OrderForm.cs", "where": "Save_Click / RequestDateEditor value to @REQUEST_DATE" }]
+    },
+    {
+      "from": { "kind": "param", "name": "usp_SHIP_REQUEST_SAVE.@REQUEST_DATE" },
+      "to": { "kind": "column", "name": "tbl_ShipRequest.REQUEST_DATE" },
+      "evidence": [{ "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save header / REQUEST_DATE assignment" }]
+    },
+    {
+      "from": { "kind": "field", "name": "수량", "control": "RequestLinesGrid", "binding": "QUANTITY" },
+      "to": { "kind": "param", "name": "usp_SHIP_REQUEST_SAVE.@LINES_XML" },
+      "via": "QUANTITY",
+      "evidence": [{ "type": "call_site", "ref": "OrderForm.cs", "where": "Save_Click / QUANTITY serialized in @LINES_XML" }]
+    },
+    {
+      "from": { "kind": "param", "name": "usp_SHIP_REQUEST_SAVE.@LINES_XML" },
+      "to": { "kind": "column", "name": "tbl_ShipRequestLine.QUANTITY" },
+      "via": "QUANTITY",
+      "evidence": [{ "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Save lines / QUANTITY from @LINES_XML" }]
+    },
+    {
+      "from": { "kind": "column", "name": "tbl_ShipRequest.REQUEST_STATUS" },
+      "to": { "kind": "result", "name": "usp_SHIP_REQUEST_LIST.REQUEST_STATUS" },
+      "evidence": [{ "type": "routine_body", "ref": "usp_SHIP_REQUEST_LIST", "where": "Request lookup / returned status" }]
+    },
+    {
+      "from": { "kind": "result", "name": "usp_SHIP_REQUEST_LIST.REQUEST_STATUS" },
+      "to": { "kind": "field", "name": "요청 상태", "binding": "REQUEST_STATUS" },
+      "evidence": [{ "type": "data_binding", "ref": "OrderForm.cs", "where": "BindRequests / REQUEST_STATUS column" }]
+    }
+  ]
+}

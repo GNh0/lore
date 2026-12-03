@@ -1,0 +1,67 @@
+{
+  "scope": { "files": [{"path":"listings/CatalogCard.txt","hash":"d89978faf1a5bbb0cac10e535e24872f17597691ac629d6f4664294ca569f80f"}], "inputs": [], "not_read": [] },
+  "findings": [
+    {
+      "id": "C1", "section": "개요", "claim": "품목 코드로 품목 이름과 노출 상태를 표시합니다.", "kind": "observed",
+      "evidence": [{ "type": "entry", "ref": "listings/CatalogCard.txt", "where": "Input and output", "quote": "Input: the item code." }]
+    },
+    {
+      "id": "C2", "section": "동작", "claim": "품목 코드를 받으면 품목을 찾고 상태값을 코드 이름으로 표시합니다.", "kind": "observed",
+      "evidence": [
+        { "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Lookup", "quote": "Lookup: find one CATALOG_ITEM by ITEM_CODE and display ITEM_NAME." },
+        { "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Status", "quote": "Status: display CATALOG_ITEM.LISTING_STATE using the LISTING_STATE code group." }
+      ]
+    },
+    {
+      "id": "C3", "section": "제한 및 오류", "row": "품목 코드가 없음", "claim": "품목 코드가 없으면 카드를 표시하지 않습니다.", "kind": "observed",
+      "evidence": [{ "type": "error", "ref": "listings/CatalogCard.txt", "where": "Missing code", "quote": "If the code is missing, no card is shown." }]
+    },
+    {
+      "id": "C4", "section": "입력", "claim": "품목 코드 한 개를 받습니다.", "kind": "observed",
+      "evidence": [{ "type": "input", "ref": "listings/CatalogCard.txt", "where": "Input", "quote": "Input: the item code." }]
+    },
+    {
+      "id": "C5", "section": "결과", "claim": "품목 이름과 노출 상태를 카드 한 장에 표시합니다.", "kind": "observed",
+      "evidence": [{ "type": "output", "ref": "listings/CatalogCard.txt", "where": "Output", "quote": "Output: one card with the item name and listing state." }]
+    }
+  ],
+  "checklist": [
+    { "section": "개요", "status": "answered", "open": [] },
+    { "section": "입력", "status": "answered", "open": [] },
+    { "section": "동작", "status": "answered", "open": [] },
+    { "section": "결과", "status": "answered", "open": [] },
+    { "section": "제한 및 오류", "status": "answered", "open": [] },
+    { "section": "변경 이력", "status": "answered", "open": [] }
+  ],
+  "columns": [
+    {
+      "table": "CATALOG_ITEM", "column": "ITEM_CODE", "label": "품목 코드",
+      "evidence": [{ "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Lookup", "quote": "Lookup: find one CATALOG_ITEM by ITEM_CODE and display ITEM_NAME." }]
+    },
+    {
+      "table": "CATALOG_ITEM", "column": "ITEM_NAME", "label": "품목 이름",
+      "evidence": [{ "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Lookup", "quote": "Lookup: find one CATALOG_ITEM by ITEM_CODE and display ITEM_NAME." }]
+    },
+    {
+      "table": "CATALOG_ITEM", "column": "LISTING_STATE", "label": "노출 상태",
+      "evidence": [{ "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Status", "quote": "Status: display CATALOG_ITEM.LISTING_STATE using the LISTING_STATE code group." }]
+    }
+  ],
+  "links": [
+    {
+      "from": { "kind": "field", "name": "품목 이름", "binding": "ITEM_NAME" },
+      "to": { "kind": "column", "name": "CATALOG_ITEM.ITEM_NAME" },
+      "evidence": [{ "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Lookup", "quote": "Lookup: find one CATALOG_ITEM by ITEM_CODE and display ITEM_NAME." }]
+    },
+    {
+      "from": { "kind": "field", "name": "노출 상태", "binding": "LISTING_STATE" },
+      "to": { "kind": "column", "name": "CATALOG_ITEM.LISTING_STATE" },
+      "evidence": [{ "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Status", "quote": "Status: display CATALOG_ITEM.LISTING_STATE using the LISTING_STATE code group." }]
+    },
+    {
+      "from": { "kind": "column", "name": "CATALOG_ITEM.LISTING_STATE" },
+      "to": { "kind": "code_group", "name": "LISTING_STATE" },
+      "evidence": [{ "type": "data_flow", "ref": "listings/CatalogCard.txt", "where": "Status", "quote": "Status: display CATALOG_ITEM.LISTING_STATE using the LISTING_STATE code group." }]
+    }
+  ]
+}

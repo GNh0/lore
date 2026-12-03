@@ -1,0 +1,10 @@
+{
+  "format": "lore-capture/1",
+  "doc_key": "CatalogCard",
+  "view": "form",
+  "image": "catalog-card.png",
+  "size": [32, 16],
+  "regions": [
+    { "id": "card", "label": "품목 카드", "kind": "area", "bounds": [2, 2, 28, 12], "no": 1 }
+  ]
+}

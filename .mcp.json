@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "lore": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["bin/lore.mjs", "mcp"],
+      "cwd": "."
+    }
+  }
+}

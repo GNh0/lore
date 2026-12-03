@@ -1,0 +1,298 @@
+{
+  "id": "winforms-erp",
+  "version": 14,
+  "example": "example.md",
+  "quality": { "cell_sentences": 1 },
+  "concept_map": {
+    "entry": "form", "action": "control event handler", "input": "editor control",
+    "output": "displayed result or routine return value", "collection": "bound grid",
+    "persistence": "event handler to persistence routine", "view": "tab page or dialog",
+    "error": "client validation or routine rejection"
+  },
+  "routes": [
+    {
+      "target": "project",
+      "when": "A project overview is requested.",
+      "entry": "Read the solution and project manifests first. Follow base forms, configuration loaders, and deployment definitions."
+    },
+    {
+      "target": "screen",
+      "when": "A {key}.Designer.cs file is available.",
+      "entry": "Read the Designer first. Follow wired event handlers to the called routines."
+    },
+    {
+      "target": "routine",
+      "when": "The routine body is available.",
+      "entry": "Read the routine body first. Follow each branch to its validation and write targets."
+    },
+    {
+      "target": "no_source",
+      "when": "Only a compiled reference or external application is available.",
+      "entry": "Use results from an available analysis tool. Leave unsupported facts unconfirmed."
+    }
+  ],
+  "doc_types": {
+    "project": {
+      "role": "project",
+      "template": "project.md",
+      "example": "project-example.md",
+      "sections": [
+        {
+          "title": "개요",
+          "question": "Who uses the program, what business work does it handle, and what should they know?",
+          "needs": [
+            "project_purpose"
+          ],
+          "brief": true
+        },
+        {
+          "title": "구성",
+          "question": "Which tiers, executables, solutions, framework versions, and base forms make up the project?",
+          "needs": [
+            "project_manifest"
+          ]
+        },
+        {
+          "title": "공통 플랫폼",
+          "question": "What does each shared platform project do, which key classes does it provide, and who uses it?",
+          "needs": [
+            "project_manifest"
+          ]
+        },
+        {
+          "title": "접속 설정 방식",
+          "question": "What file format, location rule, and encoding or obfuscation does the connection loader use? Exclude values.",
+          "needs": [
+            "config_loader"
+          ]
+        },
+        {
+          "title": "코드 규칙",
+          "question": "How does this project store code values and their names, and how do screens load them?",
+          "needs": ["source"]
+        },
+        {
+          "title": "모듈",
+          "question": "What does each module do? Use the registered module code.",
+          "needs": [
+            "module_map"
+          ]
+        },
+        {
+          "title": "외부 라이브러리",
+          "question": "Which manifest scan supplies the generated library table?",
+          "needs": [
+            "library_snapshot"
+          ]
+        },
+        {
+          "title": "빌드·배포",
+          "question": "Which outputs and installer or patch tasks are defined?",
+          "needs": [
+            "build_definition"
+          ]
+        },
+        {
+          "title": "개발 참고",
+          "question": "Which entry points and references help a maintainer understand the implementation?",
+          "needs": [
+            "source"
+          ]
+        },
+        {
+          "title": "변경 이력",
+          "question": "Which changes are reflected here?",
+          "needs": [],
+          "requires_finding": false
+        }
+      ]
+    },
+    "screen": {
+      "role": "screen",
+      "views": true,
+      "template": "screen.md",
+      "view_template": "screen-tabs.md",
+      "sections": [
+        {
+          "title": "개요",
+          "per_view": false,
+          "question": "Who uses this screen, and what business task do they complete?",
+          "needs": [
+            "designer",
+            "call_site"
+          ],
+          "brief": true
+        },
+        {
+          "title": "기능",
+          "question": "What can the user do in this view, and when is each action available?",
+          "needs": [
+            "designer",
+            "handler"
+          ]
+        },
+        {
+          "title": "목록",
+          "question": "What does each numbered list show, and which fields can the user enter in each list or input panel?",
+          "needs": [
+            "designer",
+            "handler",
+            "data_binding"
+          ]
+        },
+        {
+          "title": "입력 규칙",
+          "optional": true,
+          "prose": true,
+          "question": "What defaults, automatic calculations, paste rules or locking conditions apply while editing a list or input panel in this view?",
+          "needs": []
+        },
+        {
+          "title": "조회 조건",
+          "per_view": false,
+          "question": "What does the user look up, and which conditions can they set?",
+          "needs": [
+            "call_site",
+            "routine_body"
+          ]
+        },
+        {
+          "title": "조회 제외 조건",
+          "per_view": false,
+          "question": "What is excluded from the results, and what happens when nothing matches?",
+          "needs": [
+            "call_site",
+            "routine_body"
+          ]
+        },
+        {
+          "title": "저장 항목",
+          "per_view": false,
+          "question": "What business data changes when a user saves?",
+          "needs": [
+            "write_target"
+          ]
+        },
+        {
+          "title": "제한 및 오류",
+          "per_view": false,
+          "question": "When does the screen or routine stop the operation, and what message does the user see?",
+          "needs": [
+            "client_check",
+            "server_error"
+          ],
+          "row_evidence": "상황",
+          "brief": true
+        },
+        {
+          "title": "데이터 흐름",
+          "per_view": false,
+          "question": "Where do the saved records go next, and what business steps use them?",
+          "needs": [
+            "call_site",
+            "routine_body",
+            "data_flow"
+          ]
+        },
+        {
+          "title": "개발 참고",
+          "per_view": false,
+          "question": "Which events, handlers, routines, settings and resources should a maintainer check?",
+          "needs": ["common_code"],
+          "optional_needs": ["config", "resource"]
+        },
+        {
+          "title": "변경 이력",
+          "per_view": false,
+          "question": "Which recorded changes to the component are reflected here?",
+          "needs": [],
+          "requires_finding": false
+        }
+      ]
+    },
+    "routine": {
+      "role": "routine",
+      "template": "routine.md",
+      "example": "routine-example.md",
+      "sections": [
+        {
+          "title": "개요",
+          "question": "What business request does it handle and who initiates it?",
+          "needs": [
+            "call_site",
+            "routine_body"
+          ],
+          "brief": true
+        },
+        {
+          "title": "분기",
+          "question": "Under which conditions does it take which path?",
+          "needs": [
+            "routine_body"
+          ]
+        },
+        {
+          "title": "검사와 오류",
+          "question": "With which input and state is a request rejected?",
+          "needs": [
+            "server_error"
+          ],
+          "row_evidence": "상황",
+          "brief": true
+        },
+        {
+          "title": "쓰기 대상",
+          "question": "What data is written where, and which branches write nothing?",
+          "needs": [
+            "write_target"
+          ]
+        },
+        {
+          "title": "변경 이력",
+          "question": "Which recorded changes to the component are reflected here?",
+          "needs": [],
+          "requires_finding": false
+        }
+      ]
+    }
+  },
+  "key_rules": [
+    {
+      "type": "screen",
+      "file": "**/*.{module}/{key}.Designer.cs"
+    },
+    {
+      "type": "screen",
+      "file": "**/{module}/{key}.Designer.cs"
+    },
+    {
+      "type": "screen",
+      "file": "**/{key}.Designer.cs"
+    },
+    {
+      "type": "routine",
+      "file": "**/{module}/{key}.sql"
+    },
+    {
+      "type": "routine",
+      "file": "**/{key}.sql"
+    }
+  ],
+  "dependency_sources": [
+    "**/*.csproj",
+    "**/packages.config",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/npm-shrinkwrap.json"
+  ],
+  "history_target_types": [
+    "project",
+    "screen",
+    "routine",
+    "table",
+    "library",
+    "code_group",
+    "columns",
+    "connection"
+  ]
+}

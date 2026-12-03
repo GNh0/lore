@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { testTempDir } from './temp-dir.js';
+
+const reader = fileURLToPath(new URL('../../.agents/skills/lore/scripts/pbl-source.mjs', import.meta.url));
+const object = 'w_order.srw';
+const source = 'forward\r\n// 주문 창\r\n' + '// a long source line\r\n'.repeat(15) + 'end forward\r\n';
+
+function sampleLibrary() {
+  const library = Buffer.alloc(5632);
+  library.write('HDR*');
+  library.write('PowerBuilder\0\0' + '0600', 4, 'utf16le');
+  library.write('NOD*', 1536);
+  library.writeUInt16LE(2, 1536 + 20);
+  const comment = '창 설명';
+  const payload = Buffer.from(comment + source + '\0', 'utf16le');
+  let entry = 1536 + 32;
+  for (const name of [object, 'w_order.win']) {
+    const filename = Buffer.from(name + '\0', 'utf16le');
+    library.write('ENT*', entry);
+    library.write('0600', entry + 4, 'utf16le');
+    library.writeUInt32LE(4608, entry + 12);
+    library.writeUInt32LE(payload.length, entry + 16);
+    library.writeUInt16LE(comment.length, entry + 24);
+    library.writeUInt16LE(filename.length, entry + 26);
+    filename.copy(library, entry + 28);
+    entry += 28 + filename.length;
+  }
+  for (const [start, next, contents] of [
+    [4608, 5120, payload.subarray(0, 502)],
+    [5120, 0, payload.subarray(502)],
+  ] as const) {
+    library.write('DAT*', start);
+    library.writeUInt32LE(next, start + 4);
+    library.writeUInt16LE(contents.length, start + 8);
+    contents.copy(library, start + 10);
+  }
+  return library;
+}
+
+test('PBL 소스: 목록에서 컴파일 객체를 빼고 여러 블록의 원본 소스를 UTF-8로 추출합니다', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-pbl-'));
+  const input = join(temp.path, 'order.pbl');
+  const output = join(temp.path, 'export');
+  const original = sampleLibrary();
+  writeFileSync(input, original);
+  const run = (...args: string[]) => spawnSync(process.execPath, [reader, ...args], {
+    env: { ...process.env, LORE_HOME: join(temp.path, 'store'), LORE_CLAUDE_HOME: join(temp.path, 'client') },
+    encoding: 'utf8', timeout: 10000, windowsHide: true,
+  });
+
+  const list = run('list', input);
+  assert.equal(list.status, 0, list.stderr);
+  assert.equal(list.stdout.trim(), object);
+
+  const exportOne = run('export', input, output, object.toUpperCase());
+  assert.equal(exportOne.status, 0, exportOne.stderr);
+  assert.deepEqual(readdirSync(output), [object]);
+  assert.equal(readFileSync(join(output, object), 'utf8'), source);
+  assert.deepEqual(readFileSync(input), original);
+
+  const existing = run('export', input, output);
+  assert.equal(existing.status, 1);
+  assert.equal(readFileSync(join(output, object), 'utf8'), source);
+
+  const invalid = join(temp.path, 'invalid.pbl');
+  const missing = join(temp.path, 'missing');
+  const truncated = original.subarray(0, 5120);
+  writeFileSync(invalid, truncated);
+  const broken = run('export', invalid, missing);
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /Invalid PBL source block/u);
+  assert.equal(existsSync(missing), false);
+
+  const empty = original.subarray(0, 4608);
+  empty.writeUInt16LE(0, 1536 + 20);
+  writeFileSync(invalid, empty);
+  const missingObject = run('export', invalid, missing, object);
+  assert.equal(missingObject.status, 1);
+  assert.equal(existsSync(missing), false);
+  const emptyExport = run('export', invalid, missing);
+  assert.equal(emptyExport.status, 0, emptyExport.stderr);
+  assert.match(emptyExport.stdout, /Exported 0 source files/u);
+  assert.deepEqual(readdirSync(missing), []);
+
+  writeFileSync(invalid, 'HDR*PowerBuilder\0\0' + '0600');
+  const unsupported = run('list', invalid);
+  assert.equal(unsupported.status, 1);
+  assert.match(unsupported.stderr, /Unsupported PBL header/u);
+});
+
+test('PBT 대상: 앱과 라이브러리의 검색 순서를 선언 그대로 읽습니다', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-pbt-'));
+  const target = join(temp.path, 'orders.pbt');
+  writeFileSync(target, '\uFEFF' + String.raw`appname "orders";
+applib "app.pbl";
+LibList "..\\\uC8FC\uBB38\\orders.pbl;app.pbl;..\\shared\\orders.pbl";
+`, 'utf16le');
+  const run = () => spawnSync(process.execPath, [reader, 'target', target], {
+    env: { ...process.env, LORE_HOME: join(temp.path, 'store'), LORE_CLAUDE_HOME: join(temp.path, 'client') },
+    encoding: 'utf8', timeout: 10000, windowsHide: true,
+  });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    application: 'orders',
+    applicationLibrary: 'app.pbl',
+    libraries: [String.raw`..\주문\orders.pbl`, 'app.pbl', String.raw`..\shared\orders.pbl`],
+  });
+  writeFileSync(target, 'appname "orders";\napplib "app.pbl";');
+  const incomplete = run();
+  assert.equal(incomplete.status, 1);
+  assert.match(incomplete.stderr, /missing appname, applib, or LibList/u);
+});
+
+test('DataWindow: 컬럼의 DB 컬럼·키·수정 테이블·조회 인자를 선언 그대로 읽습니다', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-srd-'));
+  const file = join(temp.path, 'd_order.srd');
+  writeFileSync(file, '﻿release 10.5;\ndatawindow(units=0 )\n'
+    + 'table(column=(type=char(20) update=yes updatewhereclause=yes key=yes name=order_no dbname="order_head.order_no" )\n'
+    + ' column=(type=decimal(2) update=yes updatewhereclause=yes name=amount dbname="order_head.amount" )\n'
+    + ' column=(type=char(1) updatewhereclause=yes name=chk dbname="chk" )\n'
+    + ' retrieve="SELECT order_no, amount, ~"N~" AS chk FROM order_head WHERE order_no = :as_no"'
+    + ' update="order_head" updatewhere=1 updatekeyinplace=no arguments=(("as_no", string)) )\n');
+  const result = spawnSync(process.execPath, [reader, 'datawindow', file], { encoding: 'utf8', timeout: 10000, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  const parsed = JSON.parse(result.stdout);
+  assert.deepEqual(parsed.columns.map((column: { name: string; type: string; dbname: string; key: boolean }) =>
+    [column.name, column.type, column.dbname, column.key]),
+  [['order_no', 'char(20)', 'order_head.order_no', true], ['amount', 'decimal(2)', 'order_head.amount', false], ['chk', 'char(1)', 'chk', false]]);
+  assert.deepEqual(parsed.update, { table: 'order_head', where: 1, keys: ['order_head.order_no'] });
+  assert.deepEqual(parsed.arguments, [{ name: 'as_no', type: 'string' }]);
+  assert.equal(parsed.retrieve, 'SELECT order_no, amount, "N" AS chk FROM order_head WHERE order_no = :as_no');
+});

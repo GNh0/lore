@@ -1,0 +1,158 @@
+{
+  "scope": {
+    "files": [],
+    "inputs": [],
+    "not_read": []
+  },
+  "findings": [
+    {
+      "id": "W1",
+      "section": "개요",
+      "claim": "/swatches에서 모음을 골라 색 견본을 봅니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "route_entry", "ref": "app/swatches/page.tsx", "where": "Default page export" }
+      ]
+    },
+    {
+      "id": "W2",
+      "section": "화면 구성",
+      "claim": "쿼리의 collection은 선택 입력이며 기본값은 seasonal입니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "input", "ref": "app/swatches/page.tsx", "where": "Query parameter and default" }
+      ]
+    },
+    {
+      "id": "W3",
+      "section": "사용자 동작",
+      "claim": "선택을 바꾸면 새 목록을 보여 주고 견본이 없으면 빈 목록을 안내합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "data_flow", "ref": "app/swatches/page.tsx", "where": "Collection selection and list rendering" }
+      ]
+    },
+    {
+      "id": "W4",
+      "section": "상태",
+      "claim": "선택값을 쿼리의 collection에 유지합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "state", "ref": "app/swatches/page.tsx", "where": "Collection navigation and query state" }
+      ]
+    },
+    {
+      "id": "W5",
+      "section": "호출 API",
+      "claim": "선택한 모음의 견본을 이름순으로 최대 24개 가져옵니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "call_site", "ref": "app/swatches/page.tsx", "where": "loadSwatches call with collection, order and limit" }
+      ]
+    },
+    {
+      "id": "W6",
+      "section": "제한 및 오류",
+      "row": "목록 요청 실패",
+      "claim": "요청 실패 문구와 다시 불러오기 동작을 표시합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "error", "ref": "app/swatches/page.tsx", "where": "Request failure view and refresh action" }
+      ]
+    },
+    {
+      "id": "W7",
+      "section": "개발 참고",
+      "claim": "쿼리와 표시 조건은 화면 진입 파일에 있습니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "source", "ref": "app/swatches/page.tsx", "where": "Page declaration and conditional render" }
+      ]
+    }
+  ],
+  "checklist": [
+    {
+      "section": "개요",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "화면 구성",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "사용자 동작",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "상태",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "호출 API",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "제한 및 오류",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "개발 참고",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "변경 이력",
+      "status": "answered",
+      "open": []
+    }
+  ],
+  "links": [
+    {
+      "from": {
+        "kind": "field",
+        "name": "모음",
+        "control": "collection"
+      },
+      "to": {
+        "kind": "param",
+        "name": "loadSwatches.collection"
+      },
+      "evidence": [
+        { "type": "call_site", "ref": "app/swatches/page.tsx", "where": "Query parameter passed to loadSwatches" }
+      ]
+    },
+    {
+      "from": {
+        "kind": "field",
+        "name": "모음",
+        "control": "collection"
+      },
+      "to": {
+        "kind": "operation",
+        "name": "api/swatches#색 목록 불러오기"
+      },
+      "evidence": [
+        { "type": "call_site", "ref": "app/swatches/page.tsx", "where": "Collection change triggers list request" }
+      ]
+    },
+    {
+      "from": {
+        "kind": "result",
+        "name": "loadSwatches.swatches"
+      },
+      "to": {
+        "kind": "field",
+        "name": "색 목록"
+      },
+      "evidence": [
+        { "type": "data_flow", "ref": "app/swatches/page.tsx", "where": "Swatch results bound to list" }
+      ]
+    }
+  ]
+}

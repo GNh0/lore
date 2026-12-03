@@ -1,0 +1,7 @@
+Catalog card
+
+Input: the item code.
+Output: one card with the item name and listing state.
+If the code is missing, no card is shown.
+Lookup: find one CATALOG_ITEM by ITEM_CODE and display ITEM_NAME.
+Status: display CATALOG_ITEM.LISTING_STATE using the LISTING_STATE code group.

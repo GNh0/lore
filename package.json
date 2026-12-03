@@ -1,0 +1,57 @@
+{
+  "name": "@gnh0/lore",
+  "version": "0.3.0",
+  "license": "MIT",
+  "description": "Living Operational Records & Evidence",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GNh0/lore.git"
+  },
+  "mcpName": "io.github.GNh0/lore",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "lore": "bin/lore.mjs"
+  },
+  "files": [
+    ".agents/skills/lore",
+    ".claude-plugin/plugin.json",
+    ".codex-plugin/plugin.json",
+    ".mcp.json",
+    "bin",
+    "dist/src",
+    "profiles",
+    "sql",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "server.json",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test --test-reporter=spec \"dist/test/*.test.js\"",
+    "check:public": "node scripts/check-public.mjs",
+    "check:versions": "node scripts/check-versions.mjs",
+    "third-party": "node scripts/third-party.mjs",
+    "prepare": "node scripts/install-hooks.mjs && tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "bundleDependencies": [
+    "@modelcontextprotocol/sdk",
+    "zod"
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

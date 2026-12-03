@@ -1,0 +1,74 @@
+{
+  "scope": {
+    "files": [],
+    "inputs": [],
+    "not_read": []
+  },
+  "findings": [
+    {
+      "id": "E1",
+      "section": "개요",
+      "claim": "등록 화면에서 호출하면 출고 요청의 기본 정보와 품목별 수량을 저장합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "call_site", "ref": "Shipping/ShipRequestForm.cs", "where": "Save_Click / called routine" },
+        { "type": "routine_body", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Header and line writes" }
+      ]
+    },
+    {
+      "id": "E2",
+      "section": "분기",
+      "claim": "요청 번호가 없으면 새 번호를 부여하며 기존 미확정 요청은 번호를 유지합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "routine_body", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Parameters and request number branches" }
+      ]
+    },
+    {
+      "id": "E3",
+      "section": "검사와 오류",
+      "row": "이미 확정된 요청",
+      "claim": "확정된 요청은 문구를 전달하고 쓰기 전에 거부합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "server_error", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Confirmed request rejection" }
+      ]
+    },
+    {
+      "id": "E4",
+      "section": "쓰기 대상",
+      "claim": "확정하지 않은 요청의 기본 정보와 품목 목록을 저장합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Header and line writes" }
+      ]
+    }
+  ],
+  "checklist": [
+    {
+      "section": "개요",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "분기",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "검사와 오류",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "쓰기 대상",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "변경 이력",
+      "status": "answered",
+      "open": []
+    }
+  ]
+}

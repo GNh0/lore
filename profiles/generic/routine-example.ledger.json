@@ -1,0 +1,102 @@
+{
+  "scope": {
+    "files": [],
+    "inputs": [],
+    "not_read": []
+  },
+  "findings": [
+    {
+      "id": "R1",
+      "section": "개요",
+      "claim": "목록 미리보기와 내보내기가 대표 견본을 고르기 위해 chooseShade를 호출합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "entry", "ref": "preview/swatches.ts", "where": "Preview selection" },
+        { "type": "entry", "ref": "export/swatches.ts", "where": "Export selection" }
+      ]
+    },
+    {
+      "id": "R2",
+      "section": "입력",
+      "claim": "shades는 색과 숫자 우선순위를 담은 견본 목록입니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "input", "ref": "lib/chooseShade.ts", "where": "Function signature and shade type" }
+      ]
+    },
+    {
+      "id": "R3",
+      "section": "동작",
+      "claim": "우선순위가 가장 높은 견본을 고르고 값이 같으면 먼저 나온 견본을 유지합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "data_flow", "ref": "lib/chooseShade.ts", "where": "Candidate comparison loop" }
+      ]
+    },
+    {
+      "id": "R4",
+      "section": "결과",
+      "claim": "선택한 견본을 반환하고 입력 목록을 바꾸지 않습니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "output", "ref": "lib/chooseShade.ts", "where": "Full comparison and return path" }
+      ]
+    },
+    {
+      "id": "R5",
+      "section": "제한 및 오류",
+      "row": "후보 목록이 비어 있음",
+      "claim": "후보가 없으면 RangeError와 오류 문구를 전달합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "error", "ref": "lib/chooseShade.ts", "where": "Empty list check" }
+      ]
+    },
+    {
+      "id": "R6",
+      "section": "개발 참고",
+      "claim": "우선순위 조건은 대표 견본 선택 함수에 있습니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "source", "ref": "lib/chooseShade.ts", "where": "Strict priority comparison" }
+      ]
+    }
+  ],
+  "checklist": [
+    {
+      "section": "개요",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "입력",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "동작",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "결과",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "제한 및 오류",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "개발 참고",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "변경 이력",
+      "status": "answered",
+      "open": []
+    }
+  ]
+}

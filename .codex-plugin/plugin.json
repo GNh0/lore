@@ -1,0 +1,12 @@
+{
+  "name": "lore",
+  "version": "0.3.0",
+  "description": "Operating docs, change history, and evidence ledgers for maintainers.",
+  "skills": "./.agents/skills/lore",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "LORE",
+    "shortDescription": "Operating docs and evidence ledgers",
+    "longDescription": "Document components, record the evidence behind conclusions, and keep a linked change history."
+  }
+}

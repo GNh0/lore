@@ -1,0 +1,142 @@
+{
+  "scope": {
+    "files": [],
+    "inputs": [],
+    "not_read": []
+  },
+  "findings": [
+    {
+      "id": "P1",
+      "section": "개요",
+      "claim": "접수 담당자가 견적과 주문을 관리합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "project_purpose", "ref": "overview/OrderDesk.md", "where": "Purpose and approval workflow" }
+      ]
+    },
+    {
+      "id": "P2",
+      "section": "구성",
+      "claim": "업무 화면을 실행 파일에 묶고 데이터베이스에 직접 연결합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "project_manifest", "ref": "OrderDesk/OrderDesk.csproj", "where": "Output, platform and references" }
+      ]
+    },
+    {
+      "id": "P3",
+      "section": "공통 플랫폼",
+      "claim": "공통 프로젝트가 화면 틀, 권한 검사, 조회를 제공합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "project_manifest", "ref": "OrderDesk.sln", "where": "Shared project references" }
+      ]
+    },
+    {
+      "id": "P4",
+      "section": "접속 설정 방식",
+      "claim": "DB와 FTP 설정의 위치와 읽는 형식이 다릅니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "config_loader", "ref": "OrderDesk/ConnectionOptions.cs", "where": "Load and setting paths" }
+      ]
+    },
+    {
+      "id": "P5",
+      "section": "코드 규칙",
+      "claim": "공통 값 목록에서 요청 상태의 표시 이름을 불러옵니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "source", "ref": "Shipping/ShipRequestForm.cs", "where": "CodeLoader.Load in form initialization" }
+      ]
+    },
+    {
+      "id": "P6",
+      "section": "모듈",
+      "claim": "주문과 출고는 별도 모듈입니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "module_map", "ref": "OrderDesk/ModuleCatalog.cs", "where": "Order and shipping registrations" }
+      ]
+    },
+    {
+      "id": "P7",
+      "section": "외부 라이브러리",
+      "claim": "빌드 매니페스트의 참조에서 외부 라이브러리를 수집합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "library_snapshot", "ref": "OrderDesk/OrderDesk.csproj", "where": "Assembly references" }
+      ]
+    },
+    {
+      "id": "P8",
+      "section": "빌드·배포",
+      "claim": "접수 프로그램을 설치 패키지와 교체용 파일로 배포합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "build_definition", "ref": "OrderSetup/OrderSetup.build", "where": "Installer and replacement output" }
+      ]
+    },
+    {
+      "id": "P9",
+      "section": "개발 참고",
+      "claim": "진입점과 설정 로더에서 초기 화면 실행과 설정 위치를 확인합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "source", "ref": "OrderDesk/Program.cs", "where": "Main and settings initialization" }
+      ]
+    }
+  ],
+  "checklist": [
+    {
+      "section": "개요",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "구성",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "공통 플랫폼",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "접속 설정 방식",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "코드 규칙",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "모듈",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "외부 라이브러리",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "빌드·배포",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "개발 참고",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "변경 이력",
+      "status": "answered",
+      "open": []
+    }
+  ]
+}

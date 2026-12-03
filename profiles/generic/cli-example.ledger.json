@@ -1,0 +1,111 @@
+{
+  "scope": {
+    "files": [],
+    "inputs": [],
+    "not_read": []
+  },
+  "findings": [
+    {
+      "id": "C1",
+      "section": "개요",
+      "claim": "export-swatches 명령은 색 견본을 줄 단위로 내보냅니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "entry", "ref": "package.json", "where": "bin registration / export-swatches" }
+      ]
+    },
+    {
+      "id": "C2",
+      "section": "입력",
+      "claim": "표준 입력에서 문자열 목록을 읽고 --out 옵션에서 결과 경로를 받습니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "input", "ref": "commands/exportSwatches.ts", "where": "Argument parser and standard input reader" }
+      ]
+    },
+    {
+      "id": "C3",
+      "section": "동작",
+      "claim": "견본마다 입력 순서대로 한 줄을 만듭니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "data_flow", "ref": "commands/exportSwatches.ts", "where": "Line serialization" }
+      ]
+    },
+    {
+      "id": "C4",
+      "section": "결과",
+      "claim": "파일 경로가 있으면 파일에 쓰고 없으면 표준 출력에 쓰며 성공 시 0으로 끝납니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "output", "ref": "commands/exportSwatches.ts", "where": "Output target and successful exit status" }
+      ]
+    },
+    {
+      "id": "C5",
+      "section": "제한 및 오류",
+      "row": "입력이 문자열 목록이 아님",
+      "claim": "문자열 목록이 아니면 입력 오류를 쓰고 상태 2를 반환합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "error", "ref": "commands/exportSwatches.ts", "where": "Input validation and invalid status" }
+      ]
+    },
+    {
+      "id": "C6",
+      "section": "제한 및 오류",
+      "row": "결과 파일 쓰기 실패",
+      "claim": "파일을 쓸 수 없으면 출력 오류를 쓰고 상태 1을 반환합니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "error", "ref": "commands/exportSwatches.ts", "where": "Write failure and failure status" }
+      ]
+    },
+    {
+      "id": "C7",
+      "section": "개발 참고",
+      "claim": "명령 처리 파일에서 결과를 쓸 곳을 나눕니다.",
+      "kind": "observed",
+      "evidence": [
+        { "type": "source", "ref": "commands/exportSwatches.ts", "where": "Output target selection" }
+      ]
+    }
+  ],
+  "checklist": [
+    {
+      "section": "개요",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "입력",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "동작",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "결과",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "제한 및 오류",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "개발 참고",
+      "status": "answered",
+      "open": []
+    },
+    {
+      "section": "변경 이력",
+      "status": "answered",
+      "open": []
+    }
+  ]
+}

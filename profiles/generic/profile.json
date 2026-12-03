@@ -1,0 +1,186 @@
+{
+  "id": "generic",
+  "version": 15,
+  "concept_map": {
+    "entry": null, "action": null, "input": null, "output": null,
+    "collection": null, "persistence": null, "view": null, "error": null
+  },
+  "routes": [
+    {
+      "target": "project",
+      "when": "A project overview is requested.",
+      "entry": "Read project manifests first. Follow entry points, configuration loaders, and deployment definitions."
+    },
+    {
+      "target": "component",
+      "when": "A person, schedule, event subscription, network request, or public API starts the operation.",
+      "entry": "Start at the entry point. Trace inputs and state changes to the result."
+    },
+    {
+      "target": "routine",
+      "when": "A named execution unit has named inputs and outputs and is shared by documented callers or supplied as an external input.",
+      "entry": "Start at the call sites. Follow the declaration and each path to its results and errors."
+    },
+    {
+      "target": "columns",
+      "when": "A database has columns with a shared meaning across tables.",
+      "entry": "Start at the table definitions. Compare the columns' uses in the source."
+    },
+    {
+      "target": "connection",
+      "when": "A connection needs a doc.",
+      "entry": "Start at the setting loader or connection entry. Follow each operation from its input to its result."
+    },
+    {
+      "target": "no_source",
+      "when": "Source is unavailable.",
+      "entry": "Use results from an available analysis tool. Leave unsupported facts unconfirmed."
+    }
+  ],
+  "doc_types": {
+    "columns": {
+      "role": "columns",
+      "template": "columns.md",
+      "sections": [
+        { "title": "개요", "question": "What scope do the shared columns cover?", "needs": [], "requires_finding": false },
+        { "title": "공통 컬럼", "question": "Which columns recur across tables with one meaning in this project?", "needs": ["source"], "brief": true }
+      ]
+    },
+    "connection": {
+      "role": "connection",
+      "template": "connection.md",
+      "sections": [
+        { "title": "개요", "question": "What does this connection let the program do?", "needs": ["source"], "brief": true },
+        { "title": "확인 방법", "question": "Which setting name or source identifier finds the connection without revealing its address or values?", "needs": ["config_loader"] },
+        { "title": "입력 및 결과", "question": "Which operations use this connection, and what does each accept, produce or change? Use the same plain Korean operation name in every table.", "needs": ["call_site"] },
+        { "title": "사용처", "question": "Which docs link to this connection?", "needs": [], "requires_finding": false },
+        { "title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false }
+      ]
+    },
+    "project": {
+      "role": "project",
+      "template": "project.md",
+      "sections": [
+        {
+          "title": "개요",
+          "question": "Who uses the program and for what purpose?",
+          "needs": [
+            "project_purpose"
+          ],
+          "brief": true
+        },
+        {
+          "title": "구성",
+          "question": "Which runtimes, entry points and source constructs make up each scope of the project?",
+          "needs": [
+            "project_manifest"
+          ],
+          "optional_needs": ["concept_source"]
+        },
+        {
+          "title": "공통 구성요소",
+          "question": "What does each shared component provide, and which modules use it?",
+          "needs": [
+            "project_manifest"
+          ],
+          "optional": true
+        },
+        {
+          "title": "설정 방식",
+          "question": "Where are settings declared and how are they loaded? Exclude values.",
+          "needs": [
+            "config_loader"
+          ],
+          "optional": true
+        },
+        {
+          "title": "코드 규칙",
+          "question": "Where are named value lists defined and used?",
+          "needs": ["source"],
+          "optional": true
+        },
+        {
+          "title": "모듈",
+          "question": "What does each module do? Use the registered module code.",
+          "needs": [
+            "module_map"
+          ]
+        },
+        {
+          "title": "외부 라이브러리",
+          "question": "Which manifest scan supplies the generated library table?",
+          "needs": [
+            "library_snapshot"
+          ]
+        },
+        {
+          "title": "빌드·배포",
+          "question": "Which build outputs and deployment steps are defined?",
+          "needs": [
+            "build_definition"
+          ]
+        },
+        { "title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false }
+      ]
+    },
+    "component": {
+      "role": "component",
+      "template": "component.md",
+      "views": true,
+      "view_heading": "{view} 뷰",
+      "view_template": "component-views.md",
+      "example": "example.md",
+      "sections": [
+        { "title": "개요", "question": "What starts this unit, which source identifier, route or command names it, and what does it do?", "needs": ["entry"], "brief": true, "per_view": false },
+        { "title": "입력", "question": "Which inputs does it accept? Give one row per source name with its type, required flag, default and origin.", "needs": ["input"], "prose": true },
+        { "title": "동작", "question": "What conditions, calculations, assignments and named values control each path? Include loops, reads with filters and order or limits, transaction boundaries and calls.", "needs": ["data_flow"], "prose": true },
+        { "title": "결과", "question": "What does each path return, display, emit or write? Give one row per result and condition with the written target and value source.", "needs": ["output"], "prose": true },
+        { "title": "제한 및 오류", "question": "What triggers each error, how is it delivered, what does the caller see, and what cleanup or retry follows?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true },
+        { "title": "개발 참고", "question": "Which files or setting names does a maintainer check, and what remains unconfirmed? Exclude setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false },
+        { "title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false }
+      ]
+    },
+    "routine": {
+      "role": "routine",
+      "template": "routine.md",
+      "example": "routine-example.md",
+      "sections": [
+        { "title": "개요", "question": "What starts this unit, which source identifier, route or command names it, and what does it do?", "needs": ["entry"], "brief": true },
+        { "title": "입력", "question": "Which inputs does it accept? Give one row per source name with its type, required flag, default and origin.", "needs": ["input"] },
+        { "title": "동작", "question": "What conditions, calculations, assignments and named values control each path? Include loops, reads with filters and order or limits, transaction boundaries and calls.", "needs": ["data_flow"] },
+        { "title": "결과", "question": "What does each path return, display, emit or write? Give one row per result and condition with the written target and value source.", "needs": ["output"] },
+        { "title": "제한 및 오류", "question": "What triggers each error, how is it delivered, what does the caller see, and what cleanup or retry follows?", "needs": ["error"], "row_evidence": "상황", "brief": true },
+        { "title": "개발 참고", "question": "Which files or setting names does a maintainer check, and what remains unconfirmed? Exclude setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true },
+        { "title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false }
+      ]
+    }
+  },
+  "key_rules": [
+    {
+      "type": "component",
+      "file": "**/{key}.*"
+    }
+  ],
+  "dependency_sources": [
+    "**/*.csproj",
+    "**/packages.config",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/npm-shrinkwrap.json",
+    "**/pom.xml",
+    {"file":"**/requirements.txt","pattern":"^[ \\t]*(?<name>[\\w.-]+)[ \\t]*==[ \\t]*(?<version>[^\\s#;]+)","source":"패키지 목록"},
+    {"file":"**/pyproject.toml","pattern":"^[ \\t]*[\"'](?<name>[\\w.-]+)(?:\\[[^\\]\\r\\n]+\\])?[ \\t]*(?:==[ \\t]*(?<version>[0-9][^;'\",\\s]*)(?=[ \\t]*[;\"'])|(?=[~<>=!]))","source":"pyproject.toml"},
+    {"file":"**/Cargo.toml","pattern":"(?<=^[ \\t]*\\[(?:(?:target\\.[^\\r\\n]+|workspace)\\.)?(?:build-|dev-)?dependencies\\][ \\t]*(?:#[^\\r\\n]*)?\\r?\\n(?:(?![ \\t]*\\[)[^\\r\\n]*\\r?\\n)*)^[ \\t]*(?<name>[\\w.-]+)[ \\t]*=[ \\t]*(?:\\{[^}\\r\\n]*?\\bversion[ \\t]*=[ \\t]*)?[\"'](?<version>[~^<>=*v0-9][^\"'\\r\\n]*)[\"']","source":"Cargo.toml"},
+    {"file":"**/go.mod","pattern":"^[ \\t]*(?:require[ \\t]+)?(?:[\\w.-]+/)+?(?<name>[\\w.-]+)(?:/v(?:[2-9]|[1-9][0-9]+))?[ \\t]+(?<version>v[0-9][^\\s]*)(?=[ \\t]*(?://|\\r?$))","source":"go.mod"}
+  ],
+  "history_target_types": [
+    "project",
+    "component",
+    "routine",
+    "table",
+    "library",
+    "code_group",
+    "columns",
+    "connection"
+  ]
+}

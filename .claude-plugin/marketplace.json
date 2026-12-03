@@ -1,0 +1,10 @@
+{
+  "name": "lore",
+  "owner": { "name": "GNh0" },
+  "plugins": [
+    {
+      "name": "lore",
+      "source": { "source": "npm", "package": "@gnh0/lore", "version": "0.3.0" }
+    }
+  ]
+}

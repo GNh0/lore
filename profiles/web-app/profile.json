@@ -1,0 +1,189 @@
+{
+  "id": "web-app",
+  "version": 2,
+  "concept_map": {
+    "entry": "Router registrations, request handler exports and registered server actions.",
+    "action": "Event handlers, store actions and request handlers.",
+    "input": "Route and query parameters, props, form fields and request schemas.",
+    "output": "Rendered values, emitted events, response bodies and state changes.",
+    "collection": "Lists in component state, shared stores or server results.",
+    "persistence": "Store persistence or writes behind server endpoints and actions.",
+    "view": "Render branches for modes with distinct controls or actions.",
+    "error": "Validation branches, error responses and visible fallback states."
+  },
+  "routes": [
+    {
+      "target": "page",
+      "when": "A route renders a user-facing page.",
+      "entry": "Read route registration. Follow path inputs, render conditions, actions, state and requests to the visible result."
+    },
+    {
+      "target": "server-route",
+      "when": "A method and path register an HTTP endpoint.",
+      "entry": "Read the registration and middleware. Trace request validation, reads, writes and calls to the response and error paths."
+    },
+    {
+      "target": "server-action",
+      "when": "A server action or registered command is started by a caller without a separate HTTP route declaration.",
+      "entry": "Read the caller and action registration. Follow arguments and checks to writes, returned values, navigation and refresh."
+    },
+    {
+      "target": "store",
+      "when": "Two or more components subscribe to a shared client state owner.",
+      "entry": "Read initial state and subscribers. Trace actions, state changes and persistence."
+    },
+    {
+      "target": "component",
+      "when": "Two or more parents use a UI component that declares its own inputs and events.",
+      "entry": "Follow props and slots through conditional rendering to events and the parent handlers."
+    },
+    {
+      "target": "api-client",
+      "when": "An exported wrapper builds a request.",
+      "entry": "Follow the arguments into request fields, response mappings and error handling."
+    },
+    {
+      "target": "no_source",
+      "when": "Source is unavailable.",
+      "entry": "Use available evidence and leave unsupported findings open."
+    }
+  ],
+  "doc_types": {
+    "page": {
+      "role": "component",
+      "template": "page.md",
+      "views": true,
+      "view_heading": "{view} 뷰",
+      "view_template": "page-views.md",
+      "example": "example.md",
+      "sections": [
+        {"title": "개요", "question": "What route or registration opens the page, which source identifier handles it, and what does the person do there?", "needs": ["route_entry"], "brief": true, "per_view": false},
+        {"title": "화면 구성", "question": "Which route, query and form fields enter the page? Give the source name, type, required flag, default and origin.", "needs": ["input"], "prose": true},
+        {"title": "사용자 동작", "question": "Which events run which actions? Describe the conditions, branches, calculations, assigned defaults and visible results.", "needs": ["data_flow"], "prose": true},
+        {"title": "상태", "question": "What initializes or changes local and shared state? Give the source and comparisons of named values.", "needs": ["state"], "prose": true},
+        {"title": "호출 API", "question": "Which requests, actions and routines run? Give their inputs, query filters, sort order, limits and result mappings.", "needs": ["call_site"], "prose": true},
+        {"title": "제한 및 오류", "question": "Which conditions stop or change processing, how is each failure delivered, and what does the caller see or do next?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true},
+        {"title": "개발 참고", "question": "Which entry files, setting names, or unconfirmed paths does a maintainer need to check? Use names, not setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false},
+        {"title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false}
+      ]
+    },
+    "component": {
+      "role": "component",
+      "template": "component.md",
+      "sections": [
+        {"title": "개요", "question": "What shared UI source defines the component, and which parents render or instantiate it?", "needs": ["route_entry"], "brief": true, "per_view": false},
+        {"title": "입력", "question": "Which props, slots or children enter the component? Give the declared name, type, required flag, default and parent.", "needs": ["input"]},
+        {"title": "사용자 동작", "question": "Which events or conditions change rendering? Describe branches, calculations and assignments.", "needs": ["data_flow"]},
+        {"title": "이벤트 및 결과", "question": "Which events or values leave the component, when are they produced, and how does each parent use them?", "needs": ["output"]},
+        {"title": "제한 및 오류", "question": "Which conditions stop or change processing, how is each failure delivered, and what does the caller see or do next?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true},
+        {"title": "개발 참고", "question": "Which entry files, setting names, or unconfirmed paths does a maintainer need to check? Use names, not setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false},
+        {"title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false}
+      ]
+    },
+    "store": {
+      "role": "component",
+      "template": "store.md",
+      "sections": [
+        {"title": "개요", "question": "What source defines the store, which callers use it, and what state does it own?", "needs": ["route_entry"], "brief": true, "per_view": false},
+        {"title": "입력", "question": "Which actions or initializers receive values? Give the declared name, type, required flag, default and caller.", "needs": ["input"]},
+        {"title": "상태", "question": "Which fields and named values are initialized, read or compared? Name their sources and subscribers.", "needs": ["state"]},
+        {"title": "상태 변경", "question": "Which action changes or persists which state under what condition? Give the target, source values and updates visible to each subscriber.", "needs": ["output"]},
+        {"title": "제한 및 오류", "question": "Which conditions stop or change processing, how is each failure delivered, and what does the caller see or do next?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true},
+        {"title": "개발 참고", "question": "Which entry files, setting names, or unconfirmed paths does a maintainer need to check? Use names, not setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false},
+        {"title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false}
+      ]
+    },
+    "api-client": {
+      "role": "component",
+      "template": "api-client.md",
+      "sections": [
+        {"title": "개요", "question": "Which exported request wrapper starts the operation, who calls it, and why?", "needs": ["route_entry"], "brief": true, "per_view": false},
+        {"title": "입력", "question": "Which named arguments and setting names does the wrapper read? Give types, required flags, defaults and callers.", "needs": ["input"]},
+        {"title": "요청", "question": "How do arguments map to the method, path, and request fields? Include conditional calls, filters, sort order and limits.", "needs": ["data_flow", "call_site"]},
+        {"title": "결과", "question": "Which status, body and fields become which return values or state changes, and under what conditions?", "needs": ["output"]},
+        {"title": "제한 및 오류", "question": "Which conditions stop or change processing, how is each failure delivered, and what does the caller see or do next?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true},
+        {"title": "개발 참고", "question": "Which entry files, setting names, or unconfirmed paths does a maintainer need to check? Use names, not setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false},
+        {"title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false}
+      ]
+    },
+    "server-route": {
+      "role": "component",
+      "template": "server-route.md",
+      "sections": [
+        {"title": "개요", "question": "Which registration, method and full path start the handler? Name the source identifier and the caller.", "needs": ["route_entry"], "brief": true, "per_view": false},
+        {"title": "요청", "question": "Which path, query, header and body fields are read? Give names, types, required flags, defaults and origins.", "needs": ["input"]},
+        {"title": "처리 흐름", "question": "Trace middleware, validation, branches, expressions, loops and reads. Include filters, sort order, limits and transaction boundaries.", "needs": ["data_flow"], "optional_needs": ["call_site"]},
+        {"title": "호출 API", "question": "Which routines or external operations run, and what values go into them?", "needs": ["call_site"], "optional": true},
+        {"title": "결과", "question": "What status and body does the caller receive? Name writes, targets, assigned values and their origins.", "needs": ["output"]},
+        {"title": "제한 및 오류", "question": "Which conditions stop or change processing, how is each failure delivered, and what does the caller see or do next?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true},
+        {"title": "개발 참고", "question": "Which entry files, setting names, or unconfirmed paths does a maintainer need to check? Use names, not setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false},
+        {"title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false}
+      ]
+    },
+    "server-action": {
+      "role": "component",
+      "template": "server-action.md",
+      "sections": [
+        {"title": "개요", "question": "Which exported action or registered command is called, from where, and for what purpose? Use its source identifier, not an inferred HTTP path.", "needs": ["route_entry"], "brief": true, "per_view": false},
+        {"title": "입력", "question": "Which arguments or form fields are read? Give names, types, required flags, defaults and caller.", "needs": ["input"]},
+        {"title": "처리 흐름", "question": "Trace validation, conditions, calculations, reads, writes and transaction bounds. Include filters, ordering and rollback behavior.", "needs": ["data_flow"], "optional_needs": ["call_site"]},
+        {"title": "호출 API", "question": "Which routines or external operations run and with what input?", "needs": ["call_site"], "optional": true},
+        {"title": "결과", "question": "Which values are returned or written, and when does the action redirect, refresh or revalidate?", "needs": ["output"]},
+        {"title": "제한 및 오류", "question": "Which conditions stop or change processing, how is each failure delivered, and what does the caller see or do next?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true},
+        {"title": "개발 참고", "question": "Which entry files, setting names, or unconfirmed paths does a maintainer need to check? Use names, not setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false},
+        {"title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false}
+      ]
+    }
+  },
+  "key_rules": [
+    { "type": "page", "file": "**/public/**/{key}", "extension": ".html" },
+    { "type": "page", "file": "**/views/**/{key}.vue" },
+    { "type": "page", "file": "**/pages/**/{key}.vue" },
+    { "type": "page", "file": "**/pages/**/{key}.js" },
+    { "type": "page", "file": "**/pages/**/{key}.jsx" },
+    { "type": "page", "file": "**/pages/**/{key}.ts" },
+    { "type": "page", "file": "**/pages/**/{key}.tsx" },
+    { "type": "page", "file": "**/pages/{module}/**/{key}.vue" },
+    { "type": "page", "file": "**/pages/{module}/**/{key}.js" },
+    { "type": "page", "file": "**/pages/{module}/**/{key}.jsx" },
+    { "type": "page", "file": "**/pages/{module}/**/{key}.ts" },
+    { "type": "page", "file": "**/pages/{module}/**/{key}.tsx" },
+    { "type": "page", "file": "**/app/**/{key}/page.*" },
+    { "type": "page", "file": "**/app/{module}/**/{key}/page.*" },
+    { "type": "server-route", "file": "**/app/**/{key}/route.*" },
+    { "type": "server-route", "file": "**/app/{module}/**/{key}/route.*" },
+    { "type": "server-route", "file": "**/pages/api/**/{key}.js" },
+    { "type": "server-route", "file": "**/pages/api/**/{key}.ts" },
+    { "type": "server-route", "file": "**/server/routes/**/{key}.js" },
+    { "type": "server-route", "file": "**/server/routes/**/{key}.ts" },
+    { "type": "component", "file": "**/components/**/{key}.vue" },
+    { "type": "component", "file": "**/components/**/{key}.jsx" },
+    { "type": "component", "file": "**/components/**/{key}.tsx" },
+    { "type": "store", "file": "**/stores/**/{key}.js" },
+    { "type": "store", "file": "**/stores/**/{key}.ts" },
+    { "type": "api-client", "file": "**/clients/**/{key}.js" },
+    { "type": "api-client", "file": "**/clients/**/{key}.ts" },
+    { "type": "server-action", "file": "**/actions/**/{key}.js" },
+    { "type": "server-action", "file": "**/actions/**/{key}.ts" }
+  ],
+  "dependency_sources": [
+    "**/package.json",
+    "**/package-lock.json",
+    "**/npm-shrinkwrap.json"
+  ],
+  "history_target_types": [
+    "project",
+    "page",
+    "component",
+    "store",
+    "api-client",
+    "server-route",
+    "server-action",
+    "routine",
+    "table",
+    "library",
+    "code_group",
+    "columns",
+    "connection"
+  ]
+}

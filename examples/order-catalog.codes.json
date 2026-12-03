@@ -1,0 +1,14 @@
+{
+  "format": "lore-codes/1",
+  "source": "카탈로그 코드 목록",
+  "groups": [
+    {
+      "id": "LISTING_STATE",
+      "name": "목록 노출 상태",
+      "codes": [
+        { "value": "visible", "name": "노출" },
+        { "value": "hidden", "name": "숨김" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,388 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Lore, withStore } from '../src/core/lore.js';
+import { parse, saveSchema, type Ledger } from '../src/core/model.js';
+import { builtinProfile } from '../src/core/profile.js';
+import { exportWiki } from '../src/core/wiki.js';
+import type { SchemaSnapshot } from '../src/core/schema.js';
+import { SQLiteStore } from '../src/store/sqlite.js';
+import { testTempDir } from './temp-dir.js';
+
+const bin = fileURLToPath(new URL('../../bin/lore.mjs', import.meta.url));
+const project = 'order-notes';
+const away = 'approval-notes';
+const scope = { files: [], inputs: [], not_read: [] };
+const empty = { scope, findings: [], checklist: [] } satisfies Ledger;
+const evidence = [{ type: 'tool', ref: 'order-mapping', where: 'SaveOrder' }];
+type Link = NonNullable<Ledger['links']>[number];
+const node = (kind: Link['from']['kind'], name: string) => ({ kind, name });
+const edge = (from: Link['from'], to: Link['to'], via?: string): Link => ({ from, to, via, evidence });
+const col = (name: string, description = '') => ({ name, type: 'text', nullable: false, pk: false, description });
+const componentDoc = (title: string, intro: string, action: string) =>
+  '# ' + title + '\n\n## 개요\n\n' + intro + '\n\n## 입력\n\n주문 값을 받습니다.\n\n## 동작\n\n' + action
+  + '\n\n## 결과\n\n처리한 값을 반환합니다.\n\n## 제한 및 오류\n\n별도 제한을 두지 않습니다.\n'
+  + '\n| 상황 | 결과 |\n| --- | --- |\n\n## 변경 이력\n\n없습니다.\n';
+
+test('CLI 위키 그래프: 출처 우선순위·코드 마스터·매핑·DB 분리·외부 연결과 재생성', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-graph-'));
+  const home = join(temp.path, 'home');
+  const env = { ...process.env, LORE_HOME: home, LORE_CLAUDE_HOME: join(temp.path, 'claude') };
+  const run = (status: number, ...args: string[]) => {
+    const child = spawnSync(process.execPath, [bin, ...args], { cwd: temp.path, env, encoding: 'utf8', timeout: 60000, windowsHide: true });
+    assert.equal(child.status, status, child.stderr || child.stdout || child.error?.message);
+    return status === 0 ? JSON.parse(child.stdout) : child.stderr;
+  };
+  const local = <T>(work: (lore: Lore) => T) => withStore(() => new SQLiteStore(home), store => work(new Lore(store, home, { store: 'sqlite', folders: [] })));
+  const order = { project, key: 'OrderForm', type: 'component', module: 'orders' };
+  const orderListing = order.key + ' 주문 등록';
+  const ledgerInput = 'order-mapping';
+  const field = (name: string) => node('field', name);
+  const param = (name = '') => node('param', 'usp_ORDER_SAVE' + (name ? '.' + name : ''));
+  const result = (name: string) => node('result', 'usp_ORDER_LIST.' + name);
+  const column = (name: string) => node('column', 'Orders/OrderHead.' + name);
+  const currentState = { ...field('화면 상태'), control: 'stateBox', binding: 'STATE' };
+  const orderTable = { name: 'OrderHead', description: '', columns: [
+    col('ID', '스키마 식별값'), col('STATE'), col('TAG'), col('AMOUNT'), col('LABEL'), col('CREATED_ON'),
+    col('TYPE'), col('COPY_KEY'), col('EMPTY'), col('FLAG'), col('CLIENT_IP'),
+  ] };
+  const schema = { format: 'lore-schema/1', source: '업무 구조', tables: [
+    orderTable, { name: 'OrderOther', description: '', columns: [col('COPY_KEY', '연결 번호')] },
+  ] };
+  const codes = { format: 'lore-codes/1', source: '업무 코드', groups: [
+    { id: 'STATE', name: '상태', codes: [{ value: 'A', name: '접수' }, { value: 'B', name: '보류' }] },
+    { id: 'TYPE', name: '종류', codes: [{ value: '01', name: '정기' }] },
+  ] };
+  const orderDoc = local(lore => {
+    const generic = builtinProfile('generic')!;
+    const routine = { role: 'routine', template: 'routine.md', sections: [{ title: '개요', question: 'What does the routine do?', needs: ['tool'] }] };
+    lore.store.addProfile({ body: { ...generic.body, id: 'order-docs', doc_types: { ...generic.body.doc_types, routine } },
+      files: { ...generic.files, 'templates/routine.md': '# {key} {name}\n\n## 개요\n\n업무를 처리합니다.\n' } });
+    lore.store.addProject({ id: project, name: '주문', profile: 'order-docs', settings: {} });
+    lore.store.addProject({ id: away, name: '승인', profile: 'generic', settings: {} });
+    const overview = lore.checklist(away, 'project');
+    lore.save({ project: away, type: 'project', key: away, initial: true, ledger: empty,
+      content: overview.template!.replace('{key}', away).replace('{name}', '승인 업무')
+        .replace('| 모듈 | 이름 | 문서 | 설명 |\n| --- | --- | --- | --- |',
+          '| 모듈 | 이름 | 문서 | 설명 |\n| --- | --- | --- | --- |\n| RV | 검토 | 9 | 승인 요청을 검토합니다. |') });
+    const key = 'Orders-db.sqlite/common-columns';
+    const checklist = lore.checklist(project, 'columns', key);
+    lore.save({ project, type: 'columns', key, initial: true, ledger: empty,
+      content: checklist.template!.replace('{key}', key).trimEnd() + '\n| ID | 공통 식별값 |\n| TAG | 공통 표식 |\n| AMOUNT | 공통 금액 |\n| CREATED_ON | 등록일시 |' });
+    const archive = 'Archive/common-columns';
+    lore.save({ project, type: 'columns', key: archive, initial: true, ledger: empty,
+      content: checklist.template!.replace('{key}', archive).trimEnd() + '\n| CREATED_ON | 보관일시 |' });
+
+    const connection = (key: string, links: Link[] = []) => {
+      const type = 'connection';
+      const content = lore.checklist(project, type, key).template!
+        .replace('{key}', key).replace('{name}', '업무 연결')
+        .replace('{이 연결을 사용하는 목적을 한 문장으로 소개합니다.}', '주문 검토를 위해 연결합니다.');
+      return { project, key, type, initial: true, content, ledger: { ...empty, links } };
+    };
+    const approval = node('operation', 'API/approval-endpoint#submit');
+    const api = connection('api/approval', [edge(approval, column('ID')), edge(approval, node('project', away)),
+      edge(node('param', 'QueueReview.payload'), approval), edge(approval, node('result', 'queueReview.receipt'))]);
+    assert.throws(() => lore.save({ ...api, content: api.content.replace('설정 항목 이름이나 소스에서 연결을 찾을 수 있는 이름', 'https://example.invalid/approval') }),
+      /외부 연결.*실제 접속 주소/u);
+    const savedApi = lore.save(api);
+    assert.equal(savedApi.completeness, '부분');
+    assert.equal(lore.exportDoc(savedApi).status, '완료');
+    lore.save(connection('db/Orders-server.yaml'));
+    const offline = connection('db/Offline', [edge(node('param', 'ArchiveOrder.input'), node('operation', 'db/Offline'))]);
+    lore.save({ ...offline, content: offline.content.replace('| --- | --- | --- |',
+      '| --- | --- | --- |\n| 보관 확인 | 주문 번호 | 보관 상태 |') });
+    const routineDoc = (key: string, links: Link[]) => lore.save({ project, type: 'routine', key, initial: true,
+      content: '# ' + key + ' 주문 처리\n\n## 개요\n\n주문을 처리합니다.\n', ledger: { ...empty, links } });
+    routineDoc('usp_ORDER_SAVE', [
+      edge(param('@ID'), column('ID'), '채번'), edge(param('@AMOUNT'), column('AMOUNT')),
+      edge(param('@STATE'), column('STATE')), edge(param(), column('CREATED_ON'), 'GETDATE()'),
+      edge(param(), column('FLAG'), "'1'"), edge(param('@CLIENT_ADDR'), column('CLIENT_IP'), '@CLIENT_ADDR'),
+      edge(column('TYPE'), node('code_group', 'TYPE')), edge(node('operation', 'db/Orders-client'), param('@ID')),
+    ]);
+    routineDoc('usp_ORDER_LIST', [edge(result('ORDER_LABEL'), column('LABEL'))]);
+    lore.save({ project, type: 'component', key: 'ArchiveForm', module: 'orders', initial: true, ledger: { ...empty,
+      links: [edge(field('보관 번호'), node('column', 'Archive-db/OrderHead.ID'))] },
+      content: componentDoc('ArchiveForm 보관', '보관 건을 찾습니다.', '보관 건을 읽습니다.') });
+    return lore.save({ ...order, initial: true,
+      content: componentDoc(orderListing, '주문을 저장합니다.', '금액과 상태를 넣습니다.\n\n'
+        + '| 항목 | 필드명 |\n| --- | --- |\n| 금액 | AMOUNT |\n| 주문 번호 | ID |\n| 화면 상태 | STATE |')
+        + '\n<!-- lore:mappings -->\n## 저장 매핑\n이전 매핑\n<!-- /lore:mappings -->\n',
+      ledger: { ...empty, scope: { ...scope, inputs: [{ name: ledgerInput, hash: 'a'.repeat(64) }] }, columns: [
+        { table: 'OrderHead', db: 'Orders', column: 'STATE', label: '장부 상태', evidence,
+          values: [{ value: 'A', meaning: '접수 대기', kind: 'inferred' }, { value: 'Z', meaning: '직접 입력', kind: 'observed' }] },
+        { table: 'OrderHead', db: 'Orders', column: 'ID', label: '장부 식별값', evidence },
+      ], links: [
+        edge(field('주문 번호'), param('@ID')), edge(field('금액'), param('@AMOUNT')),
+        edge(field('stateBox'), node('code_group', 'state')), edge(currentState, param('@STATE')),
+        edge(field('화면 표식'), column('TAG')), edge(result('ORDER_LABEL'), field('목록 이름')),
+        edge(field('주문 번호'), approval), edge(approval, column('ID')),
+        edge(field('주문 번호'), node('operation', 'db/Offline')),
+        edge(field('모호한 컬럼'), node('column', 'OrderHead.ID')),
+        edge(field('없는 테이블'), node('column', 'Offline/Unknown.ID')),
+      ] } });
+  });
+
+  const schemaFile = join(temp.path, 'schema.json');
+  const codeFile = join(temp.path, 'codes.json');
+  const schemaArgs = ['schema', 'import', schemaFile, '--project', project, '--db'];
+  const codeArgs = ['codes', 'import', codeFile, '--project', project];
+  writeFileSync(schemaFile, JSON.stringify(schema));
+  assert.equal(run(0, ...schemaArgs, 'Orders').db, 'Orders');
+  writeFileSync(schemaFile, JSON.stringify({ ...schema, tables: [{ ...orderTable, columns: [col('ID'), col('CREATED_ON')] }] }));
+  assert.equal(run(0, ...schemaArgs, 'Archive').changed_tables, 0);
+  writeFileSync(codeFile, JSON.stringify({ ...codes, groups: [{ ...codes.groups[0], codes: [codes.groups[0].codes[0], codes.groups[0].codes[0]] }] }));
+  assert.match(run(1, ...codeArgs), /코드 마스터.*groups\.0\.codes\.1\.value.*중복/u);
+  writeFileSync(codeFile, JSON.stringify(codes));
+  assert.deepEqual(run(0, ...codeArgs), { project, snapshot_id: 1, group_count: 2, code_count: 3, changed_groups: 0 });
+  assert.equal(run(0, 'export', '--wiki', 'wiki').wiki.status, '완료');
+  const root = join(temp.path, 'wiki', project);
+  const awayOverview = readFileSync(join(temp.path, 'wiki', away, away + '.md'), 'utf8');
+  assert.equal(awayOverview.split('| 모듈 | 이름 | 문서 | 설명 |').length - 1, 1);
+  assert.match(awayOverview, /^\| \[RV\]\(RV\/RV\.md\) \| 검토 \| 0 \| 승인 요청을 검토합니다\. \|$/mu);
+  const read = (path: string) => readFileSync(join(root, path), 'utf8');
+  const db = '_objects/connections/db/Orders';
+  const table = db + '/tables/OrderHead.md';
+  const orderPage = 'orders/OrderForm/OrderForm.md';
+  const orderText = read(orderPage);
+  const body = read(table);
+  assert.match(body, /id="column-id"><\/a>ID .*스키마 식별값/u);
+  assert.match(body, /id="column-state"><\/a>STATE .*장부 상태/u);
+  assert.match(body, /id="column-tag"><\/a>TAG .*화면 표식/u);
+  assert.match(body, /id="column-amount"><\/a>AMOUNT .*금액/u);
+  assert.match(body, /id="column-label"><\/a>LABEL .*목록 이름/u);
+  assert.match(body, /id="column-created_on"><\/a>CREATED_ON .*등록일시/u);
+  assert.match(body, /id="column-copy_key"><\/a>COPY_KEY .*연결 번호 \(추정\)/u);
+  assert.match(body, /id="column-empty"><\/a>EMPTY \| text \|  \| 아니요 \|  \|  \|/u);
+  assert.doesNotMatch(body, /모호한 컬럼|order-mapping|ArchiveForm/u);
+  assert.match(body, /^\| A \| 접수 ⚠ \| .*OrderForm\/OrderForm\.md.* \|$/mu);
+  assert.match(body, /^\| A \| 접수 대기 \(추정\) ⚠ \| .*OrderForm\/OrderForm\.md.* \|$/mu);
+  assert.match(body, /^\| B \| 보류 \| .*OrderForm\/OrderForm\.md.* \|$/mu);
+  assert.match(body, /^\| Z \| 직접 입력 \| .*OrderForm\/OrderForm\.md.* \|$/mu);
+  assert.match(body, /^\| 01 \| 정기 \|  \|$/mu);
+  const uses = body.slice(body.indexOf('## 연결'));
+  for (const key of ['OrderForm', 'usp_ORDER_SAVE', 'usp_ORDER_LIST']) assert.equal(uses.split(key + '/' + key + '.md').length - 1, 1);
+  assert.doesNotMatch(read(db + '/_db-Orders-tables.md'), /OrderOther/u);
+  assert.equal(existsSync(join(root, db, 'tables', 'OrderOther.md')), false);
+  assert.match(read('_objects/connections/db/Archive/tables/OrderHead.md'), /보관 번호[\s\S]*보관일시/u);
+  assert.doesNotMatch(read('_objects/connections/db/Archive/tables/OrderHead.md'), /스키마 식별값|등록일시/u);
+  assert.match(read('_sidebar.md'), /Orders\/_db-Orders-tables\.md">테이블 · Orders<\/a>/u);
+  assert.match(read(db + '/db-Orders.md'), /## 사용처[\s\S]*OrderForm\/OrderForm\.md[\s\S]*usp_ORDER_LIST\/usp_ORDER_LIST\.md/u);
+  assert.match(read(project + '.md'), /## 외부 연결[\s\S]*\| api \| approval \| .*OrderForm\/OrderForm\.md/u);
+  const apiPath = '_objects/connections/api/approval/api-approval.md';
+  const api = read(apiPath);
+  assert.match(api, /## 확인 방법[\s\S]*## 입력 및 결과[\s\S]*submit.*OrderHead\.md#column-id/u);
+  assert.match(api, /submit.*주문 번호.*OrderForm\/OrderForm\.md/u);
+  assert.match(api, /^\| submit \| .*QueueReview\.payload.*queueReview\.receipt.* \|$/mu);
+  assert.equal((api.match(/^\| submit \|/gmu) ?? []).length, 1);
+  assert.match(api, /## 사용처[\s\S]*^- QueueReview$/mu);
+  assert.equal((api.match(/^- QueueReview$/gmu) ?? []).length, 1);
+  assert.match(api, /상대 위키: <a class="internal-link" data-href="[^"]+\/approval-notes\/approval-notes\.md" [^>]+>승인<\/a>/u);
+  const offline = '_objects/connections/db/offline';
+  assert.match(read(offline + '/db-offline.md'), /## 개요[\s\S]*## 사용처[\s\S]*OrderForm\/OrderForm\.md/u);
+  assert.match(read(offline + '/db-offline.md'), /## 확인 방법[\s\S]*## 입력 및 결과[\s\S]*## 변경 이력/u);
+  assert.match(read(offline + '/db-offline.md'), /\| 보관 확인 \| 주문 번호 \| 보관 상태 \|[\s\S]*## 사용처[\s\S]*이 연결을 사용하는 구성요소를 확인합니다\.[\s\S]*- ArchiveOrder/u);
+  assert.doesNotMatch(read(offline + '/db-offline.md'), /\| Offline \||tables\.md/u);
+  assert.doesNotMatch(read(db + '/db-Orders.md'), /^\| Orders \|/mu);
+  assert.equal(existsSync(join(root, offline, '_db-offline-tables.md')), false);
+  assert.equal(existsSync(join(root, offline, 'tables')), false);
+  assert.equal(orderText.split('<!-- lore:mappings -->').length - 1, 1);
+  assert.match(orderText, /## 저장 매핑[\s\S]*\| 항목 \| 파라미터 \| 저장 위치 \| 값 \|[\s\S]*\| 금액 \| @AMOUNT [^\n]+\n\| 주문 번호 \| @ID [^\n]+ 채번 \|/u);
+  assert.match(orderText, /\|  \|  \| .*#column-created_on\) \| GETDATE\(\) \|/u);
+  assert.match(orderText, /\|  \|  \| .*#column-flag\) \| '1' \|/u);
+  assert.match(orderText, /\|  \| @CLIENT_ADDR \| .*#column-client_ip\) \| @CLIENT_ADDR \|/u);
+  assert.match(orderText, /## 조회 매핑[\s\S]*\| 목록 이름 \| ORDER_LABEL \| .*#column-label\)/u);
+  assert.doesNotMatch(orderText, /이전 매핑/u);
+  for (const [path, md] of [[orderPage, orderText], [apiPath, api]]) {
+    for (const [, href, anchor] of md.matchAll(/\]\(([^#)]+)(?:#([^)]+))?\)/gu)) {
+      const target = resolve(dirname(join(root, path)), decodeURIComponent(href));
+      assert.ok(existsSync(target), href);
+      if (anchor) assert.ok(readFileSync(target, 'utf8').includes(`id="${anchor}"`), anchor);
+    }
+  }
+
+  const updated = local(lore => {
+    const routine = lore.get({ project, type: 'routine', key: 'usp_ORDER_SAVE' });
+    const next = lore.save(parse(saveSchema, { project, type: 'routine', key: routine.key, content: routine.content,
+      base_hash: routine.hash, ledger_patch: { sections: [], links: [edge(param(), column('CREATED_ON'), 'CURRENT_TIMESTAMP')] } }));
+    assert.equal(next.ledger?.links?.length, routine.ledger?.links?.length);
+    assert.equal(next.hash, routine.hash);
+    return lore.get(order);
+  });
+  assert.equal(updated.hash, orderDoc.hash);
+  assert.equal(updated.content, orderDoc.content);
+  const newCodes = { ...codes, groups: [{ ...codes.groups[0], codes: [codes.groups[0].codes[0], { value: 'C', name: '완료' }] }, codes.groups[1]] };
+  writeFileSync(codeFile, JSON.stringify(newCodes));
+  assert.equal(run(0, ...codeArgs).changed_groups, 1);
+  assert.equal(run(0, ...codeArgs).changed_groups, 0);
+  const codeHistory = run(0, 'history', '--project', project, '--type', 'code_group').history;
+  assert.equal(codeHistory.length, 1);
+  assert.equal(codeHistory[0].what, '추가 값: C / 삭제 값: B');
+  assert.equal(run(0, 'export', '--wiki', 'wiki').wiki.status, '완료');
+  assert.doesNotMatch(read(table), /\| B \| 보류/u);
+  assert.match(read(table), /\| C \| 완료/u);
+  const rootIndex = join(temp.path, 'wiki', 'index.md');
+  assert.match(readFileSync(rootIndex, 'utf8'), /approval-notes\/approval-notes\.md/u);
+  assert.match(readFileSync(rootIndex, 'utf8'), /order-notes\/order-notes\.md/u);
+  const untracked = join(root, '_objects', 'connections', 'db', 'Archive', 'notes.md');
+  writeFileSync(untracked, '# 별도 메모');
+  writeFileSync(schemaFile, JSON.stringify({ ...schema, tables: [] }));
+  assert.equal(run(0, ...schemaArgs, 'Archive').changed_tables, 1);
+  assert.equal(run(0, 'export', '--project', project, '--wiki', 'wiki').wiki.status, '완료');
+  assert.equal(existsSync(join(root, '_objects/connections/db/Archive/tables/OrderHead.md')), false);
+  assert.equal(readFileSync(untracked, 'utf8'), '# 별도 메모');
+  assert.match(readFileSync(rootIndex, 'utf8'), /approval-notes\/approval-notes\.md/u);
+  assert.doesNotMatch(read(orderPage), /GETDATE\(\)/u);
+  assert.match(read(orderPage), /CURRENT_TIMESTAMP/u);
+
+  const store = new DatabaseSync(join(home, 'store.db'));
+  try {
+    assert.equal(store.prepare('SELECT COUNT(1) AS N FROM CODE_SNAPSHOT').get()?.N, 3);
+    assert.throws(() => store.exec('UPDATE CODE_SNAPSHOT SET BODY = BODY'), /수정할 수 없습니다/u);
+    assert.throws(() => store.exec('DELETE FROM CODE_SNAPSHOT'), /삭제할 수 없습니다/u);
+    assert.throws(() => store.exec('INSERT OR REPLACE INTO CODE_SNAPSHOT SELECT * FROM CODE_SNAPSHOT LIMIT 1'), /교체할 수 없습니다/u);
+  } finally { store.close(); }
+});
+
+test('SQLite 3 이관: 이름 없던 DB 스냅샷과 공통 컬럼이 첫 명시 DB를 따라간다', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-legacy-db-'));
+  const snapshot: SchemaSnapshot = { format: 'lore-schema/1', source: '이전 스키마', tables: [
+    { name: 'OrderHead', description: '', columns: [col('CREATED_ON')] },
+  ] };
+  const file = join(temp.path, 'store.db');
+  const legacy = new DatabaseSync(file);
+  try {
+    for (const migration of ['001_schema.sql', '002_assets.sql', '003_schema_snapshots.sql']) {
+      legacy.exec(readFileSync(new URL('../../sql/sqlite/' + migration, import.meta.url), 'utf8'));
+    }
+    legacy.prepare('INSERT INTO PROJECT (PROJECT_ID, DISPLAY_NAME, PROFILE_ID, SETTINGS) VALUES (?, ?, ?, ?)').run(project, '주문', 'generic', '{}');
+    legacy.prepare('INSERT INTO DB_SCHEMA_SNAPSHOT (PROJECT_ID, IMPORTED_AT, WORKER, BODY) VALUES (?, ?, ?, ?)')
+      .run(project, '2026-01-01T00:00:00Z', 'worker', JSON.stringify(snapshot));
+  } finally { legacy.close(); }
+  withStore(() => new SQLiteStore(temp.path), store => {
+    const lore = new Lore(store, temp.path, { store: 'sqlite', folders: [] });
+    const loc = { project, type: 'columns', key: 'common-columns' };
+    const checklist = lore.checklist(project, loc.type, loc.key);
+    lore.save({ ...loc, initial: true, ledger: empty,
+      content: checklist.template!.replace('{key}', loc.key).trimEnd() + '\n| CREATED_ON | 최초 등록일시 |' });
+    lore.save({ project, type: 'component', key: 'OrderForm', initial: true, ledger: empty,
+      content: componentDoc('OrderForm 주문', '주문을 저장합니다.', '데이터: OrderHead.') });
+    exportWiki(store, join(temp.path, 'old'));
+    const dir = join(temp.path, 'old', project, '_objects', 'connections', 'db', project);
+    assert.match(readFileSync(join(dir, 'tables', 'OrderHead.md'), 'utf8'), /최초 등록일시/u);
+    assert.equal(lore.putSchema({ project, db: 'Orders', content: snapshot }).changed_tables, 0);
+    assert.equal(lore.checklist(project, 'columns').key, 'common-columns');
+    assert.equal(lore.putSchema({ project, content: snapshot }).db, 'Orders');
+    exportWiki(store, join(temp.path, 'new'));
+    const next = join(temp.path, 'new', project, '_objects', 'connections', 'db');
+    assert.match(readFileSync(join(next, 'Orders', '_db-Orders-tables.md'), 'utf8'), /최초 등록일시/u);
+    assert.equal(existsSync(join(next, project)), false);
+  });
+  const reopened = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.equal(reopened.prepare('SELECT VERSION FROM SCHEMA_INFO').get()?.VERSION, 5);
+    assert.deepEqual(reopened.prepare('SELECT DB_NAME FROM DB_SCHEMA_SNAPSHOT ORDER BY SNAPSHOT_ID').all().map(row => row.DB_NAME),
+      [null, 'Orders', 'Orders']);
+  } finally { reopened.close(); }
+});
+
+test('위키: 정규화하면 이름이 같은 기존 스키마도 별개로 유지', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-schema-keys-'));
+  const root = join(temp.path, 'wiki');
+  withStore(() => new SQLiteStore(temp.path), store => {
+    store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} });
+    const lore = new Lore(store, temp.path, { store: 'sqlite', folders: [] });
+    for (const [db, description] of [['Orders', '현재 식별값'], ['Orders-db', '보관 식별값']]) {
+      lore.putSchema({ project, db, content: { format: 'lore-schema/1', source: '업무 구조',
+        tables: [{ name: 'OrderHead', description: '', columns: [col('ID', description)] }] } });
+    }
+    lore.save({ project, type: 'component', key: 'OrderForm', initial: true,
+      content: componentDoc('OrderForm 주문', '주문을 처리합니다.', '입력값을 적용합니다.'),
+      ledger: { ...empty, links: ['Orders', 'Orders-db'].map(db => edge(node('field', db), node('column', db + '/OrderHead.ID'))) } });
+    exportWiki(store, root, project);
+  });
+  const dbPages = join(root, project, '_objects', 'connections', 'db');
+  assert.match(readFileSync(join(dbPages, 'Orders', 'tables', 'OrderHead.md'), 'utf8'), /현재 식별값/u);
+  assert.match(readFileSync(join(dbPages, 'Orders-db', 'tables', 'OrderHead.md'), 'utf8'), /보관 식별값/u);
+});
+
+test('위키는 다른 문서의 동명 루틴 멤버로 컬럼 설명이나 저장 매핑을 만들지 않습니다.', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-member-'));
+  const root = join(temp.path, 'wiki');
+  withStore(() => new SQLiteStore(temp.path), store => {
+    const bundle = builtinProfile('generic')!;
+    const type = 'operation-note';
+    store.addProfile({ ...bundle, body: { ...bundle.body, id: 'order-roles', doc_types: { ...bundle.body.doc_types,
+      [type]: { ...bundle.body.doc_types.component, role: 'component' },
+    } } });
+    store.addProject({ id: project, name: '주문', profile: 'order-roles', settings: {} });
+    const lore = new Lore(store, temp.path, { store: 'sqlite', folders: [] });
+    const member = node('param', 'ApplyOrder.Quantity');
+    const draft = (key: string, links: Link[]) => lore.save({
+      project, key, type, module: 'orders', initial: true, ledger: { ...empty, links },
+      content: componentDoc(key + ' 주문 처리', '주문을 처리합니다.', '입력값을 적용합니다.'),
+    });
+    draft('EditOrder', [edge(node('field', '잘못된 캡션'), member)]);
+    draft('AcceptOrder', [edge(member, node('column', 'Orders/OrderHead.QTY'))]);
+    lore.putSchema({ project, db: 'Orders', content: { format: 'lore-schema/1', source: '업무 구조',
+      tables: [{ name: 'OrderHead', description: '', columns: [col('QTY')] }] } });
+    exportWiki(store, root, project);
+  });
+  const module = join(root, project, 'orders');
+  assert.match(readFileSync(join(module, 'orders.md'), 'utf8'), /EditOrder\/EditOrder\.md[\s\S]*AcceptOrder\/AcceptOrder\.md|AcceptOrder\/AcceptOrder\.md[\s\S]*EditOrder\/EditOrder\.md/u);
+  assert.doesNotMatch(readFileSync(join(module, 'EditOrder', 'EditOrder.md'), 'utf8'), /## 저장 매핑|OrderHead\.md/u);
+  assert.match(readFileSync(join(module, 'AcceptOrder', 'AcceptOrder.md'), 'utf8'), /## 저장 매핑[\s\S]*#column-qty/u);
+  const table = readFileSync(join(root, project, '_objects', 'connections', 'db', 'Orders', 'tables', 'OrderHead.md'), 'utf8');
+  assert.doesNotMatch(table, /EditOrder|잘못된 캡션/u);
+  assert.match(table, /AcceptOrder\/AcceptOrder\.md/u);
+});
+
+test('CLI 위키: 컬럼 없는 링크도 점이 든 저장 키를 따라 관련 문서와 사용처를 연결', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-dotted-'));
+  const home = join(temp.path, 'home');
+  const env = { ...process.env, LORE_HOME: home, LORE_CLAUDE_HOME: join(temp.path, 'claude') };
+  const connection = 'api/approval';
+  const approval = node('operation', connection + '#request');
+  withStore(() => new SQLiteStore(home), store => {
+    store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} });
+    const lore = new Lore(store, home, { store: 'sqlite', folders: [] });
+    const save = (key: string, type: string, module: string, links: Link[] = []) => lore.save({
+      project, key, type, module, initial: true, ledger: { ...empty, links },
+      content: componentDoc(key + ' 주문 처리', '주문을 처리합니다.', '입력값을 적용합니다.'),
+    });
+    save('OrderRules', 'routine', 'rules');
+    save('OrderRules.apply', 'routine', 'rules');
+    save('OrderRules.read', 'routine', 'rules');
+    save('OrderEditor', 'component', 'orders', [
+      edge(node('field', '주문 수량'), node('param', 'OrderRules.apply.payload.quantity')),
+      edge(node('result', 'OrderRules.read'), node('field', '표시할 수량')),
+      edge(node('field', '승인 버튼'), approval),
+    ]);
+    save('OrderCard.refresh', 'component', 'orders');
+    const draft = lore.checklist(project, 'connection', connection).template!;
+    lore.save({ project, key: connection, type: 'connection', initial: true,
+      content: draft.replace('{key}', connection).replace('{name}', '승인 연결'),
+      ledger: { ...empty, links: [edge(node('field', 'OrderCard.refresh'), approval),
+        edge(node('param', 'OrderRules.apply'), approval)] },
+    });
+  });
+  const result = spawnSync(process.execPath, [bin, 'export', '--wiki', 'wiki', '--project', project],
+    { cwd: temp.path, env, encoding: 'utf8', timeout: 60000, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const read = (path: string) => readFileSync(join(temp.path, 'wiki', project, path,
+    (path.includes('_objects/connections/') ? path.split('/').slice(-2).join('-') : path.split('/').pop()) + '.md'), 'utf8');
+  const related = read('orders/OrderEditor').split('## 관련')[1];
+  assert.match(related, /OrderRules\.apply\/OrderRules\.apply\.md/u);
+  assert.match(related, /OrderRules\.read\/OrderRules\.read\.md/u);
+  assert.match(related, /connections\/api\/approval\/api-approval\.md/u);
+  assert.doesNotMatch(related, /OrderRules\/OrderRules\.md/u);
+  assert.match(read('rules/OrderRules.apply'), /## 관련[\s\S]*OrderEditor\/OrderEditor\.md/u);
+  assert.match(read('rules/OrderRules.read'), /## 관련[\s\S]*OrderEditor\/OrderEditor\.md/u);
+  const uses = read('_objects/connections/' + connection).split('## 사용처')[1];
+  for (const key of ['OrderEditor', 'OrderCard.refresh', 'OrderRules.apply']) assert.ok(uses.includes(key + '/' + key + '.md'), key);
+});

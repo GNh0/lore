@@ -1,0 +1,18 @@
+{
+  "format": "lore-schema/1",
+  "source": "카탈로그 테이블 정의",
+  "tables": [
+    {
+      "name": "CATALOG_ITEM",
+      "description": "카탈로그에서 사용하는 품목입니다.",
+      "columns": [
+        { "name": "ITEM_CODE", "type": "text", "nullable": false, "pk": true, "description": "품목을 구분하는 코드입니다." },
+        { "name": "ITEM_NAME", "type": "text", "nullable": false, "pk": false, "description": "품목 카드에 표시하는 이름입니다." },
+        { "name": "LISTING_STATE", "type": "text", "nullable": false, "pk": false, "description": "목록 노출을 결정하는 상태값입니다." }
+      ],
+      "indexes": [
+        { "name": "PK_CATALOG_ITEM", "columns": ["ITEM_CODE"], "unique": true, "primary": true, "clustered": false }
+      ]
+    }
+  ]
+}

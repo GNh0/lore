@@ -1,0 +1,45 @@
+{
+  "scope": { "files": [], "inputs": [], "not_read": [] },
+  "findings": [
+    {
+      "id": "A1", "section": "개요", "claim": "미리보기 편집기의 POST /palette/normalize 요청으로 색 값을 정리합니다.", "kind": "observed",
+      "evidence": [
+        { "type": "entry", "ref": "routes/palette.ts", "where": "Route registration / POST /palette/normalize" },
+        { "type": "entry", "ref": "preview/palette.ts", "where": "updatePreview / normalize request" }
+      ]
+    },
+    {
+      "id": "A2", "section": "입력", "claim": "색 이름 label과 6자리 16진수 색 값 hex를 받습니다.", "kind": "observed",
+      "evidence": [{ "type": "input", "ref": "routes/palette.ts", "where": "normalizePalette / request fields" }]
+    },
+    {
+      "id": "A3", "section": "동작", "claim": "색 값을 검사하고 이름의 공백을 제거한 뒤 색 값을 대문자로 바꿉니다.", "kind": "observed",
+      "evidence": [{ "type": "data_flow", "ref": "routes/palette.ts", "where": "normalizePalette / validate and normalize" }]
+    },
+    {
+      "id": "A4", "section": "결과", "claim": "200 응답에 정리한 label과 hex를 반환하며 파일을 쓰지 않습니다.", "kind": "observed",
+      "evidence": [{ "type": "output", "ref": "routes/palette.ts", "where": "normalizePalette / full success path and response" }]
+    },
+    {
+      "id": "A5", "section": "제한 및 오류", "row": "색 값 형식이 잘못됨", "claim": "색 값이 6자리 16진수가 아니면 422와 invalid_hex를 돌려줍니다.", "kind": "observed",
+      "evidence": [{ "type": "error", "ref": "routes/palette.ts", "where": "normalizePalette / invalid_hex response" }]
+    },
+    {
+      "id": "A6", "section": "제한 및 오류", "row": "색 이름이 비어 있음", "claim": "공백을 제거한 색 이름이 비어 있으면 422와 empty_label을 돌려줍니다.", "kind": "observed",
+      "evidence": [{ "type": "error", "ref": "routes/palette.ts", "where": "normalizePalette / empty_label response" }]
+    },
+    {
+      "id": "A7", "section": "개발 참고", "claim": "입력 검사 순서와 응답은 normalizePalette에 있습니다.", "kind": "observed",
+      "evidence": [{ "type": "source", "ref": "routes/palette.ts", "where": "normalizePalette declaration" }]
+    }
+  ],
+  "checklist": [
+    { "section": "개요", "status": "answered", "open": [] },
+    { "section": "입력", "status": "answered", "open": [] },
+    { "section": "동작", "status": "answered", "open": [] },
+    { "section": "결과", "status": "answered", "open": [] },
+    { "section": "제한 및 오류", "status": "answered", "open": [] },
+    { "section": "개발 참고", "status": "answered", "open": [] },
+    { "section": "변경 이력", "status": "answered", "open": [] }
+  ]
+}
