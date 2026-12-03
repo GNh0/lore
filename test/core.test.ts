@@ -520,7 +520,7 @@ test('SQLite 네트워크 경로 및 장치 경로 거부', () => {
   }
 });
 
-test('리뷰 #6: localPath는 대상이 없는(dangling) UNC 심볼릭 링크와 순환 링크를 거부', () => {
+test('localPath는 대상이 없는(dangling) UNC 심볼릭 링크와 순환 링크를 거부', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-unc-sym-'));
   const linkPath = join(temp.path, 'store.db');
   const fakeSymlinkStat = { isSymbolicLink: () => true } as ReturnType<typeof import('node:fs').lstatSync>;
@@ -541,7 +541,7 @@ test('리뷰 #6: localPath는 대상이 없는(dangling) UNC 심볼릭 링크와
   }), /심볼릭 링크가 너무 많습니다/u);
 });
 
-test('리뷰 #14(#6): 실제 정션/심볼릭 링크·끊어진 링크·순환 링크에 대한 localPath 검증', () => {
+test('실제 정션/심볼릭 링크·끊어진 링크·순환 링크에 대한 localPath 검증', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-real-junc-'));
   const linkType = process.platform === 'win32' ? 'junction' : 'dir';
   // 1) 정상 로컬 정션/심볼릭 링크 통과
@@ -823,7 +823,7 @@ test('WinForms 프로필: 루틴 이름 키·양식 순서·오류 행 근거', 
   assert.equal(check(example, { ...empty, findings }).ok, true);
 });
 
-test('리뷰 #1: 부분 장부 병합 후 공유 근거 해시 변경 및 복원 시 재사용 판정', () => {
+test('부분 장부 병합 후 공유 근거 해시 변경 및 복원 시 재사용 판정', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-merge-reuse-'));
   const old = {
     ...ledger,
@@ -853,7 +853,7 @@ test('리뷰 #1: 부분 장부 병합 후 공유 근거 해시 변경 및 복원
   assert.equal(atH3.findings.find(item => item.id === 'F2')?.reusable, false);
 });
 
-test('리뷰 #2: 마크다운 파싱 및 비프로필 섹션·인라인 코드·구분선·GFM 표 가드 우회 차단', () => {
+test('마크다운 파싱 및 비프로필 섹션·인라인 코드·구분선·GFM 표 가드 우회 차단', () => {
   const initInput = { ...input, initial: true };
   // 1) 서문·비프로필 섹션 표기 거부
   assert.throws(() => guardSave(initInput, '# OrderForm 주문\n\n(확인 필요) 서문 미확인\n\n## 저장\n\n| 막히는 경우 | 결과 |\n| --- | --- |\n| 수량 0 | 거부한다. |\n',
@@ -880,7 +880,7 @@ test('리뷰 #2: 마크다운 파싱 및 비프로필 섹션·인라인 코드·
   assert.throws(() => guardSave(initInput, shortDivider, [section], undefined, ledger, undefined), /미등록 행/u);
 });
 
-test('리뷰 #2 재검토: 닫히지 않은 HTML 주석·펜스와 목록 내부 들여쓴 펜스 가드 우회 차단', () => {
+test('닫히지 않은 HTML 주석·펜스와 목록 내부 들여쓴 펜스 가드 우회 차단', () => {
   const initInput = { ...input, initial: true };
   // 1) 줄 중간의 닫히지 않은 <!-- 뒤 문서 전체 숨김 우회 차단
   const unclosedInlineComment = body + '\n참고 <!-- 메모\n(추정) 숨긴 추정\n| 막히는 경우 | 결과 |\n| --- | --- |\n| 미등록 행 | 거부 |\n';
@@ -902,7 +902,7 @@ test('리뷰 #2 재검토: 닫히지 않은 HTML 주석·펜스와 목록 내부
     /닫히지 않은 코드 블록|\(추정\)/u);
 });
 
-test('리뷰 #3: 비밀값 가드의 밑줄 변수명·JSON 이스케이프·순서 무관 연결 문자열 탐지', () => {
+test('비밀값 가드의 밑줄 변수명·JSON 이스케이프·순서 무관 연결 문자열 탐지', () => {
   assert.throws(() => guardSecrets('db_password = "super_secret_123"', null), /secret|credential|비밀값/iu);
   assert.throws(() => guardSecrets('client_secret=my_real_secret_value', null), /secret|credential|비밀값/iu);
   assert.throws(() => guardSecrets('OPENAI_API_KEY=my_real_key_12345', null), /secret|credential|비밀값/iu);
@@ -911,7 +911,7 @@ test('리뷰 #3: 비밀값 가드의 밑줄 변수명·JSON 이스케이프·순
   assert.throws(() => guardSecrets('Uid=sa;Database=ERP;Server=10.0.0.5', null), /secret|credential|비밀값/iu);
 });
 
-test('리뷰 #3 재검토: camelCase 식별자 접두어 차단 및 SQL 파라미터(@P_PWD) 허용', () => {
+test('camelCase 식별자 접두어 차단 및 SQL 파라미터(@P_PWD) 허용', () => {
   assert.throws(() => guardSecrets('dbPassword = "abc123"', null), /비밀값/u);
   assert.throws(() => guardSecrets('clientSecret=my_real_secret_value', null), /비밀값/u);
   assert.throws(() => guardSecrets('정상 본문', [{ quote: '{"dbPassword": "abc123"}' }]), /비밀값/u);
@@ -927,7 +927,7 @@ test('리뷰 #3 재검토: camelCase 식별자 접두어 차단 및 SQL 파라�
   }, undefined));
 });
 
-test('리뷰 #4: 근거 없는 부정 결론(설계서 F3) 허용, row_evidence 행 표기·결론 일치 및 also 표기 검증', () => {
+test('근거 없는 부정 결론(설계서 F3) 허용, row_evidence 행 표기·결론 일치 및 also 표기 검증', () => {
   const initInput = { ...input, initial: true };
   // 설계서 8장 F3: evidence 없는 observed negative 결론 허용
   const negFinding: Finding = {
@@ -971,12 +971,12 @@ test('리뷰 #4: 근거 없는 부정 결론(설계서 F3) 허용, row_evidence 
     { ...ledger, findings: [finding, alsoFinding] }, undefined));
 });
 
-test('리뷰 #5: 빈 문자열 LORE_HOME 거부', () => {
+test('빈 문자열 LORE_HOME 거부', () => {
   assert.throws(() => loreHome({ LORE_HOME: '' }), /LORE_HOME/u);
   assert.throws(() => loreHome({ LORE_HOME: '   ' }), /LORE_HOME/u);
 });
 
-test('리뷰 #8: 프로젝트 ID·Windows 경로 대소문자 무시, 동률 폴더맵 충돌, 복수 {key} 규칙', () => {
+test('프로젝트 ID·Windows 경로 대소문자 무시, 동률 폴더맵 충돌, 복수 {key} 규칙', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-case-'));
   const nested = join(temp.path, 'Orders');
   mkdirSync(join(nested, 'UI'), { recursive: true });
@@ -1000,7 +1000,7 @@ test('리뷰 #8: 프로젝트 ID·Windows 경로 대소문자 무시, 동률 폴
   }, projects), /Shop.*Orders|Orders.*Shop/u);
 });
 
-test('리뷰 #9: checklist.open 정합성 검증 및 tool/human/부정 결론의 answered 도달', () => {
+test('checklist.open 정합성 검증 및 tool/human/부정 결론의 answered 도달', () => {
   const initInput = { ...input, initial: true };
   // 존재하지 않는 ID, 이미 해결된 ID, 다른 섹션 ID 모두 거부
   assert.throws(() => guardSave(initInput, body, [section], undefined,
@@ -1102,7 +1102,7 @@ test('리뷰 #9: checklist.open 정합성 검증 및 tool/human/부정 결론의
   assert.equal(state([multiNeed], missingNeedLedger).sections[0].status, 'partial');
 });
 
-test('리뷰 #10: Zod 검증 오류가 오타 키와 허용값을 구체적으로 노출', () => {
+test('Zod 검증 오류가 오타 키와 허용값을 구체적으로 노출', () => {
   assert.throws(() => parse(historySchema, {
     project: 'shop', kind: '수정', what: '변경', why: '이유', targets: [{ type: 'screen', key: 'OrderForm' }], extraKey: 1,
   }), /extraKey/u);
@@ -1111,7 +1111,7 @@ test('리뷰 #10: Zod 검증 오류가 오타 키와 허용값을 구체적으�
   }), /추가.*수정.*버그.*삭제/u);
 });
 
-test('리뷰 #12: 최초 작성 시 initial: true 강제 및 빈 줄·주석 패딩 축소 우회 차단', () => {
+test('최초 작성 시 initial: true 강제 및 빈 줄·주석 패딩 축소 우회 차단', () => {
   assert.throws(() => guardSave({ ...input, initial: undefined }, body, [section], undefined, ledger, undefined), /initial/u);
   assert.throws(() => guardSave({ ...input, initial: false }, body, [section], undefined, ledger, undefined), /initial/u);
   const long = { ...current, content: body + '\n' + '가나다라마바사아자차'.repeat(40) };
@@ -1122,7 +1122,7 @@ test('리뷰 #12: 최초 작성 시 initial: true 강제 및 빈 줄·주석 패
   assert.throws(() => guardSave(update, paddedComment, [section], long, ledger, history), /50%/u);
 });
 
-test('리뷰 #13/#14: Windows 구분자 경로 재사용 정규화 및 경로 세그먼트 보안 검증', () => {
+test('Windows 구분자 경로 재사용 정규화 및 경로 세그먼트 보안 검증', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-path-reuse-'));
   mkdirSync(join(temp.path, 'orders'));
   writeFileSync(join(temp.path, 'orders', 'OrderForm.cs'), 'class OrderForm {}');

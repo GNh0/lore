@@ -69,7 +69,6 @@ The `project`, `connection` and `columns` docs keep their own rules: [project](p
 | A nested member; an overload | `items/qty`; `name(type,type)` |
 
 - LORE decides `module` (the response's `module_source` says from what). Use it as returned. Never add `key_rules` unless the user asks; register module names and paths only as [project settings](project.md#project-settings) says.
-- A target described by a document (a guide that describes a run window) resolves to the unit that implements it, decided by these rules, not to the document's file.
 - LORE replaces every character of `member` other than a letter, a digit, `_`, `.` and `-` with `-`.
 - Under `generic`, a `routine` has no file rule. Pass `member` or `key` for every routine.
 - When two files resolve to one key, pass `key` with the full file name, for example `api.html`.

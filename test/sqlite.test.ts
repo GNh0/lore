@@ -333,7 +333,7 @@ test('뷰: 이미지 바로 아래 번호 표와 첫 뷰 공통 도구 모음, �
   assert.deepEqual(run(lore => lore.assetList({ ...loc, version: next.version })).assets.map(asset => asset.version).sort(), [2, 3]);
 });
 
-test('리뷰 #3: addHistory 비밀값 가드가 append-only HISTORY 저장 전에 차단', () => {
+test('addHistory 비밀값 가드가 append-only HISTORY 저장 전에 차단', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-hist-secret-'));
   const open = () => new SQLiteStore(temp.path);
   withStore(open, store => store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} }));
@@ -347,7 +347,7 @@ test('리뷰 #3: addHistory 비밀값 가드가 append-only HISTORY 저장 전�
   assert.equal(sqlParamHist.hist_no, 1);
 });
 
-test('리뷰 #7: HISTORY_TARGET·DOC_SECTION_STATUS 불변 트리거, WAL 모드, 중첩 SAVEPOINT 및 BEGIN IMMEDIATE 연번 경쟁', async () => {
+test('HISTORY_TARGET·DOC_SECTION_STATUS 불변 트리거, WAL 모드, 중첩 SAVEPOINT 및 BEGIN IMMEDIATE 연번 경쟁', async () => {
   using temp = testTempDir(join(tmpdir(), 'lore-sqlite-immut-'));
   const open = () => new SQLiteStore(temp.path);
   const run = <T>(work: (lore: Lore) => T) => withStore(open, store => work(new Lore(store, temp.path, config)));
@@ -383,7 +383,7 @@ test('리뷰 #7: HISTORY_TARGET·DOC_SECTION_STATUS 불변 트리거, WAL 모드
     assert.deepEqual(workers, ['외부작업자']);
   } finally { checkDb.close(); }
 
-  // 리뷰 #14: 한 연결이 BEGIN IMMEDIATE 잠금을 잡은 상태에서 다른 연결(Worker)이 addHistory를 시도해 실제 경쟁·직렬화 검증
+  // 한 연결이 BEGIN IMMEDIATE 잠금을 잡은 상태에서 다른 연결(Worker)이 addHistory를 시도해 실제 경쟁·직렬화 검증
   const lockDb = new DatabaseSync(join(temp.path, 'store.db'));
   lockDb.exec('BEGIN IMMEDIATE');
   let workerResult: { hist_no: number } | undefined;
@@ -477,7 +477,7 @@ test('현재 SQLite 저장소를 열 때 누락된 불변 트리거를 복구합
   } finally { verifyDb.close(); }
 });
 
-test('리뷰 #7 재검토: exportDoc 사본 쓰기 중 머리 버전이 바뀌면 markExport에서 pending으로 남긴다', () => {
+test('exportDoc 사본 쓰기 중 머리 버전이 바뀌면 markExport에서 pending으로 남긴다', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-export-race-'));
   const open = () => new SQLiteStore(temp.path);
   const run = <T>(work: (lore: Lore) => T) => withStore(open, store => work(new Lore(store, temp.path, config)));
@@ -520,7 +520,7 @@ test('리뷰 #7 재검토: exportDoc 사본 쓰기 중 머리 버전이 바뀌�
   } finally { outboxDb.close(); }
 });
 
-test('리뷰 #8: 소문자 이력 대상이 대소문자 다른 문서의 brief·save와 매칭', () => {
+test('소문자 이력 대상이 대소문자 다른 문서의 brief·save와 매칭', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-case-hist-'));
   const open = () => new SQLiteStore(temp.path);
   const run = <T>(work: (lore: Lore) => T) => withStore(open, store => work(new Lore(store, temp.path, config)));
@@ -543,7 +543,7 @@ test('리뷰 #8: 소문자 이력 대상이 대소문자 다른 문서의 brief�
   assert.ok(h2.hist_no === 2);
 });
 
-test('리뷰 #10: config.json 손상 시 saveWithPending이 pending에 보관', () => {
+test('config.json 손상 시 saveWithPending이 pending에 보관', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-bad-cfg-'));
   writeFileSync(join(temp.path, 'config.json'), '{ bad json');
   const open = () => new SQLiteStore(temp.path);
@@ -554,7 +554,7 @@ test('리뷰 #10: config.json 손상 시 saveWithPending이 pending에 보관', 
   assert.equal(JSON.parse(readFileSync(join(pending, files[0]), 'utf8')).content, doc.content);
 });
 
-test('리뷰 #13/#14: 오염된 DB 행 및 심볼릭/정션 사본 폴더에 대한 exportDoc 경로 방어선과 하위 폴더 ledger 조회', () => {
+test('오염된 DB 행 및 심볼릭/정션 사본 폴더에 대한 exportDoc 경로 방어선과 하위 폴더 ledger 조회', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-export-sec-'));
   const open = () => new SQLiteStore(temp.path);
   const run = <T>(work: (lore: Lore) => T) => withStore(open, store => work(new Lore(store, temp.path, config)));

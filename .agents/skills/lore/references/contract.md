@@ -56,7 +56,6 @@ An input row is something the unit itself reads from outside. Name it as the sou
 - A header or field the unit never reads gets no row.
 - What a helper with no doc of its own reads for this unit (a cookie, a session value, a setting) is this unit's input.
 - An option only tests inject (a clock, a replacement for a process call) goes under **동작**, not **입력**.
-- Name the caller-identity row by the source parameter (`actor`). A field only a dispatcher reads to pick the unit belongs in **개요**.
 - When the unit reads nothing from outside, write one sentence, "없음", instead of the table.
 
 ## Error rows
@@ -74,9 +73,9 @@ A **상황** row is one condition and what the caller sees.
 - An injected dependency or a helper with no doc: one row per caller-visible result. Codes that give the same result share a row and are listed in it. When another doc holds the code table, one row names that doc.
 - A boundary result (an empty list, no rows found) is a **결과** row, not an error.
 - A catch-all handler is one row, "그 밖의 예외", with what the caller receives.
-- An uncaught database or framework failure is one row (inside the transaction and outside it when they differ), not one per call.
-- A library's own default behavior (its default message, NULL ordering, dropping unknown keys) is an `inferred` finding on the sentence it affects, not a row.
-- Errors at a stage several commands share on one route (authentication, framing, parsing) go in each command's table.
+- An uncaught database or framework failure is one row, not one per call.
+- A library's own default behavior is an `inferred` finding on the sentence it affects, not a row.
+- An error at a shared stage the caller passes through first (authentication, parsing) goes in each unit's table.
 - In a doc with views, write an error row under the view whose control raises it; only rows three or more views share go in the shared section.
 - A row whose only result is "check by running it" is not an error row. Put the open question on the sentence it affects with `(실행 확인 필요)`.
 

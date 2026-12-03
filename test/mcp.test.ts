@@ -77,7 +77,7 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
       'MCP tool descriptions must be in English');
     console.log(`MCP tools/list: ${tools.map(tool => tool.name).join(', ')}`);
     assert.equal(existsSync(env.LORE_CLAUDE_HOME), false);
-    // 리뷰 #10: cwd 생략 시 추측하지 않고 오류 반환
+    // cwd 생략 시 추측하지 않고 오류 반환
     assert.match((await call('docs_resolve_project', {})).error, /LORE 오류:.*cwd/u);
     assert.match((await call('docs_resolve_key', { file: 'OrderForm.ts' })).error, /LORE 오류:.*cwd/u);
     assert.equal((await call('docs_resolve_project', { cwd: cwd })).project.id, project);
@@ -462,7 +462,7 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
     assert.equal(list.assets[0].content, undefined);
     assert.match((await call('docs_asset_put', put)).error, /base_hash/u);
     assert.equal((await call('docs_ledger_get', key)).ledger.findings.length, 1);
-    // 리뷰 #10/#13: files 전달 시 cwd 필수, 하위 폴더 cwd 및 Windows 역슬래시 경로 정규화
+    // files 전달 시 cwd 필수, 하위 폴더 cwd 및 Windows 역슬래시 경로 정규화
     assert.match((await call('docs_ledger_get', { ...key, files: ['orders/OrderForm.ts'] })).error, /LORE 오류:.*cwd/u);
     assert.equal((await call('docs_ledger_get', { ...key, cwd: join(cwd, 'orders'), files: ['OrderForm.ts'] })).ledger.findings[0].reusable, true);
     assert.equal((await call('docs_ledger_get', { ...key, cwd: cwd, files: ['orders\\OrderForm.ts'] })).ledger.findings[0].reusable, true);

@@ -123,7 +123,7 @@ test('CLI 설치·제거: PATH의 모의 실행 파일만 호출', () => {
   assert.equal(existsSync(join(home, 'install-manifest.json')), false);
 });
 
-test('리뷰 #5: CLAUDE_CONFIG_DIR 격리, 빈 환경변수 거부, 커스텀 LORE_HOME에 -e 전달', () => {
+test('CLAUDE_CONFIG_DIR 격리, 빈 환경변수 거부, 커스텀 LORE_HOME에 -e 전달', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-install-env-'));
   const home = join(temp.path, 'custom-home');
   const claudeDir = join(temp.path, 'custom-claude');
@@ -145,7 +145,7 @@ test('리뷰 #5: CLAUDE_CONFIG_DIR 격리, 빈 환경변수 거부, 커스텀 LO
   assert.ok(addArgs.includes('-e') && addArgs.includes(`LORE_HOME=${home}`), `addArgs: ${addArgs.join(' ')}`);
 });
 
-test('리뷰 #11: 기존 config.json에 --worker/--export-root 병합, 기존 MCP 덮어쓰기 차단, 대소문자/슬래시 제거 허용, --purge', () => {
+test('기존 config.json에 --worker/--export-root 병합, 기존 MCP 덮어쓰기 차단, 대소문자/슬래시 제거 허용, --purge', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-setup-r11-'));
   const home = join(temp.path, 'home');
   const claudeHome = join(temp.path, 'claude');
@@ -231,7 +231,7 @@ test('리뷰 #11: 기존 config.json에 --worker/--export-root 병합, 기존 MC
   assert.equal(existsSync(home), false);
 });
 
-test('리뷰 #11 재검토: --purge는 LORE 폴더 확인과 알려진 항목만 삭제하며 모르는 파일이 있으면 거부한다', () => {
+test('--purge는 LORE 폴더 확인과 알려진 항목만 삭제하며 모르는 파일이 있으면 거부한다', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-purge-safe-'));
   const claudeHome = join(temp.path, 'claude');
   const fake = () => ({ available: true, ok: false, output: '' });
@@ -266,7 +266,7 @@ test('리뷰 #11 재검토: --purge는 LORE 폴더 확인과 알려진 항목만
   assert.equal(existsSync(clean), false);
 });
 
-test('리뷰 #11 재검토: setup은 기존 MCP를 먼저 확인하고 수동 등록은 제거하지 않습니다.', () => {
+test('setup은 기존 MCP를 먼저 확인하고 수동 등록은 제거하지 않습니다.', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-setup-mcp-order-'));
   const bin = fileURLToPath(new URL('../../bin/lore.mjs', import.meta.url));
 

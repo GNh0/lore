@@ -48,7 +48,6 @@ These get no connection doc:
 | A proxy or gateway in front of the program that the program never calls | A line under the overview's **구성**. |
 | An outbound call whose target no source or setting names | A line under the overview's **구성**, ending with `(확인 필요)`. |
 | A target that only a build or deployment script reaches | A row under the overview's **빌드·배포**. |
-| A worker executable of the same repository that the program starts over stdio | A line under the overview's **구성**. Its own entry points are components. |
 | The program's own output, data or log folder, even when a setting moves it | **결과** or **개발 참고** of the component doc that writes it. |
 | A path only tests or examples call | Nothing. |
 | A file read once from a command argument; an output folder the caller passes | **입력**; **결과** of the component doc. |
@@ -61,17 +60,14 @@ These are connections:
 |---|---|
 | A local pipe, socket or IPC endpoint | `api`, named from the pipe or client identifier |
 | A third-party executable shipped with the program, or an application the OS opens for it | `process` |
-| Reading another program's installed files, or deleting files in another program's folder | `file` |
-| A call made only in development mode whose receiver is not in the repository | Its connection doc, with the receiver part ending in `(확인 필요)` |
+| Files another installed program owns, read or changed | `file` |
 | One adapter behind an interface, wired in one place in the repository | Its connection, with `operation` links from the component docs that call through the interface |
-| A settings or credentials file another service of the same repository writes and this one reads | `file` |
 
 - Count one connection per other side, never per call site, per environment or per deployed target.
-- A service of the same repository that runs as a separate process is an `api` connection for the units that call it. Each of its routes is also a component.
+- Another part of the same repository: a service the program reaches over a network protocol (even on the same host) is an `api` connection, and each of its routes is also a component. A worker it starts and talks to over standard input and output is not a connection: write it under the overview's **구성**.
 - Name a `db` connection with the database name as the settings spell it: `db/Orders`. When the settings hold only a generic name (`database`, `db`, an environment variable, a data source alias), use the database file name without its extension (`state.sqlite` gives `db/state`). When the file name only names an environment (`dev`, `test`, `local`), or there is neither, use the project ID.
 - Name any other connection from the first of these that exists: the setting or constant that holds its address, the client identifier that reaches it, the noun for what is on the other side. Drop the words that only say its kind, in lower-case words joined with `-`: `ApprovalClient` gives `api/approval`, `IMAGE_ENDPOINT_URL` gives `api/image`. Never use a host name. LORE strips file extensions and trailing kind words such as `endpoint`, `service`, `gateway`, `client`, `url`, `directory`, `path`, `file` and `home` from the name on save.
 - When a candidate leaves only a generic word (`connection`, `config`, `data`, `output`), use the next candidate. An address assembled at run time is named from its literal prefix (`ORDERS-` gives `orders`).
-- When a repository's internal service and its public gateway would get the same name, the public one takes the project ID as its name.
 - An operation is one named call the source makes on the connection: a client method, a remote route, a procedure, or an ORM method on one record type. Call sites of the same operation share one row.
 - Name each operation with a short Korean phrase for what it does, for example `승인 요청 보내기`. Use that phrase unchanged in every table of the doc and after `#` in every link. Put the call's source identifier in the evidence.
 
