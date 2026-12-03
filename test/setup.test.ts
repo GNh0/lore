@@ -180,7 +180,7 @@ test('리뷰 #11: 기존 config.json에 --worker/--export-root 병합, 기존 MC
   ].join('\r\n') : [
     '#!/bin/sh',
     'case "$2" in',
-    'get) [ -f "$LORE_CLAUDE_HOME/mock-mcp.txt" ] || exit 1; cat "$LORE_CLAUDE_HOME/mock-mcp.txt" ;;',
+    'get) [ -f "$LORE_CLAUDE_HOME/mock-mcp.txt" ] || exit 1; while IFS= read -r line || [ -n "$line" ]; do printf "%s\\n" "$line"; done < "$LORE_CLAUDE_HOME/mock-mcp.txt" ;;',
     'add) printf "%s\\n" "$*" > "$LORE_CLAUDE_HOME/mock-mcp.txt" ;;',
     'remove) printf "" > "$LORE_CLAUDE_HOME/mock-mcp.txt" ;;',
     'esac',
