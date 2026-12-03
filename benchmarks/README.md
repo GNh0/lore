@@ -36,6 +36,8 @@ B1's source check: `python benchmarks/b1-cs-winforms-monitor/spec/tools/verify.p
 
 ## Score
 
+Every run is scored twice: `score.mjs` for what text matching can decide, then a model audit with `audit.md` (wrong statements, traps, the scorer's own misses). Publish a result only with both.
+
 The score weighs what a maintainer reads. Graph and link shape are not scored.
 
 | Part | Weight | Measure |
@@ -50,7 +52,7 @@ The scorer matches text. It cannot judge a wrong condition, an invented step or 
 
 ## Results
 
-Run 1, 2026-12-03, skill 2.9.1, Claude Opus, 12 targets per benchmark.
+Run 1, 2026-12-03, skill 2.9.1, Claude Opus, 12 targets per benchmark. Scorer results only: the model audit (`audit.md`) of these runs is still to be done.
 
 | Benchmark | Score | Recall | Connections F1 | Coverage | Warnings | Wrong |
 |---|---|---|---|---|---|---|
