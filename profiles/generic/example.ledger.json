@@ -1,5 +1,12 @@
 {
-  "scope": { "files": [], "inputs": [], "not_read": [] },
+  "scope": {
+    "files": [
+      { "path": "routes/palette.ts", "hash": "01137ada30a93130c205c69ffa7ec0578b885581e86adf191945deb765d6771e" },
+      { "path": "preview/palette.ts", "hash": "8e98d64a88c191fb1f2a36c395e1be4bd82e04c85894efbedba46ed555b35ab2" }
+    ],
+    "inputs": [],
+    "not_read": []
+  },
   "findings": [
     {
       "id": "A1", "section": "개요", "claim": "미리보기 편집기의 POST /palette/normalize 요청으로 색 값을 정리합니다.", "kind": "observed",

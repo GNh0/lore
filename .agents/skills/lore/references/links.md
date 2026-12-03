@@ -65,7 +65,7 @@ These are connections:
 
 - Count one connection per other side, never per call site, per environment or per deployed target.
 - Another part of the same repository: a service the program reaches over a network protocol (even on the same host) is an `api` connection, and each of its routes is also a component. A worker it starts and talks to over standard input and output is not a connection: write it under the overview's **구성**.
-- Name a `db` connection with the database name as the settings spell it: `db/Orders`. When the settings hold only a generic name (`database`, `db`, an environment variable, a data source alias), use the database file name without its extension (`state.sqlite` gives `db/state`). When the file name only names an environment (`dev`, `test`, `local`), or there is neither, use the project ID.
+- Name a `db` connection with the database name as the settings spell it: `db/Orders`. When the settings hold only a generic name (`database`, `db`, an environment variable, a data source alias), use the database file name without its extension (`state.sqlite` gives `db/state`). When the file name names only an environment, or there is neither, use the project ID.
 - Name any other connection from the first of these that exists: the setting or constant that holds its address, the client identifier that reaches it, the noun for what is on the other side. Drop the words that only say its kind, in lower-case words joined with `-`: `ApprovalClient` gives `api/approval`, `IMAGE_ENDPOINT_URL` gives `api/image`. Never use a host name. LORE strips file extensions and trailing kind words such as `endpoint`, `service`, `gateway`, `client`, `url`, `directory`, `path`, `file` and `home` from the name on save.
 - When a candidate leaves only a generic word (`connection`, `config`, `data`, `output`), use the next candidate. An address assembled at run time is named from its literal prefix (`ORDERS-` gives `orders`).
 - An operation is one named call the source makes on the connection: a client method, a remote route, a procedure, or an ORM method on one record type. Call sites of the same operation share one row.
@@ -77,7 +77,7 @@ These are connections:
 4. Write the body from `template`. Fill **확인 방법** with the setting name or the source identifier, and **입력 및 결과** with one row per operation.
 5. Write the doc even when you cannot read the other side. End each part you could not read with `(확인 필요)` and record an `unknown` finding.
 6. Keep only the template's opening sentence under **사용처**. LORE fills the list from saved links on wiki export. Link a caller only when it calls the connection itself, not a unit beyond a network hop or a callback.
-7. Build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7.
+7. Build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7 and 9.
 
 Never write an address, URL, mail address, share path or credential in the key, title, body or ledger. LORE rejects them.
 
@@ -87,7 +87,7 @@ Never write an address, URL, mail address, share path or credential in the key, 
    - A metadata export of the database, made with a read-only tool you have.
    - The schema declarations in source: DDL statements, migrations, or an ORM's schema and model declarations. Name the files you read in `source`, and list them in the connection doc's `scope`.
 2. Call `docs_schema_put({project, db, content})` with the parsed object, or run `lore schema import <file.json> --project <id> --db <name>`.
-3. Import the database that actually holds each table. A name qualified with another database (`OTHER_DB.dbo.TABLE`) belongs to that database's connection: import it too.
+3. Import the database that actually holds each table. A name qualified with another database (`OTHER_DB.TABLE`) belongs to that database's connection: import it too.
 4. When you can reach a database but cannot read its metadata, record why: `lore schema unavailable --project <id> --db <name> --reason <reason>`, without addresses or credentials. Never leave a bare `(확인 필요)` for a database you did not try.
 5. After `lore export --project <id> --wiki <folder>`, read `schema_pending` for each project in its result. Each row is a table a doc names that no imported schema holds, with `reason`: `not_checked` (no import and no recorded failure), `unavailable` (recorded failure), `not_in_catalog` (imported, but the table is not there). Import or record until no `not_checked` row is left, and report the other rows.
 
@@ -121,7 +121,7 @@ Duplicate group IDs, duplicate values in a group and secrets reject the whole im
 1. Call `docs_checklist({project, type: "columns"})`. It returns the key `<db>/common-columns` and module `_`.
 2. Under **개요**, state in one sentence which tables the columns apply to.
 3. Under **공통 컬럼**, write one opening sentence and a `컬럼 | 설명` table with one column name per row. List only columns that keep one meaning across two or more tables. When the database has none, write no common-columns doc.
-4. Call `docs_ledger_get` with `scope_only: true` and the files you read, then build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7.
+4. Call `docs_ledger_get` with `scope_only: true` and the files you read, then build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7 and 9.
 
 ## Links
 
@@ -143,7 +143,7 @@ Each link is `{from, to, via?, evidence}`. `evidence` needs one item or more. A 
 4. Read path: link each `column` to the `result` it feeds, and each `result` to the `field` that shows it.
 5. Put the value rule in `via` on the link to the column, for example `"via": "현재 시각"`.
 6. Link a `field` to its `code_group` when the source binds the field to that group, as the overview's **코드 규칙** describes.
-7. Link an `operation` to the fields, routine members or columns it carries. Link it to a `project` node only when that project is registered in LORE.
+7. Link an `operation` to the fields, routine members or columns it carries, written from the field, member or column to the `operation`. Link it to a `project` node only when that project is registered in LORE.
 8. When the routine has its own doc (`type: "routine"`, key equal to the routine name), record its `param` and `result` links to columns there. Otherwise record them in the calling component's doc. A caller links its `field` to the routine's `param` even when no column is involved: the wiki then lists the two docs under each other's **관련**.
 9. Use the same `control` or `binding` for one field in every link, so LORE treats the links as one field.
 10. Use the evidence types of the doc's profile. The examples below use `generic` types.

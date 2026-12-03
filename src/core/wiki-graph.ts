@@ -78,7 +78,7 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
       const matched = namedFields.get(name.toLowerCase());
       return matched?.size === 1 ? matched.values().next().value : undefined;
     };
-    // A grid-like control (a DataWindow, a grid) holds many columns: its binding tells the fields apart.
+    // A grid-like control (a data grid) holds many columns: its binding tells the fields apart.
     for (const field of fieldNodes.filter(field => field.control)) {
       register(field, 'control:' + field.control!.toLowerCase() + (field.binding ? ':' + field.binding.toLowerCase() : ''));
     }

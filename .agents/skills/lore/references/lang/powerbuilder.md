@@ -22,7 +22,7 @@ node <skill>/scripts/pbl-source.mjs datawindow <exported.srd>           columns,
 - Before the first doc, run `lore project set <id> --tree source`. A member of a library then keeps its library in the key, and the wiki follows module → library → object.
 - Resolve with the original PBL as `file` and the object name as `member`: `docs_resolve_key({cwd, file: "approval/lib_001.pbl", member: "w_request"})` gives `lib_001/w_request`. Use the returned key as is.
 - Only an object stored in a PBL is resolved with the PBL. A database procedure the code calls is a `routine` with `key` set to the procedure name and no `file`, so it never lands under a library.
-- After the first doc of a module folder is saved, register it once with `lore project set <id> --module <code>=<name> --module-path <folder>`.
+- Register module folders as [project settings](../project.md#project-settings) says.
 - Cite the PBL in ledger `files`, and the object file name with its event or function in `where`. A text export is not a project file.
 
 ## Reading order

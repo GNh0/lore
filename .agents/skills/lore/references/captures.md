@@ -24,7 +24,7 @@ A capture is one image plus one JSON object that lists the regions drawn on it. 
 | Field | Content |
 |---|---|
 | `doc_key` | The doc key. |
-| `view` | `form` for a single-view doc. Otherwise the view name as in its heading: `Orders` or `tab:Orders` for `## Orders 탭`. `docs_checklist` returns the heading pattern as `view_heading`. |
+| `view` | `form` for a single-view doc. Otherwise the view name as in its heading: `Orders` or `tab:Orders` for `## Orders 탭`, `Orders` for `## Orders 뷰`. `docs_checklist` returns the heading pattern as `view_heading`. |
 | `image` | Base name of the image file. PNG, JPEG or a static SVG without scripts or external references. 8 MiB at most. |
 | `size` | `[width, height]` in pixels. |
 | `regions[].id`, `label`, `kind` | Unique `id` per view. `kind` is `button`, `grid`, `input`, `group`, `area` or `other`. |
@@ -44,7 +44,7 @@ A capture is one image plus one JSON object that lists the regions drawn on it. 
 
 ## Layout
 
-- Single view: keep the heading `### 화면 구성` under the first section. LORE inserts the image there. The profile's per-view sections follow as `###` siblings, in the order of `sections`.
+- Single view: LORE inserts the image under `### 화면 구성` in the first section and adds the heading when the template has none.
 - Several views: LORE inserts each image right under its view heading. Attach only per-view captures and leave out the whole `form` capture.
 - LORE writes the image block and the **실행 중 숨김** rows. Do not edit that block or write notes about the capture into the body.
 

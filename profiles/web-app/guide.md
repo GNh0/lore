@@ -17,7 +17,7 @@ Use the first applicable kind after reading the registration. Use the inherited 
 
 Call `docs_resolve_key({cwd, file, type})` after establishing the kind. File rules recognize Vue views and components, Next.js App Router `page` and `route` files below a route segment, and Pages Router `pages` files and `pages/api` handlers. Pass `type: "server-route"` for a registered `pages/api` handler because the broader page rule also matches its path. A file rule proposes an identifier, not a URL. Confirm the route and module from registration and project settings. For files outside these rules, including a root App Router entry, pass the confirmed `member` or `key`. Use an explicit identifier for each registered method or action when one file declares several.
 
-Call `docs_checklist({project, type, key, module})` for the selected kind. Add `view_names` only for a `page` with distinct controls or actions by mode. Keep **개요**, **개발 참고**, and **변경 이력** outside views. Use plain tables without region numbers when there is no capture.
+Call `docs_checklist({project, type, key, module})` for the selected kind. Add `view_names` only for a `page` with distinct controls or actions by mode. Keep **개요**, **개발 참고**, and **변경 이력** outside views. Without a capture, follow rule 4 of the LORE skill's `references/captures.md`.
 
 ## Contract and sections
 

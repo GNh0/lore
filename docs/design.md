@@ -298,9 +298,9 @@ profiles/<id>/
 `docs_check`와 `docs_save`는 같은 규칙을 씁니다. 오류는 저장을 막고 경고는 막지 않습니다.
 
 - **오류**: 제목, Markdown 구조, 필수 섹션, 뷰 구성, 허용되지 않은 표기, 비밀값, 캡처 번호, 장부
-- **경고**: 섹션 첫 문장, 문단·목록·표 셀의 문장 수, 객체 밀도, 뷰 안의 설명, 문서 안 링크, 장부의 부족한 근거
+- **경고**: 섹션 첫 문장, 문단·목록·표 셀의 문장 수, 객체 밀도, 뷰 안의 설명, 문서 안 링크, 표 셀의 식별자 나열, 문장 속 괄호, 문서 자체를 설명하는 문장, 실행 확인만 적은 결과, 필수 열 표기, 코드로 쓴 상황, 반복된 조치, 다른 문서와 같은 문장, 장부의 부족한 근거
 
-경고는 읽기 쉬운지 알려 주는 힌트입니다. 기본 기준은 문단과 표 셀 2문장, 목록 항목 1문장이고 프로필이 `quality`로 바꿉니다.
+경고는 읽기 쉬운지 알려 주는 힌트입니다. 기본 기준은 문단과 표 셀, 목록 항목 모두 2문장이고 프로필이 `quality`로 바꿉니다.
 객체 밀도 경고는 섹션 첫 문장의 길이와 객체 이름 수만 봅니다. `데이터:` 줄과 **확인 방법** 섹션은 보지 않습니다.
 
 ## 11. 뷰와 캡처
@@ -436,7 +436,7 @@ profiles/<id>/
 | `lore --version`, `lore --help` | 버전과 사용법 |
 | `lore setup`, `lore uninstall` | 설치와 제거(§16) |
 | `lore init [id] (--folder <폴더> \| --here) [--profile <id>] [--customer <업체명>]` | 프로젝트 등록과 표식 파일 생성. 표식을 둘 폴더를 반드시 지정합니다. |
-| `lore projects`, `lore project set <id> [--customer <업체명>] [--module <코드>=<이름> [--module-path <상대 경로>]] [--concept <키>=<값>]... [--key-rules <file.json>]`, `lore map <폴더> <id>`, `lore worker add <이름>` | 프로젝트 목록·설정(§15), 폴더 연결, 작업자 |
+| `lore projects`, `lore project set <id> [--customer <업체명>] [--module <코드>=<이름> [--module-path <상대 경로>]] [--overview <기존 설정용 개요>] [--concept <키>=<값>]... [--term <원문>=<용어>]... [--tree module\|source] [--key-rules <file.json>]`, `lore map <폴더> <id>`, `lore worker add <이름>` | 프로젝트 목록·설정(§15), 폴더 연결, 작업자 |
 | `lore profile list / show <id> / add <폴더>` | 프로필 조회와 등록 |
 | `lore import <md> --project … --type … --key …` | 기존 Markdown을 장부 없이 최초 등록 |
 | `lore check <file> [--captures <json>] [--ledger <json>]` | 저장 없이 검사. 오류가 있으면 종료 코드 1 |
@@ -445,6 +445,7 @@ profiles/<id>/
 | `lore history [--target] [--type] [--limit]` | 이력 조회 |
 | `lore asset put <image> <capture.json> …`, `lore asset list …` | 뷰 이미지 등록과 조회 |
 | `lore libs scan`, `lore schema import`, `lore codes import` | 스냅샷 저장(§7) |
+| `lore schema unavailable --project <id> --db <name> --reason <사유>` | 스키마 메타데이터를 읽지 못한 사유 기록 |
 | `lore export [--project <id>] [--wiki <폴더>]` | 사본과 위키 사본 내보내기 |
 | `lore pending list`, `lore pending retry <파일명>` | 저장 실패 입력 목록과 재저장 |
 

@@ -1,6 +1,14 @@
 {
   "scope": {
-    "files": [],
+    "files": [
+      { "path": "OrderDesk/Program.cs", "hash": "71c7a8c9a58f4391c011a672e0dc3d7ab21e0f4091670a0f367058cac4f3a803" },
+      { "path": "OrderDesk/OrderDesk.csproj", "hash": "62049b6574e3f39f57b21c6281313db010e0ddad16452451fcc0edeee339f0e3" },
+      { "path": "OrderDesk.sln", "hash": "c4fddff0b56fe3a15bc7afc9de2066e932699ff432d3bbd08a37dfe9467db0e4" },
+      { "path": "OrderDesk/ConnectionOptions.cs", "hash": "a40034d3b1c7c9bdfb065189c7dea6401c85b7670735403d3274bf1091a18dde" },
+      { "path": "Shipping/ShipRequestForm.cs", "hash": "f590be810b770f65e7ee6440afefcde83f224a06e586294c7ff1200d9521a5c7" },
+      { "path": "OrderDesk/ModuleCatalog.cs", "hash": "90273ee1992875803a4cd068d7819925710cb7f0eaacbf476dd6018ade4cf3bf" },
+      { "path": "OrderSetup/OrderSetup.build", "hash": "c21ec05a32cb88005813dad288ac38b6d93695f83c47906007009e43047140e2" }
+    ],
     "inputs": [],
     "not_read": []
   },
@@ -11,7 +19,7 @@
       "claim": "접수 담당자가 견적과 주문을 관리합니다.",
       "kind": "observed",
       "evidence": [
-        { "type": "project_purpose", "ref": "overview/OrderDesk.md", "where": "Purpose and approval workflow" }
+        { "type": "project_purpose", "ref": "OrderDesk/Program.cs", "where": "Main / login role and order intake form" }
       ]
     },
     {
@@ -65,7 +73,7 @@
       "claim": "빌드 매니페스트의 참조에서 외부 라이브러리를 수집합니다.",
       "kind": "observed",
       "evidence": [
-        { "type": "library_snapshot", "ref": "OrderDesk/OrderDesk.csproj", "where": "Assembly references" }
+        { "type": "library_snapshot", "ref": "OrderDesk/OrderDesk.csproj", "where": "snapshot_id 1 / Assembly references" }
       ]
     },
     {

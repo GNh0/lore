@@ -1,6 +1,9 @@
 {
   "scope": {
-    "files": [],
+    "files": [
+      { "path": "package.json", "hash": "8977d6f7d5f6c9fc6f45315aaef1ee5f142ff07ed98c046db7be2828ab63a811" },
+      { "path": "commands/exportSwatches.ts", "hash": "a42ca2da655f97926f931da4cc9dc6d5755fae12ad2510210b9d1612606db6e4" }
+    ],
     "inputs": [],
     "not_read": []
   },

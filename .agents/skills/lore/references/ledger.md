@@ -124,9 +124,9 @@ Body (`generic` profile, type `component`, key `PriceSync`). It leaves out the o
 
 공급사가 보낸 단가 파일 한 개를 받습니다.
 
-| 항목 | 이름 | 형식 |
-| --- | --- | --- |
-| 단가 파일 경로 | `--file` | 쉼표로 구분한 텍스트 파일 |
+| 항목 | 이름 | 형식 | 필수 | 설명 |
+| --- | --- | --- | --- | --- |
+| 단가 파일 경로 | `--file` | 쉼표로 구분한 텍스트 파일 | 예 | 공급사가 보낸 파일입니다. |
 
 ## 동작
 
@@ -134,12 +134,18 @@ Body (`generic` profile, type `component`, key `PriceSync`). It leaves out the o
 
 - 상품 코드가 없는 행은 건너뜁니다.
 - 바꾸기 전 단가는 따로 보관하지 않습니다.
+- 행마다 따로 커밋하므로 중간에 멈춰도 앞 행의 갱신은 남습니다.
 
 데이터: 상품 단가 `ITEM_PRICE`
 
 ## 결과
 
 갱신한 행 수를 로그에 남기고 종료 코드 0으로 끝납니다.
+
+| 결과 | 조건 | 내용 |
+| --- | --- | --- |
+| 단가 갱신 | 상품 코드가 있는 행 | 새 단가와 적용일을 기록합니다. |
+| 종료 코드 0 | 파일을 끝까지 읽음 | 갱신한 행 수를 로그에 남깁니다. |
 
 ## 제한 및 오류
 
@@ -175,6 +181,8 @@ Ledger for that body:
     { "id": "F5", "section": "동작", "claim": "바꾸기 전 단가를 보관하는 처리는 없다.", "kind": "observed", "negative": true,
       "searched": "batch/PriceSync.py 전체와 ITEM_PRICE_APPLY 본문",
       "evidence": [{ "type": "data_flow", "ref": "ITEM_PRICE_APPLY", "where": "본문 전체" }] },
+    { "id": "F8", "section": "동작", "claim": "행마다 프로시저를 호출한 뒤 커밋한다.", "kind": "observed",
+      "evidence": [{ "type": "data_flow", "ref": "batch/PriceSync.py", "where": "run / 행 반복의 commit" }] },
     { "id": "F6", "section": "결과", "claim": "갱신한 행 수를 로그에 남기고 종료 코드 0으로 끝난다.", "kind": "observed",
       "evidence": [{ "type": "output", "ref": "batch/PriceSync.py", "where": "run / 종료" }] },
     { "id": "F7", "section": "제한 및 오류", "row": "단가 파일이 없음", "claim": "파일이 없으면 변경 없이 끝난다.", "kind": "inferred",
@@ -192,9 +200,12 @@ Ledger for that body:
   "columns": [
     { "table": "ITEM_PRICE", "column": "*", "label": "상품 단가",
       "evidence": [{ "type": "data_flow", "ref": "ITEM_PRICE_APPLY", "where": "UPDATE 분기" }] },
-    { "table": "ITEM_PRICE", "column": "PRICE_STATUS", "label": "단가 상태",
-      "values": [{ "value": "A", "meaning": "적용", "kind": "observed" }, { "value": "H", "meaning": "보류", "kind": "inferred" }],
-      "evidence": [{ "type": "data_flow", "ref": "ITEM_PRICE_APPLY", "where": "UPDATE 분기 / 상태 조건" }] }
+    { "table": "ITEM_PRICE", "column": "ITEM_CODE", "label": "상품 코드",
+      "evidence": [{ "type": "data_flow", "ref": "ITEM_PRICE_APPLY", "where": "UPDATE 분기 / 조건" }] },
+    { "table": "ITEM_PRICE", "column": "UNIT_PRICE", "label": "단가",
+      "evidence": [{ "type": "data_flow", "ref": "ITEM_PRICE_APPLY", "where": "UPDATE 분기 / SET" }] },
+    { "table": "ITEM_PRICE", "column": "APPLIED_AT", "label": "적용일",
+      "evidence": [{ "type": "data_flow", "ref": "ITEM_PRICE_APPLY", "where": "UPDATE 분기 / SET" }] }
   ],
   "links": [
     { "from": { "kind": "param", "name": "ITEM_PRICE_APPLY.@UNIT_PRICE" }, "to": { "kind": "column", "name": "ITEM_PRICE.UNIT_PRICE" },

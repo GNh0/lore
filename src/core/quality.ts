@@ -13,8 +13,12 @@ const codeSpans = /(?<!\x60)(\x60+)(?!\x60)(.+?)(?<!\x60)\1(?!\x60)/gu;
 const quotes = /"[^"\n]+"|(?<![\p{L}\p{N}])'[^'\n]+'|“[^”\n]+”|‘[^’\n]+’|「[^」\n]+」|『[^』\n]+』/gu;
 const warningRules = new Set(['section_intro', 'paragraph_sentences', 'bullet_sentences', 'cell_sentences', 'object_density',
   'view_content', 'local_links', 'cell_identifiers', 'sentence_parentheses', 'meta_sentence', 'runtime_only_result', 'required_spelling', 'code_condition', 'repeated_action', 'shared_sentences']);
-// A situation written as code (an event name, a comparison) instead of what the person meets.
-const codeCondition = /\b[A-Za-z_]\w*\.(?:clicked|itemchanged|doubleclicked|rowfocuschanged|open|close|ue_\w+)\b|\s(?:<>|==|!=|=)\s|\b(?:ll|ls|li|ld|lb|as|al)_\w+\b/u;
+// A situation written as code instead of what the person meets: a comparison between code tokens
+// (`rows = 0`, `a <> b`, `a == b`, `a != b`) or an `identifier.event` or `identifier.method(` call.
+const codeToken = '`?[A-Za-z_$@][\\w$@]*(?:\\.[A-Za-z_$][\\w$]*)*`?';
+const codeCondition = new RegExp('(?<![\\p{L}\\p{N}_$@.])' + codeToken + '\\s*(?:===?|!==?|<>|=)\\s*(?:`?[\\w$@\'"-])'
+  + '|\\b[A-Za-z_$][\\w$]*\\.(?:on[A-Z]\\w*|[A-Za-z]*(?:[cC]lick(?:ed)?|[cC]hanged?)|submit|load|open|close|focus|blur|select|key(?:down|up|press))\\b'
+  + '|\\b[A-Za-z_$][\\w$]*\\.[A-Za-z_$][\\w$]*\\s*\\(', 'u');
 const identifier = '[\\p{L}\\p{N}_.$:@-]+';
 const identifierList = new RegExp('``?' + identifier + '``?(?:\\s*,\\s*``?' + identifier + '``?){2}', 'u');
 const runtimeOnly = /^(?:\(실행 확인 필요\)|실행(?:으로|하여| 후) 확인(?: 필요)?|실행 확인 필요)[.!。]?$/u;

@@ -44,7 +44,7 @@ workflow in that case.
 ## Release checklist
 
 1. Update `CHANGELOG.md` and align the version in `package.json`, the lockfile,
-   the MCP server version, both plugin manifests, the marketplace entry, and `server.json`.
+   both plugin manifests, the marketplace entry, and `server.json`.
 2. Run `npm ci`, `npm test`, and `npm run third-party`. Review the generated notices
    and check that the Windows and Linux CI matrix passes.
 3. Scan with the local word list, including newly staged files. Before making the

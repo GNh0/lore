@@ -8,7 +8,7 @@ How to decide what a target is, what becomes one doc, and how to read it. Read t
 2. Decide the unit with the [doc units](#doc-units) rules, then spell `key` or `member` per the [notation table](#key-and-member-notation).
 3. Read `sections[].question` and `needs` in `docs_checklist` before opening further files. They define what to look for.
 4. Read in the order of [reading rules](contract.md#reading-rules) rule 1, then follow the kind's trace order.
-5. Read the [language note](#language-notes) of each language the manifests name. Follow the profile's `guide` over general habits.
+5. Read the [language note](#language-notes) of each language the manifests or sources show. Follow the profile's `guide` over general habits.
 6. Extract every item of the [contract](contract.md). Write each claim with its [finding class](#finding-classes).
 7. Cite evidence as file or routine, then method or branch, then a short quote. Never cite line numbers.
 8. Split a large unit into one question per section for analysis. Save the doc once.
@@ -18,7 +18,7 @@ Use the `no_source` route of `docs_checklist` `routes` when no source is availab
 ## Kinds
 
 The kind is set by what starts the unit. Use the first row that matches, from the top.
-G is the `generic` profile, W is `web-app`, E is `winforms-erp`. Under another stack profile, the route in `docs_checklist` `routes` whose `when` matches names the doc type.
+G is the `generic` profile, W is `web-app`, E is `winforms-erp`. Under another stack profile, `lore profile show <id>` lists every route; the route whose `when` matches names the doc type.
 
 | # | Kind | Recognize it by (where the entry is declared) | Doc type | Trace order | Links to record |
 |---|---|---|---|---|---|
@@ -34,7 +34,7 @@ G is the `generic` profile, W is `web-app`, E is `winforms-erp`. Under another s
 | 10 | Client state | A store definition, a provider, or a function that holds state for several components | W `store` · G: inside the docs that use it | initial value → readers → actions that change it → subscribers → persistence | `operation` of each action |
 | 11 | Shared UI | Its own property and event declarations, and two or more parents | W `component` · G: inside the parent's doc | properties and slots → render conditions → emitted events → how the parents receive them | The parent's doc records them. |
 | 12 | Request wrapper | An exported function that assembles a request | W `api-client` · G `routine` under unit rule 3 | arguments → request fields → response mapping → error handling | `param`→`operation`→`result` |
-| 13 | DB routine | The body of a procedure, function or trigger, as a file or as `inputs` | `routine` | header (parameters, mode) → branches → checks and errors → reads and writes → result sets → transaction | `param`→`column` with `via`, `column`→`result` |
+| 13 | DB routine | The body of a procedure, function or trigger, passed as `inputs`, or as a file that two or more documented callers call | `routine` | header (parameters, mode) → branches → checks and errors → reads and writes → result sets → transaction | `param`→`column` with `via`, `column`→`result` |
 | 14 | Shared internal unit | Not started from outside, and called by two or more documented callers | `routine` (W inherits it from G) | callers → declaration → result and error per path | `param` and `result` ↔ `column`, `operation` |
 
 A row 8 screen is checked before row 7 when the project's profile defines a screen route.
@@ -45,7 +45,7 @@ The `project`, `connection` and `columns` docs keep their own rules: [project](p
 1. One doc is one unit started from outside, at the size its registration declares: one path, one method and path, one command or subcommand, one job, one subscription, one window, one public call, one DB routine.
 2. Tabs, steps and modes split a doc into views, never into docs. Regions shown together are one view: split only where the controls or the behavior differ.
 3. A unit not started from outside is a `routine` only when two or more documented callers call it, or when its body is passed as `inputs`. Describe any other called unit under the calling doc's **동작**. Count callers by searching the call sites, and record the searched scope in the finding. Tests do not count as callers. When the request names a unit that fails this rule, write it inside the caller's doc and say so in the report.
-4. A library gets one doc per public call the package exports, so a public class gets one doc per public method. Write a constructor and a settings object under that call's **입력**. Only kind 9 docs list constructor and settings inputs: kinds 2–6 list what the request, message or command carries. A non-public member becomes a doc only through rule 3.
+4. A library gets one doc per public call the package exports, so a public class gets one doc per public method. Write a constructor and a settings object under that call's **입력**. Only kind 9 docs list constructor inputs; a setting or environment name follows the contract's [input rows](contract.md#input-rows). A non-public member becomes a doc only through rule 3.
 5. A state owner with two or more subscribers is one `store` doc under W. Never split one setter off as a routine.
 6. When a unit fits two kinds, the row nearer the top of the [kind table](#kinds) wins. When one file registers two units, write two docs and tell them apart with `member`.
 7. These are never doc units: a private helper (including a read loop or a dispatcher that one owner starts), a type, DTO or schema definition (write it under **입력** of the doc that uses it), middleware and layouts (the overview's **공통 구성요소**), a settings file, a test, generated code.
@@ -60,7 +60,7 @@ The `project`, `connection` and `columns` docs keep their own rules: [project](p
 | A class or a window that is itself the unit | `member` is the class identifier as the source spells it: `Panel` |
 | A method of a class | `Class.method` |
 | A function nested in another function and registered as a timer, callback or handler | Its own identifier. `Class.method` is only for class members. |
-| A static HTML file; a root view mounted without a router | The key rule's result. A static HTML file keeps its extension: `api.html`. |
+| A static HTML file; a root view mounted without a router | The key rule's result, with the extension when the rule keeps it (`api.html`). |
 | A method whose language joins owner and name another way (`Type::method`, `(*T).Method`) | `Type.method`, `T.Method` |
 | A default export or an unnamed function | The file name |
 | A route handler without a name | The method and the path segments: `GET-orders-list` |
@@ -68,7 +68,7 @@ The `project`, `connection` and `columns` docs keep their own rules: [project](p
 | A store or a state-holding function | The file name the key rule gives. Without a rule, the exported identifier. |
 | A nested member; an overload | `items/qty`; `name(type,type)` |
 
-- LORE decides `module` (the response's `module_source` says from what). Use it as returned. Never add `key_rules` unless the user asks; register module names and paths only as [project settings](project.md#project-settings) says.
+- LORE decides `module` (the response's `module_source` says from what). Use it as returned, except when `module_source` is `none` for a module folder: see module paths in [project settings](project.md#project-settings). Add `key_rules` only as [key rules](project.md#key-rules) says; register module names and paths only as project settings says.
 - LORE replaces every character of `member` other than a letter, a digit, `_`, `.` and `-` with `-`.
 - Under `generic`, a `routine` has no file rule. Pass `member` or `key` for every routine.
 - When two files resolve to one key, pass `key` with the full file name, for example `api.html`.
@@ -98,7 +98,7 @@ The ledger fields of each class, and the evidence a "none" finding needs: [ledge
    |---|---|---|
    | a sentence | The construct and where it is declared. | Follow it. |
    | `none` | Checked: this project has no such construct. | Write "없음" for that question with a `negative` finding from this unit's source. |
-   | `null` | Not filled yet. It is not evidence that the concept is absent. | Fill it per [concept map](project.md#concept-map) before writing. |
+   | `null` | Not filled yet. It is not evidence that the concept is absent. | Fill it per [concept map](project.md#concept-map) before writing. Without an overview, set the values now and record them under **구성** when the overview is written. |
 
 4. When the source you read contradicts a stored value, correct the value per [concept map](project.md#concept-map) step 7.
 5. Write each view under its own heading with the sections that `sections` lists under that view. Write behavior shared by all views once, in the sections that `sections` lists without a view prefix.
@@ -106,7 +106,7 @@ The ledger fields of each class, and the evidence a "none" finding needs: [ledge
 
 ## Language notes
 
-Each note lists what to read first, what counts as confirmed, what stays a candidate, and the traps of one language. Read only the notes of languages that the project's manifests name.
+Each note lists what to read first, what counts as confirmed, what stays a candidate, and the traps of one language. Read only the notes of languages that the project's manifests or sources show.
 
 | The manifests or sources show | Read |
 |---|---|

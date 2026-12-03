@@ -22,7 +22,7 @@
     },
     {
       "target": "routine",
-      "when": "The routine body is available.",
+      "when": "Two or more documented screens call the routine, or its body is supplied as an input.",
       "entry": "Read the routine body first. Follow each branch to its validation and write targets."
     },
     {

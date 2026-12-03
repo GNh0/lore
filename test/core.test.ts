@@ -767,7 +767,7 @@ test('WinForms 프로필: 업무 질문·단일 화면 양식·두 탭 예시·�
   assert.match(example, /## 제한 및 오류[\s\S]*\*\*주의 사항\*\*[\s\S]*루틴에서는 요청일을 검사하지 않습니다[\s\S]*\| 상황 \|/u);
   assert.match(example, /"확정된 요청은 수정할 수 없습니다\." \| 루틴 \|/u);
   assert.match(profile.files['guide.md'], /shortcuts[\s\S]*one sentence per cell/u);
-  assert.match(example, /"출고 수량을 입력하세요\. \/ 수량은 0보다 커야 합니다\."/u);
+  assert.match(example, /^\| 수량이 비어 있음 \| "출고 수량을 입력하세요\." \|[^\n]*\n\| 수량이 0 이하 \| "수량은 0보다 커야 합니다\." \|/mu);
   assert.match(example, /줄바꿈을 유지합니다 \(실행 확인 필요\)\./u);
   assert.match(example, /## 개발 참고[\s\S]*\n- [^\n]*트랜잭션/u);
   assert.doesNotMatch(example.slice(0, example.indexOf('## 개발 참고')), /트랜잭션|XML|저장 로그/u);
@@ -792,7 +792,7 @@ test('WinForms 프로필: 업무 질문·단일 화면 양식·두 탭 예시·�
     evidence: [{ type: 'server_error', ref: 'usp_SHIP_REQUEST_SAVE', where: '수량과 상태 검사' }],
   }))] });
   const checkRows = (rows: string[]) => checkDraft({ profile: 'winforms-erp', type: 'screen', content: example, ledger: ledgerFor(rows) });
-  const blockingRows = ['요청일이 비어 있음', '품목을 선택하지 않음', '수량이 0 이하', '이미 확정된 요청'];
+  const blockingRows = ['요청일이 비어 있음', '품목을 선택하지 않음', '수량이 비어 있음', '수량이 0 이하', '이미 확정된 요청'];
   assert.equal(checkRows(blockingRows).ok, true);
   assert.match(checkRows(blockingRows.slice(0, -1)).rules.find(rule => rule.rule === 'ledger')!.issues[0].reason, /이미 확정된 요청/u);
   const misplaced = checkDraft({ profile: 'winforms-erp', type: 'screen',

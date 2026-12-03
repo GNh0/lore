@@ -101,7 +101,7 @@ flowchart LR
 | --- | --- |
 | Project overview | Purpose, configuration, shared components, how settings are read, modules, third-party libraries, build and deploy, code value rules |
 | Component | A screen, page, route, job, command or window: inputs, behavior, results, limits and errors, with views for tabs and steps |
-| Routine | A procedure, handler or shared function that two or more documented components call |
+| Routine | A procedure, handler or shared function that two or more documented components call, or whose body you pass in as text |
 | Connection | A database, API, process or file location the program reaches, with its operations and who uses them |
 | Database pages | Tables a doc uses, with all columns, keys and indexes from a schema you supply, column meanings per screen and code values |
 | History | Each real change, linked to the docs it touched |

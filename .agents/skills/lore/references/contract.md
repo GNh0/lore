@@ -34,8 +34,8 @@ Extract each item and write it in the section named here. The table gives the `g
 | 13 | Settings and environment: names only | 입력 or 개발 참고; a connection doc's **확인 방법** | `input` or `config_loader` evidence |
 | 14 | Gaps: a body you could not read, a call you could not resolve | The end of the sentence it affects, as a marker | `open`, `scope.not_read` |
 
-- Items 1, 2, 10, 11 and 14 are required for every kind.
-- Item 6 is required for kinds 4, 5 and 13. Item 9 is required for kinds 2–5 and 13, and for any unit that writes.
+- Items 1, 2, 10 and 11 are required for every kind.
+- Item 6 is required for kinds 4, 5 and 13. Item 9 is required when the unit writes to a store that has transactions.
 - When a required item does not apply, write "없음" with a `negative` finding.
 - Keep the table headers of the profile's `template` for **입력**, **결과** and **상황**. Write one input per row and never join several names in one row. Write the **필수** value as `예` or `아니요`.
 
@@ -52,10 +52,10 @@ An input row is something the unit itself reads from outside. Name it as the sou
 | Library public API (9) | The call's parameters, then constructor and settings inputs |
 | Routine (13, 14) | Parameters |
 
-- Never write a display-only item, a derived value or a button as an input. A button is an action under **동작** (or the profile's action section).
+- Never write a display-only item, a derived value or a button as an input. A button is an action under **동작** (or the profile's action section). A profile table with an input-mode column lists displayed fields too: write the mode there.
 - A header or field the unit never reads gets no row.
 - What a helper with no doc of its own reads for this unit (a cookie, a session value, a setting) is this unit's input.
-- An option only tests inject (a clock, a replacement for a process call) goes under **동작**, not **입력**.
+- An option only tests inject goes under **동작**, not **입력**.
 - When the unit reads nothing from outside, write one sentence, "없음", instead of the table.
 
 ## Error rows
@@ -63,9 +63,9 @@ An input row is something the unit itself reads from outside. Name it as the sou
 A **상황** row is one condition and what the caller sees.
 
 - Write only conditions the code has: a check, a `throw` or an error return you read, or a call that can fail and is not caught. Never add a row for a failure you imagine.
-- Write the condition in the words of the person or caller who meets it (`결재선이 비어 있음`), never as code (`pb_ok.clicked · ll_row = 0`). Put the event or check in the ledger `where`.
+- Write the condition in the words of the person or caller who meets it (`결재선이 비어 있음`), never as code (`onSave · rows = 0`). Put the event or check in the ledger `where`.
 - Write the status, exit code or exception the caller receives, and the message text exactly as the source spells it. A message built from pieces: write the fixed text and put each variable part as `<…>`.
-- Write in **조치** what fixes that condition. A yes/no confirmation is an action under **동작**, not an error row.
+- Write in **조치** (when the template has that column) what fixes that condition. A yes/no confirmation is an action under **동작**, not an error row.
 - Never join conditions that give different results with "또는". Conditions with the same result and message share a row.
 - An error raised inside a unit that has its own doc: one row that names that doc, not its error list.
 - An error of another unit (a constructor, a registration call) belongs to that unit's doc, not to this one.
@@ -76,7 +76,7 @@ A **상황** row is one condition and what the caller sees.
 - An uncaught database or framework failure is one row, not one per call.
 - A library's own default behavior is an `inferred` finding on the sentence it affects, not a row.
 - An error at a shared stage the caller passes through first (authentication, parsing) goes in each unit's table.
-- In a doc with views, write an error row under the view whose control raises it; only rows three or more views share go in the shared section.
+- In a doc with views, write each error row in the error section `sections` returns: per view when listed per view, otherwise once in the shared section.
 - A row whose only result is "check by running it" is not an error row. Put the open question on the sentence it affects with `(실행 확인 필요)`.
 
 ## Confirmed or candidate

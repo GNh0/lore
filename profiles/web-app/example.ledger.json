@@ -1,6 +1,8 @@
 {
   "scope": {
-    "files": [],
+    "files": [
+      { "path": "app/swatches/page.tsx", "hash": "3ab4b23effe515f39fe691a27b170ec54982e5df5ebe301f00abd22207633f3d" }
+    ],
     "inputs": [],
     "not_read": []
   },

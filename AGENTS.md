@@ -105,7 +105,7 @@ Run the tests related to your change, and pass the full `npm test` once before f
 - `.agents/skills/lore/` is the product skill: `SKILL.md` and `references/`. Editing it changes what users install.
 - It ships three ways: in the npm package, in both plugin manifests (`.claude-plugin`, `.codex-plugin`), and through `lore setup`, which copies every file of the folder to the user skill folder. A rerun of `lore setup --yes` replaces the files the user has not edited.
 - A new file under `.agents/skills/lore/` ships on all three paths without a code change. Link it from `SKILL.md` with the condition for reading it.
-- A language note under `references/lang/` covers one language or platform, as short as its content allows: what to read first, what counts as confirmed, what stays a candidate, and the traps. A platform whose source must be extracted first adds that step. It is read only for a language the project's manifests name.
+- A language note under `references/lang/` covers one language or platform, as short as its content allows: what to read first, what counts as confirmed, what stays a candidate, and the traps. A platform whose source must be extracted first adds that step. It is read only for a language the project's manifests or sources show.
 - `.agents/skills/lore-*` are for agents working in this repo. They are not packaged.
 - A skill's `metadata.version` is that skill's own version. Raise it when its procedure changes. It is not the package version.
 

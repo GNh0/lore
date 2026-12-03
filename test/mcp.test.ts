@@ -836,16 +836,18 @@ test('MCP 소스 트리: 라이브러리 안의 객체는 라이브러리/객체
 test('MCP docs_check: 코드식 상황, 반복 조치, 다른 문서와 같은 문장은 경고만 냄', { timeout: 30_000 }, () =>
   withMcp(async call => {
     const errors = '| 상황 | 결과 | 조치 |\n| --- | --- | --- |\n'
-      + '| pb_ok.clicked · ll_row = 0 | 선택하라는 메시지를 표시합니다. | 이벤트를 다시 확인합니다. |\n'
+      + '| onSave · rows = 0 | 선택하라는 메시지를 표시합니다. | 이벤트를 다시 확인합니다. |\n'
+      + '| submit.clicked 처리 중 실패 | 다시 시도하라는 메시지를 표시합니다. | 잠시 뒤 다시 저장합니다. |\n'
+      + '| 합계 = 수량 × 단가가 맞지 않음 | 금액을 확인하라는 메시지를 표시합니다. | 수량과 단가를 고칩니다. |\n'
       + '| 저장할 행이 없음 | 저장할 자료가 없다는 메시지를 표시합니다. | 이벤트를 다시 확인합니다. |\n'
       + '| 결재선이 비어 있음 | 결재선을 지정하라는 메시지를 표시합니다. | 이벤트를 다시 확인합니다. |';
     const shared = '결재 조건이나 입력 검증에 걸리면 해당 메시지를 표시합니다.';
     const body = (name: string) => summary.replace('# OrderForm 주문', '# ' + name + ' 주문')
       .replace('주문 내역을 보여준다.', shared).replace('| 상황 | 결과 |\n| --- | --- |', errors);
     for (const name of ['FormA', 'FormB', 'FormC']) {
-      const findings = ['pb_ok.clicked · ll_row = 0', '저장할 행이 없음', '결재선이 비어 있음'].map((row, at) => ({
-        id: 'E' + at, section: '제한 및 오류', kind: 'observed', row, claim: row,
-        evidence: [{ type: 'error', ref: name + '.srw', where: 'pb_ok.clicked' }] }));
+      const findings = ['onSave · rows = 0', 'submit.clicked 처리 중 실패', '합계 = 수량 × 단가가 맞지 않음', '저장할 행이 없음', '결재선이 비어 있음']
+        .map((row, at) => ({ id: 'E' + at, section: '제한 및 오류', kind: 'observed', row, claim: row,
+          evidence: [{ type: 'error', ref: name + '.ts', where: 'onSave' }] }));
       const saved = await call('docs_save', { project, type: 'component', key: name, initial: true, content: body(name),
         ledger: { scope: {}, findings, checklist: [] } });
       assert.equal(saved.version, 1, saved.error);
@@ -854,7 +856,8 @@ test('MCP docs_check: 코드식 상황, 반복 조치, 다른 문서와 같은 �
     assert.equal(checked.ok, true, checked.error);
     const rule = (name: string) => checked.rules.find((item: { rule: string }) => item.rule === name);
     assert.equal(rule('code_condition').severity, 'warning');
-    assert.equal(rule('code_condition').issues.length, 1);
+    assert.deepEqual(rule('code_condition').issues.map((issue: { line: number }) => body('FormD').split('\n')[issue.line - 1].split(' | ')[0]),
+      ['| onSave · rows = 0', '| submit.clicked 처리 중 실패']);
     assert.equal(rule('repeated_action').issues.length, 3);
     assert.equal(rule('shared_sentences').severity, 'warning');
     assert.ok(rule('shared_sentences').issues.some((issue: { reason: string }) => issue.reason.includes('다른 문서 3건')));

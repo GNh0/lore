@@ -9,7 +9,7 @@ Read this guide to trace a WinForms ERP screen or routine and place its findings
 5. For tabs, call `docs_checklist({project, type: "screen", key, module, view_names})`.
 6. Add `common_toolbar: true` for a shared toolbar and keep it in the first view only.
 7. If a shared action varies by view, give the toolbar a column for every view name without ` 탭`.
-8. With a capture, use circled numbers in the `번호 | 이름 | 하는 일 | 관련` tables and combine related regions such as `⑫ ⑬` in one cell. Without a capture, leave out region numbers.
+8. With a capture, use circled numbers in the `번호 | 이름 | 하는 일 | 관련` tables and combine related regions such as `⑫ ⑬` in one cell. Without a capture, follow rule 4 of the LORE skill's `references/captures.md`.
 9. Keep shortcuts out of toolbar names.
 10. Use one sentence per cell.
 11. Use **필수: 예** only for a field with a matching blocking row.
@@ -40,7 +40,7 @@ Read this guide to trace a WinForms ERP screen or routine and place its findings
       "evidence": [{ "type": "write_target", "ref": "usp_ORDER_SAVE", "where": "SAVE / INSERT" }] },
     { "from": { "kind": "field", "name": "주문 상태", "control": "cboStatus" }, "to": { "kind": "code_group", "name": "ORDER_STATUS" },
       "evidence": [{ "type": "handler", "ref": "Orders/OrderForm.cs", "where": "Form_Load / code binding" }] },
-    { "from": { "kind": "operation", "name": "api/approval#승인 요청 보내기" }, "to": { "kind": "field", "name": "승인 요청", "control": "btnApprove" },
+    { "from": { "kind": "field", "name": "승인 요청", "control": "btnApprove" }, "to": { "kind": "operation", "name": "api/approval#승인 요청 보내기" },
       "evidence": [{ "type": "call_site", "ref": "Orders/OrderForm.cs", "where": "Approve_Click / approval request" }] }
   ]
 }

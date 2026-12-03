@@ -5,14 +5,14 @@ The existing contracts are the tools registered in `src/mcp/server.ts` and the h
 
 ## 1. Decide first whether to add
 
-- **Start from the question.** Write, in one sentence, the question an analyst or worker asks. Examples: "How many findings in the OrderForm doc are still open?", "Which docs cite usp_ORDER_SAVE as evidence?"
+- **Start from the question.** Write, in one sentence, the question an analyst or worker asks. Examples: "How many findings in the OrderForm doc are still open?", "Which docs cite createOrder as evidence?"
 - **Check existing contracts first.** When a tool already answers the question, widen its input or response fields. Add a new tool only when the result's nature or permission (read, write, settings change) differs.
 - Do not build anything listed under **만들지 않는 것** in [roadmap.md](roadmap.md). An item under **아직 만들지 않은 것** needs its design written into `design.md` in the same change.
 - When MCP and CLI do the same job, both call one core function. The adapter owns only input validation and output format.
 
 ## 2. Names
 
-- MCP tools: snake_case `docs_<target>[_<action>]`. Examples: `docs_brief`, `docs_history_add`, `docs_ledger_get`.
+- MCP tools: snake_case `docs_<target>[_<action>]`, or `docs_resolve_<target>` for a tool that resolves an identifier. Examples: `docs_brief`, `docs_history_add`, `docs_ledger_get`, `docs_resolve_key`.
 - A read ends in `_get` or `_list`, or is a bare noun (`docs_brief`, `docs_checklist`, `docs_check`). A write ends in the action it performs: `_add`, `_save`, `_put`, `_scan`. Never mix read and write modes in one tool.
 - CLI commands: `lore <noun> [verb]`. Examples: `lore history`, `lore profile add`, `lore pending retry`.
 - The agent-facing description is one English sentence that says what the tool reads or writes. No stack terms and no other tool names.

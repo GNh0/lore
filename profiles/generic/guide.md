@@ -4,26 +4,20 @@ Read this guide for a stack without a dedicated profile or when writing a shared
 
 ## Concept map
 
-1. Fill the map when writing the project overview. Read runtime and dependency names and versions in the manifests. Cite them as `project_manifest`.
-2. Follow a registration point such as a route table, command registry, handler list, or main function to two or three representative entry files.
-3. For each key, write one sentence naming the source construct and its declaration site. Cite source declarations or handlers as `concept_source` in **구성**.
-   Use `none` for a concept absent from every checked scope. Leave an unknown concept `null`.
+Fill the map with the concept map steps of the LORE skill's `references/project.md`. Cite source declarations or handlers as `concept_source` in **구성**, and use this table to identify each key.
 
-   | Key | What to identify |
-   | --- | --- |
-   | `entry` | Declaration that starts a component |
-   | `action` | Handler or operation that performs work |
-   | `input` | Declaration of accepted items |
-   | `output` | Declaration of returned or emitted items |
-   | `collection` | Structure that groups records |
-   | `persistence` | Call path that writes retained data |
-   | `view` | Structure that separates what a user sees |
-   | `error` | Condition and response that stop processing |
+| Key | What to identify |
+| --- | --- |
+| `entry` | Declaration that starts a component |
+| `action` | Handler or operation that performs work |
+| `input` | Declaration of accepted items |
+| `output` | Declaration of returned or emitted items |
+| `collection` | Structure that groups records |
+| `persistence` | Call path that writes retained data |
+| `view` | Structure that separates what a user sees |
+| `error` | Condition and response that stop processing |
 
-4. Split the overview table by language, package, or entry point when the constructs differ. Keep the same row labels in each table. Omit a row for a concept verified absent in that scope.
-5. Save each established value with `lore project set <id> --concept <key>=<value>`. For a key with different values by scope, use one labeled value, for example `[web] Route registration in routes.ts; [jobs] Job registry in jobs.ts`.
-6. Use those entry patterns to propose scoped `key_rules`. Do not copy the catch-all `**/{key}.*` into the project.
-7. Read the merged map from `docs_checklist` before tracing another doc. When the source diverges, update the project map and save the overview as a doc-only change.
+Split the overview table by language, package, or entry point when the constructs differ. Keep the same row labels in each table. Omit a row for a concept verified absent in that scope.
 
 ## Component and routine docs
 
@@ -40,7 +34,7 @@ Read this guide for a stack without a dedicated profile or when writing a shared
 
 Keep **개요** to one or two sentences. Use the template's fixed **입력** and **결과** headers. Put one input per row and one result and condition per row. State when a section has no applicable entries instead of inventing rows.
 
-Use `view_names` in `docs_checklist` when the checklist supports views and a component has distinct modes or panels that a user can see. Keep **개요**, **개발 참고**, and **변경 이력** at doc level. Use the single template when there are no separate views or the applicable `view` concept is `none`. Without a capture, use ordinary tables and leave out region numbers and the numbered common toolbar.
+Use `view_names` in `docs_checklist` when the checklist supports views and a component has distinct modes or panels that a user can see. Keep **개요**, **개발 참고**, and **변경 이력** at doc level. Use the single template when there are no separate views or the applicable `view` concept is `none`. Without a capture, follow rule 4 of the LORE skill's `references/captures.md`.
 
 | Kind | 개요 | 입력 | 동작 | 결과 | 제한 및 오류 |
 | --- | --- | --- | --- | --- | --- |
@@ -65,7 +59,7 @@ Use the template returned by `docs_checklist` when none of these examples matche
 ## Overview and shared doc types
 
 1. Include **공통 구성요소**, **설정 방식**, and **코드 규칙** only when they apply. Use **코드 규칙** for named value sets such as states and error codes, not coding conventions. Leave the overview's **문서** column for wiki export.
-2. Read the manifest scan in **외부 라이브러리**. The scan reads declared dependencies from Node, Maven, Python, Rust, and Go manifests. Go rows use the last module-name segment before a major-version suffix. Keep declared version ranges. Check unmatched declarations in the manifest and mark unconfirmed versions with `(확인 필요)`.
+2. Read the manifest scan in **외부 라이브러리**. The scan reads declared dependencies from .NET, Node, Maven, Python, Rust, and Go manifests. Go rows use the last module-name segment before a major-version suffix. Keep declared version ranges. Check unmatched declarations in the manifest and mark unconfirmed versions with `(확인 필요)`.
 3. Use `docs_checklist({project, type: "columns", key: "<db>/common-columns", module: "_"})` for columns with the same meaning across tables in one database.
 4. Use `docs_checklist({project, type: "connection", key: "<kind>/<name>", module: "_"})` for a connection.
 5. Record setting names or source identifiers instead of addresses, connection values, or credentials.
@@ -84,7 +78,7 @@ Use the template returned by `docs_checklist` when none of these examples matche
 | `data_flow` | Input transformation, state change, or mapping to the result |
 | `output` | Returned value, emitted record, or write statement |
 | `error` | Rejection condition and caller-visible response |
-| `project_purpose` | Project entry point, product description, or documented workflow |
+| `project_purpose` | Entry point or declaration that shows who starts the program and for what |
 | `project_manifest` | Declared runtime, project reference, or shared module |
 | `concept_source` | Source declaration or implementation that establishes a scoped concept map value |
 | `config_loader` | Setting declaration and code that reads it |

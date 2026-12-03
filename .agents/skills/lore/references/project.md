@@ -12,7 +12,7 @@ The saved overview becomes the wiki home page. It describes how the project is b
 5. Fill the [concept map](#concept-map).
 6. Call `docs_ledger_get({project, key, type: "project", module: "_", scope_only: true, cwd, files})` with every file you read in steps 3–5, the scanned manifests included. Copy the returned `scope` into the ledger.
 7. Write the body from `template`, one section per question in `sections`.
-8. Build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7. Cite the scan as `library_snapshot` evidence per [ledger](ledger.md#evidence).
+8. Build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7 and 9. Cite the scan as `library_snapshot` evidence per [ledger](ledger.md#evidence).
 9. When the scan runs after a save, call `docs_get` again before the next save: the scan may have created a new version.
 
 ## Section rules
@@ -20,7 +20,7 @@ The saved overview becomes the wiki home page. It describes how the project is b
 | Section | Write |
 |---|---|
 | **개요** | Who uses the program and what they use it for. |
-| **구성** | Runtime processes, entry points, framework names and versions, and the foundations that modules share. Record the concept-map findings in the template's table: keep its row labels and write no row for a key set to `none`. |
+| **구성** | Runtime processes, entry points, framework names and versions, and the foundations that modules share. Record the concept-map findings here. When the template's table has concept rows, keep its row labels and write no row for a key set to `none`. |
 | **모듈** | One row per module code that holds documented components. Keep the template's table header. Leave **문서** empty: LORE fills it on wiki export. After you register module names per [project settings](#project-settings), update the rows as a doc-only fix. |
 | **외부 라이브러리** | One opening sentence. Leave the `lore:libraries` block as it is: LORE writes it from the latest scan. |
 | **코드 규칙** | Where named values and their names are stored and how components load them. Later docs use this section to name code values. |
@@ -52,7 +52,7 @@ The concept map names the source construct behind eight concepts, so every later
 3. Find where components are registered: a router table, a command registration, a handler registration or the main function. Open two or three entry files from it.
 4. Write one sentence per key: the source construct and where it is declared. Write `none` for a concept you checked and the project does not have. Leave a concept you could not check unset, which reads back as `null`.
    - When the construct differs by language, package or entry point, write one value with a label per scope: `[web] route records in routes.ts; [jobs] job registry in jobs.ts`.
-5. Run `lore project set <id> --concept <key>=<value>`. Repeat `--concept` in one command to set several keys. Record the finding behind each value under **구성** in the overview, and cite a value read from code as `concept_source` evidence.
+5. Run `lore project set <id> --concept <key>=<value>`. Repeat `--concept` in one command to set several keys. Record the finding behind each value under **구성** in the overview, and cite a value read from code as `concept_source` evidence when the section lists it, otherwise as the section's own `needs` type.
 6. Propose [key rules](#key-rules) from the same registration pattern, and write them when the user agrees. The `generic` rule `**/{key}.*` matches every file, so replace it with the project's entry-file pattern.
 7. When a later analysis contradicts a stored value, run step 5 again for that key and update **구성** as a doc-only fix.
 
@@ -89,6 +89,7 @@ The terms are the project's glossary: the Korean word every doc uses for a domai
 
 - `type` is a doc type of the profile. `{key}` is required. `{key}` and `{module}` each match characters inside one path segment.
 - `*` matches any characters inside one segment, `?` matches one character, and `**/` matches any number of folders.
+- `extension`, such as `".html"`, limits a rule to files that end with it. A rule whose `{key}` ends the pattern then keeps the extension in the key.
 - When rules of one type match the same file, the rule with the most literal characters wins. When a file still resolves to two candidates, or to none, `docs_resolve_key` fails and lists the candidates.
 - `module` is decided in this order: the registered module whose path holds the file, the `{module}` of the matching rule, the name of the nearest package manifest between the file and the project root (not the root's own), then `_`. `docs_resolve_key` returns which one in `module_source`.
 - The marker file is in the folder that `lore init` named with `--folder` or `--here`. LORE reads the nearest `.lore.json` at or above `cwd`.
@@ -97,12 +98,12 @@ The terms are the project's glossary: the Korean word every doc uses for a domai
 
 ## Project settings
 
-- Customer name: when the source names the customer (product name, configuration or folder name), run `lore project set <id> --customer <name>`. Otherwise leave it unset.
+- Customer name: when the source or its settings name the customer organization, run `lore project set <id> --customer <name>`; a product or folder name alone is not one. Otherwise leave it unset.
 - Modules: a module is one feature or package folder that holds documented components, and its code is that folder's name. `_` holds the files outside every module, and the wiki shows it as `기본`.
 - Module names: run `lore project set <id> --module <code>=<name>` once per module code, after a component or routine doc of that module is saved. LORE rejects a code that no saved doc uses. Doc keys and paths keep the code.
-- Module paths: when two folders share a name, or a module spans a path, add `--module-path <path from the project root>` to that command. Every file under the path then resolves to the module.
-- Register the modules of a run together, after its component docs are saved: once one module is registered, a file in an unregistered folder resolves to `_`.
-- Source tree: when one file or library holds several documented units (a PowerBuilder library, a module file), run `lore project set <id> --tree source` before the first doc. Keys of those members then keep the container (`lib/member`), so changing it later changes keys.
+- Module paths: when two folders share a name, or a module spans a path, add `--module-path <path from the project root>` to that command. Every file under the path then resolves to the module. When no key rule or manifest gives a folder its module (`module_source` is `none`), save the folder's first doc with `module` set to that code, then register the path.
+- Register the modules of a run together, after its component docs are saved.
+- Source tree: when one file or library holds several documented units (a library file that holds many objects, a module file), run `lore project set <id> --tree source` before the first doc. Keys of those members then keep the container (`lib/member`), so changing it later changes keys.
 - Terms: see [terms](#terms).
 - Concept map: see [concept map](#concept-map) step 5.
 

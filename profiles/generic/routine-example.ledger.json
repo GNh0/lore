@@ -1,6 +1,10 @@
 {
   "scope": {
-    "files": [],
+    "files": [
+      { "path": "preview/swatches.ts", "hash": "9b3c47c049bb915a59a27d2114d0a3139a10c86e99c1fb1fd4cbbfb3efd94105" },
+      { "path": "export/swatches.ts", "hash": "4891e7ebfc344dfb846f4ff3952d5b5a123b1a8567176a17d314b3a7c72a5494" },
+      { "path": "lib/chooseShade.ts", "hash": "7930f9c849c87f9e436747119043eb3e596a4e89ae185671e41acb4d6c35a811" }
+    ],
     "inputs": [],
     "not_read": []
   },

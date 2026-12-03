@@ -29,7 +29,7 @@ Read first: `package.json` (`main`, `bin`, `exports`), the path aliases in `tsco
 
 - An error middleware builds the response the caller sees. Read it before writing **제한 및 오류**.
 - A barrel file re-exports a name. Follow it to the declaring file before citing it.
-- A `child_process` call is a `process` connection per [links](../links.md#connection-docs).
+- A `child_process` call is a `process` connection only when it starts a separately installed program: see [links](../links.md#connection-docs).
 - A lookup inside a server-rendered component is an input load of that page, not a separate unit.
 - Tabs are views only where the controls differ. Browser storage is the program's own state.
 - An ORM's table and column names come from its schema declaration, never from the model's variable name.
