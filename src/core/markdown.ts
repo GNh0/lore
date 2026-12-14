@@ -1,6 +1,11 @@
 export type Heading = { title: string; level: number; index: number; start: number };
 export type ParsedMarkdown = { lines: string[]; unclosedFence: boolean; unclosedComment: boolean };
 
+export const codeSpans = /(?<!\x60)(\x60+)(?!\x60)(.+?)(?<!\x60)\1(?!\x60)/gu;
+
+export const markerProse = (line: string) => line.replace(codeSpans, ' ')
+  .replace(/(?<![\p{L}\p{N}_])([A-Za-z_][A-Za-z0-9_]*)[(（][^()（）]*[)）]/gu, '$1');
+
 const headingAliases = new Map([
   ['이 화면은', '개요'], ['이 루틴은', '개요'], ['이 API는', '개요'], ['이 연결은', '개요'],
   ['알아 둘 점', '주의 사항'], ['버튼 기능', '기능'], ['그리드', '목록'],

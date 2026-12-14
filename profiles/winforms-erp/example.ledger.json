@@ -116,22 +116,6 @@
       "evidence": [{ "type": "handler", "ref": "OrderForm.cs", "where": "UpdateToolbar / view-specific actions" }]
     }
   ],
-  "checklist": [
-    { "section": "개요", "status": "answered", "open": [] },
-    { "section": "조회 조건", "status": "answered", "open": [] },
-    { "section": "조회 제외 조건", "status": "answered", "open": [] },
-    { "section": "저장 항목", "status": "answered", "open": [] },
-    { "section": "제한 및 오류", "status": "answered", "open": [] },
-    { "section": "데이터 흐름", "status": "answered", "open": [] },
-    { "section": "개발 참고", "status": "answered", "open": [] },
-    { "section": "변경 이력", "status": "answered", "open": [] },
-    { "section": "요청 목록 탭 / 기능", "status": "answered", "open": [] },
-    { "section": "요청 목록 탭 / 목록", "status": "answered", "open": [] },
-    { "section": "요청 입력 탭 / 기능", "status": "answered", "open": [] },
-    { "section": "요청 입력 탭 / 목록", "status": "partial", "open": ["G3"] },
-    { "section": "요청 입력 탭 / 입력 규칙", "status": "answered", "open": [] },
-    { "section": "요청 목록 탭 / 공통 도구 모음", "status": "answered", "open": [] }
-  ],
   "columns": [
     {
       "table": "tbl_ShipRequest", "column": "*", "label": "출고 요청 기본 정보",

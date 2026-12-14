@@ -21,3 +21,4 @@ Read first: `.sln` and `.csproj`, then the registrations in `Program` (dependenc
 - A global exception handler builds the response or the message. Read it before writing **제한 및 오류**.
 - An ambient transaction wraps calls that show no transaction statement.
 - Code under `#if` can be off in the shipped build. Read the build symbols before using it.
+- A serial or device port opened as a stream and spoken to in request and response frames is one `api` connection. A system utility started only to set the port up is a helper, not a `process` connection.

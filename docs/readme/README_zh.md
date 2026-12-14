@@ -50,14 +50,13 @@ lore --version
 
 ### 注册项目
 
-在项目文件夹中运行；如果不想在项目里放任何文件，可以使用文件夹映射：
+在项目文件夹中运行；如果不想在项目里放任何文件，可以把标记放在别处，并把项目 ID 告诉代理：
 
 ```sh
 lore init order-catalog --here --profile generic
-# or, keeping the project folder untouched:
+# or, keeping the project folder untouched (tell the agent "project order-catalog"):
 mkdir -p ~/lore-markers/order-catalog
 lore init order-catalog --folder ~/lore-markers/order-catalog --profile generic
-lore map /path/to/order-catalog order-catalog
 ```
 
 ### 向代理提出请求
@@ -71,7 +70,6 @@ lore map /path/to/order-catalog order-catalog
 
 ```sh
 lore list --project order-catalog            # docs, status and open questions
-lore stale /path/to/order-catalog --project order-catalog   # docs whose source changed
 lore export --project order-catalog --wiki ./wiki            # linked wiki
 ```
 
@@ -120,7 +118,7 @@ flowchart LR
 
 - 文件夹结构跟随源码：项目 → 模块 → 文档，以及项目 → 数据库 → 数据表。使用 `lore project set <id> --tree source` 时，包含多个单元的库或文件会增加自己的一层：项目 → 模块 → 库 → 文档。每个页面开头都有一行指向其上级的路径。
 - 文档、连接和数据表页面带有属性（`type`、`key`、`module`、`aliases`、`tags`），方便笔记应用按程序名搜索；项目、模块和库页面带有标签，便于按类型给图谱着色。
-- 在图谱视图中，只有树结构（父与子）和直接关系（文档与它使用的数据表、例程和窗口）会画成边。其他链接点击后仍可用，但不出现在图谱中。
+- 在图谱视图中，每个关系只画一条边：页面链接到它的父页面，文档链接到它使用的数据表、例程、文档和连接。子项列表和使用方列表的链接点击后仍可用，但不出现在图谱中。
 - 文档用到、但导入的架构中没有的数据表会连同原因一起列出：未查询、查询失败（附记录的原因）或不在目录中。
 - Wiki 文件夹只包含页面和图片。LORE 自己的记录保存在它的数据文件夹（`~/.lore`）中。
 
@@ -131,7 +129,7 @@ flowchart LR
 
 **凭据怎么处理？** 文档、台账和截图中只写设置名称。LORE 会拒绝文本和元数据中可识别的密钥和连接字符串，以及连接文档中的地址。它不检查图片。
 
-**怎么知道文档是不是最新的？** 每份文档都记录了编写时所依据文件的哈希。`lore stale` 列出源码已变化的文档，全范围运行会更新它们。
+**怎么知道文档是不是最新的？** 每份文档都记录了编写时所依据文件的哈希。向代理询问哪些文档已过期时，它会把当前文件哈希发给 `docs_list`，列出源码已变化的文档；全范围运行会更新它们。
 
 **支持哪些代理？** 任何能运行 stdio 服务器并读取技能文件夹的 MCP 客户端。LORE 已在 Claude Code、Codex 和 Antigravity 上测试。
 

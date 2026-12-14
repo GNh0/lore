@@ -1,4 +1,4 @@
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import { canonicalHeading, headingSpan, markdownLines, matchesHeading, tableCells, tableEnd, tableStarts, visibleHeadings, type Heading } from './markdown.js';
 import type { Ledger } from './model.js';
 import type { SchemaSnapshot, SchemaTable } from './schema.js';
@@ -14,10 +14,9 @@ export type SharedObject = { kind: 'routine'; name: string } | { kind: 'table'; 
 type LedgerColumn = NonNullable<Ledger['columns']>[number];
 export type ObjectPage = { object: SharedObject; uses: Set<Screen>; path: string;
   columns?: Map<string, { entry: LedgerColumn; screen: Screen }[]> };
-export type Connection = { kind: string; name: string; dir: string; doc?: DocRecord; schema?: SchemaSnapshot; uses: Set<Screen> };
+export type Connection = { kind: string; name: string; dir: string; doc?: DocRecord; schema?: SchemaSnapshot; catalogue?: string; uses: Set<Screen> };
 // Page files are named after the doc so note apps show readable node names; only a root list of several projects is index.md.
 export const docFile = (item: Screen) => join(item.folder, basename(item.folder) + '.md');
-export const docHistoryFile = (item: Screen) => join(item.folder, '_' + basename(item.folder) + '-history.md');
 // Navigation pages are named after their folder too; only the wiki's top entry stays index.md.
 export const projectHomeFile = (folder: string) => join(folder, basename(folder) + '.md');
 export const moduleFile = (folder: string, code: string) => join(folder, code, code + '.md');
@@ -26,7 +25,6 @@ export const groupFile = (folder: string, code: string, group: string) => join(f
 export const keyParts = (key: string) => key.split('/').map(part => /^(?:~|index\.md$)/iu.test(part) ? '~' + part : part);
 export const docGroup = (key: string) => key.includes('/') ? keyParts(key)[0] : undefined;
 export const connectionFile = (item: Connection) => join(item.dir, item.kind + '-' + basename(item.dir) + '.md');
-export const connectionTablesFile = (item: Connection) => join(item.dir, '_' + item.kind + '-' + basename(item.dir) + '-tables.md');
 export const kindTitle: Record<SharedKind, string> = { routine: '루틴', table: '테이블' };
 const reference = /`([^`\n]+)`/gu;
 const dataLine = /^\s*(?:[-+*]\s+)?(?:\*\*)?데이터\s*(?:\*\*)?[:：](?:\*\*)?/u;
@@ -47,8 +45,9 @@ export function label(text: string) {
   });
 }
 
-// A link that note apps follow but leave out of their graph: the graph keeps only the tree (parent and child)
-// and direct relations (a doc and the tables, routines and docs it uses). Obsidian and VS Code both read
+// A link that note apps follow but leave out of their graph. Each relation is drawn once, by its owner: a child
+// page links its parent, and a doc links the tables, connections and docs it uses. Lists of children and of
+// users (the reverse side) use this link. Obsidian and VS Code both read
 // `data-href` as a path relative to the page, and other viewers read `href`.
 const html = (value: string) => value.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;');
 export function navLink(text: string, from: string, to: string, anchor = '') {
@@ -67,8 +66,10 @@ export const objectId = (object: SharedObject) => object.kind + '/' + (object.ki
 export const asObject = (table: TableRef): SharedObject => ({ kind: 'table', name: table.schema.name, table });
 export const columnId = (table: TableRef, column: string) => JSON.stringify([objectId(asObject(table)), column.toLowerCase()]);
 export const anchorPart = (name: string) => name.toLowerCase().replace(/[^a-z0-9_-]/gu, ch => '~' + ch.codePointAt(0)!.toString(16) + '~');
-export const hasPage = ({ object, uses }: ObjectPage) => object.kind === 'table' || uses.size > 1;
-export const screenLink = (item: Screen, from: string) => link(item.doc.key + ' ' + item.title, from, docFile(item));
+// Only tables get a page: a routine is a doc of its own or a name inside the docs that call it.
+export const hasPage = ({ object }: ObjectPage) => object.kind === 'table';
+// Docs are listed on the pages they use (the reverse side), so this is a navigation link.
+export const screenLink = (item: Screen, from: string) => navLink(item.doc.key + ' ' + item.title, from, docFile(item));
 
 
 export function firstLedgerLabel(entries: { entry: LedgerColumn; screen: Screen }[] | undefined) {
@@ -134,7 +135,7 @@ export function tableSections({ columns }: ObjectPage, table: TableRef, from: st
     const meaningLabel = ({ meaning, kind }: Meaning) => label(meaning) + (kind === 'inferred' ? ' (추정)' : '');
     for (const [value, byScreen] of values) {
       const meanings = new Set([...byScreen.values()].flatMap(items => [...items.values()].map(item => item.meaning)));
-      const code = '| ' + label(value) + ' | ';
+      const code = '| ' + (value === '' ? '`""`' : label(value)) + ' | ';
       if (meanings.size > 1) {
         for (const [screen, items] of byScreen) {
           for (const item of items.values()) codes.push(code + meaningLabel(item) + ' ⚠ | ' + screenOrBlank(screen) + ' |');
@@ -167,19 +168,25 @@ export const lines = (items: string[]) => items.join('\n') + '\n';
 
 // Page properties as YAML frontmatter, read by note apps and static site tools. JSON strings are valid YAML scalars.
 const tag = (value: string) => value.replace(/[^\p{L}\p{N}_/-]+/gu, '-').replace(/^-+|-+$/gu, '');
-export function properties(fields: { type: string; key: string; module?: string; project: string; aliases?: string[] }) {
+// Graph node size by tree depth: the home is largest and each level below is smaller. Core Obsidian sizes nodes
+// by link count and ignores this; graph plugins that read `node_size` (Custom Node Size, Extended Graph) use it.
+export const nodeSize = { home: 100, module: 60, connection: 60, library: 40, doc: 25, object: 15, nav: 8 } as const;
+
+export function properties(fields: { type: string; key: string; module?: string; project: string; aliases?: string[] },
+  size: number = nodeSize.doc) {
   const aliases = [...new Set((fields.aliases ?? []).map(alias => alias.trim()).filter(alias => alias && alias !== fields.key))];
   const tags = ['lore/' + tag(fields.type), ...(fields.module && fields.module !== '_' ? ['module/' + tag(fields.module)] : [])];
   return ['---', 'type: ' + JSON.stringify(fields.type), 'key: ' + JSON.stringify(fields.key),
     ...(fields.module ? ['module: ' + JSON.stringify(fields.module)] : []), 'project: ' + JSON.stringify(fields.project),
     ...(aliases.length ? ['aliases: [' + aliases.map(alias => JSON.stringify(alias)).join(', ') + ']'] : []),
-    'tags: [' + tags.map(item => JSON.stringify(item)).join(', ') + ']', '---'];
+    'tags: [' + tags.map(item => JSON.stringify(item)).join(', ') + ']', 'node_size: ' + size, '---'];
 }
-export const page = (title: string, items: string[]) => lines(['# ' + label(title), '', ...items]);
 // Navigation pages (home, module lists, history, open items) carry one tag so a graph view can hide them.
 // Tree pages (project home, module, library) are graph nodes; their tag lets a graph color them.
-export const treePage = (title: string, tag: string, items: string[]) => lines(['---', 'tags: ["lore/' + tag + '"]', '---', '', '# ' + label(title), '', ...items]);
-export const navPage = (title: string, items: string[]) => lines(['---', 'tags: ["lore/nav"]', '---', '', '# ' + label(title), '', ...items]);
+export const treePage = (title: string, tag: 'home' | 'module' | 'library', items: string[]) =>
+  lines(['---', 'tags: ["lore/' + tag + '"]', 'node_size: ' + nodeSize[tag], '---', '', '# ' + label(title), '', ...items]);
+export const navPage = (title: string, items: string[]) =>
+  lines(['---', 'tags: ["lore/nav"]', 'node_size: ' + nodeSize.nav, '---', '', '# ' + label(title), '', ...items]);
 export const historyRows = (history: HistoryRow[]) => history.length
   ? history.flatMap(row => ['### 이력 #' + row.hist_no + ' · ' + label(row.kind) + ' · ' + label(row.worked_at.slice(0, 10)), '',
     '- 변경: ' + label(row.what), '- 이유: ' + label(row.why),
@@ -244,7 +251,7 @@ export function overviewModules({ raw, start, end, span, rows, hasSourceCount }:
     const key = code.toLowerCase();
     const row = authored.get(key);
     const count = hasSourceCount ? items.filter(item => isScreen(item.doc)).length : items.length;
-    return tableRow([link(code, folder, moduleFile(folder, code)), label(names.get(key) || row?.name || (code === '_' ? '기본' : code)),
+    return tableRow([navLink(code, folder, moduleFile(folder, code)), label(names.get(key) || row?.name || (code === '_' ? '기본' : code)),
       ...(hasSourceCount ? [row?.sourceCount ?? ''] : []), count, row?.description ?? '']);
   }), ...rows.filter(row => !codes.has(row.code.toLowerCase()))
     .map(row => tableRow([row.codeCell, row.name, ...(hasSourceCount ? [row.sourceCount] : []), '', row.description]))];
@@ -362,28 +369,39 @@ const mappingEnd = '<!-- /lore:mappings -->';
 export const mappingBlock = /^<!-- lore:mappings -->\n[\s\S]*?^<!-- \/lore:mappings -->\n*/gmu;
 
 export function mappingSections(rows: ReturnType<ReturnType<typeof resolveWikiLinks>['mappings']>, from: string,
-  tableLink: (id: string, from: string) => string, routines: Map<string, Screen>) {
+  tableLink: (id: string, from: string) => string, units: Map<string, Screen>, owner: Screen) {
   const result: string[] = [];
-  for (const kind of ['param', 'result'] as const) {
+  for (const [kind, title] of [['write', '저장 매핑'], ['read', '조회 매핑'], ['argument', '인자 원본'], ['handoff', '전달 매핑']] as const) {
     const groups = new Map<string, typeof rows>();
     for (const row of rows) {
-      if (row.kind !== kind) continue;
+      if ((row.kind === 'input' || row.kind === 'output' ? 'handoff' : row.kind) !== kind) continue;
       const key = row.routine.toLowerCase();
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(row);
     }
     if (!groups.size) continue;
-    const save = kind === 'param';
-    result.push('## ' + (save ? '저장 매핑' : '조회 매핑'), '');
+    result.push('## ' + title, '');
     for (const [key, items] of groups) {
-      const routine = routines.get(key);
-      // A 값 column with nothing in it only adds width.
-      const values = save && items.some(row => row.via?.trim());
-      result.push('### ' + (routine ? screenLink(routine, from) : label(items[0].routine)), '',
-        values ? '| 항목 | 파라미터 | 저장 위치 | 값 |' : save ? '| 항목 | 파라미터 | 저장 위치 |' : '| 항목 | 결과 컬럼 | 원본 |',
-        values ? '| --- | --- | --- | --- |' : '| --- | --- | --- |',
-        ...items.map(row => '| ' + label(row.field?.name ?? '') + ' | ' + label(row.member) + ' | '
-          + tableLink(row.column, from) + ' |' + (values ? ' ' + label(row.via ?? '') + ' |' : '')), '');
+      const unit = units.get(key);
+      const field = items.some(row => row.field);
+      const member = items.some(row => row.member);
+      const values = items.some(row => row.via);
+      const cells = (items: string[]) => '| ' + items.join(' | ') + ' |';
+      const headers = kind === 'handoff' ? ['출발', '도착'] : kind === 'write'
+        ? [...(field ? ['항목'] : []), ...(member ? ['멤버'] : []), '저장 위치']
+        : ['원본', ...(member ? [kind === 'argument' ? '파라미터' : '결과'] : []), ...(field ? ['항목'] : [])];
+      if (values) headers.push(kind === 'write' ? '값' : '경유');
+      result.push('### ' + (unit && unit !== owner ? screenLink(unit, from) : label(items[0].routine)), '',
+        cells(headers), cells(headers.map(() => '---')),
+        ...items.map(row => {
+          const display = label(row.field?.name ?? '');
+          const name = label(row.member);
+          const columns = 'column' in row ? row.kind === 'write'
+            ? [...(field ? [display] : []), ...(member ? [name] : []), tableLink(row.column, from)]
+            : [tableLink(row.column, from), ...(member ? [name] : []), ...(field ? [display] : [])]
+            : row.kind === 'input' ? [display, name || label(row.routine)] : [name || label(row.routine), display];
+          return cells(values ? [...columns, label(row.via ?? '')] : columns);
+        }), '');
     }
   }
   return result.length ? [mappingStart, ...result, mappingEnd, ''] : [];

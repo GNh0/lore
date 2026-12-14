@@ -6,7 +6,7 @@ A capture is one image plus one JSON object that lists the regions drawn on it. 
 ## Rules
 
 1. Save the doc first. Images attach to a saved version and create a new version without history.
-2. Use images the user supplies or allows you to take. When `docs_checklist` returns `capture`, treat its `command` as a hint and run it only when the user agrees. No built-in profile defines one.
+2. Use images the user supplies or allows you to take.
 3. Never take a capture against a production database. Remove secrets and personal data from the image and its labels before upload.
 4. Without an image, write the doc without one. Leave the cells of a **번호** column the template has empty, and add no number column to a table that has none: LORE checks numbers only for a doc with a capture.
 
@@ -54,7 +54,7 @@ A capture is one image plus one JSON object that lists the regions drawn on it. 
 2. Save the doc and keep the returned `hash`.
 3. Call `docs_asset_put({project, key, type, module, base_hash, view, image, capture})` for one view. For several views, send `assets: [{view, image, capture}, ...]` in one call with one `base_hash`: 50 views and 32 MiB in total at most.
 4. `image` is the canonical Base64 of the image bytes, not a path or a data URL. `capture` is the parsed object, not a string. `view` equals `capture.view`.
-5. From a shell, run `lore asset put <image> <capture.json> --key <key> --view <view> --base-hash <hash>` for one view.
+5. When the server runs on this machine, `lore asset put <image> <capture.json> --key <key> --view <view> --base-hash <hash>` in a shell does the same for one view.
 6. Read `version`, `hash` and `export.status` in the response. `duplicate: true` means nothing changed.
 7. Call `docs_asset_list({project, key, type, module})` to see which images a version holds.
 

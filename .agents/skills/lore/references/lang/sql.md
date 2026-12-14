@@ -10,7 +10,7 @@ Read first: the routine header (parameters and their direction), then the body b
 | A literal error message and its condition; an explicit transaction statement | `observed` |
 | A table and column set by a mapping you read; a literal collection name | `observed` |
 | The target of dynamic SQL (`sp_executesql`, `PREPARE`, a cursor variable); a target held in a variable | `unknown` unless every value it can take is in the body |
-| A table behind a trigger, a view or a synonym; the overload a call selects; the caller's transaction | `inferred` |
+| A table behind a trigger, a view or a synonym whose definition you did not read; the overload a call selects; the caller's transaction | `inferred` |
 | A filter added under a condition; a receiver re-assigned inside a loop | `inferred` |
 
 | Dialect | Errors and handlers | Trap |
@@ -21,6 +21,7 @@ Read first: the routine header (parameters and their direction), then the body b
 
 ## Traps
 
+- A trigger adds writes the statement does not spell. Read the triggers declared on each table the unit writes. When the unit's write matches a trigger's event and condition, name the trigger as the writer of what it adds and describe that effect on the unit's page.
 - A temporary table is not a write target. `SELECT @v = ...` is an assignment, not a result set.
 - Result sets have an order. Write them in the order the routine returns them.
 - An ORM runs a query when the result is read, not where it is built. It also adds joins and cascading deletes the code does not spell.

@@ -23,7 +23,7 @@ The existing contracts are the tools registered in `src/mcp/server.ts` and the h
 - Take target identifiers (`project`, `type`, `key`, `module`) explicitly. Never guess the project. When it is unclear, return an error with candidates.
 - Accept no ignored options. Set a default only when the behavior is clear.
 - Write tools take guard values from the input: the conflict guard (`base_hash`) and the history link (`history_id`).
-- The core reads a source path only to hash the file at that path. The one other read is the library scan: it reads profile-matched dependency manifests and local DLL version metadata.
+- MCP tools take no folder and read no source path: the agent sends project-relative paths, hashes (SHA-256 of the raw bytes) and contents, wherever the server runs. The one source read is the CLI library scan: it reads profile-matched dependency manifests and local DLL version metadata from a folder the user names.
 - CLI adapters read the files the user names for an explicit import, check or put: Markdown, capture JSON, images, schema JSON, code-master JSON.
 - Never make the core interpret program source or connect to a project DB.
 

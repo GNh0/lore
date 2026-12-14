@@ -8,7 +8,7 @@
 
 **Ask your agent to document a screen, an API or a whole module. LORE makes it write the same kind of doc every time, keeps the proof for each claim, and links everything into a wiki you can browse.**
 
-[![MCP](https://img.shields.io/badge/MCP-stdio-blue?style=flat-square)](https://modelcontextprotocol.io)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20%7C%20HTTP-blue?style=flat-square)](https://modelcontextprotocol.io)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A522.13-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 
@@ -23,7 +23,7 @@
 
 Docs for an old system are usually missing, out of date, or written in a different style by each person. Coding agents can read the source, but left alone they describe the same kind of screen differently every time, and they write guesses as facts.
 
-LORE is a local MCP server and CLI that your agent works through. A profile tells the agent what a doc must cover; a checklist and a ledger make it record where each statement comes from and mark what it only inferred or could not confirm. LORE checks every draft before saving it, keeps the change history, and exports a linked Markdown wiki: project, modules, components, tables and external connections.
+LORE is an MCP server and CLI that your agent works through. Run it on the machine that holds the source, or once on a server that agents on every machine reach over HTTP. A profile tells the agent what a doc must cover; a checklist and a ledger make it record where each statement comes from and mark what it only inferred or could not confirm. LORE checks every draft before saving it, keeps the change history, and exports a linked Markdown wiki: project, modules, components, tables and external connections.
 
 Setup registers LORE with your agent. After that you ask in plain words, for example "document the order entry screen", and the agent follows the bundled LORE skill.
 
@@ -42,19 +42,45 @@ lore --version
 | --- | --- |
 | Claude Code | `lore setup` previews the MCP server and skill it adds; `lore setup --yes` applies them. `lore uninstall` previews removal. |
 | Codex, Antigravity and other MCP clients | Add a stdio MCP server that runs `lore mcp`, and give the agent the skill folder `.agents/skills/lore` from this repository. |
+| Agents on several machines | Run one shared server: see [Run LORE as a server](#run-lore-as-a-server). |
 
 Use `npm.cmd` if Windows PowerShell blocks `npm`. Plugin marketplace installs (`.claude-plugin`, `.codex-plugin`) will work once LORE is published to npm.
 
+### Run LORE as a server
+
+One server can keep the docs for every machine: a VPS, a company server or any PC that stays on. Agents reach it over Streamable HTTP. The source stays on each machine and the server never opens it: the agent sends file hashes, manifest contents and project-relative paths instead.
+
+On the server:
+
+```sh
+npm install --global github:GNh0/lore
+export LORE_MCP_TOKEN="<a long random secret>"
+lore mcp --http --host 0.0.0.0 --port 8787
+```
+
+- The endpoint is `http://<server>:8787/mcp`. LORE refuses to listen beyond loopback without `LORE_MCP_TOKEN`, and clients send it as `Authorization: Bearer <token>`.
+- LORE serves plain HTTP. Keep it inside a VPN or a private network, or put a TLS reverse proxy in front of it.
+- The wiki and the doc copies are built on the server, under `~/.lore/wiki` and `~/.lore/export` unless `wiki_root` and `export_root` in `~/.lore/config.json` say otherwise.
+
+On each machine, register the server and install the stub skill from [`stub/lore`](stub/lore/SKILL.md). The stub makes the agent read the full skill from the server with `docs_guide`, so the instructions always match the server's tools.
+
+| Agent | Setup |
+| --- | --- |
+| Claude Code | `claude mcp add --scope user --transport http lore http://<server>:8787/mcp --header "Authorization: Bearer <token>"`, then copy `stub/lore` to `~/.claude/skills/lore`. |
+| Codex | `codex mcp add lore --url http://<server>:8787/mcp --bearer-token-env-var LORE_MCP_TOKEN` with `LORE_MCP_TOKEN` set on that machine, then give Codex the `stub/lore` skill folder. |
+| Other MCP clients | Register the URL with the bearer header, and give the agent the `stub/lore` skill folder. |
+
+The agent registers a project with `docs_project_init` and writes the marker it returns into the project folder, so no LORE command runs on the client machine.
+
 ### Register a project
 
-From the project's folder, or with a folder map when you do not want any file inside the project:
+From the project's folder. To keep every file out of the project, put the marker elsewhere and tell your agent the project ID:
 
 ```sh
 lore init order-catalog --here --profile generic
-# or, keeping the project folder untouched:
+# or, keeping the project folder untouched (tell the agent "project order-catalog"):
 mkdir -p ~/lore-markers/order-catalog
 lore init order-catalog --folder ~/lore-markers/order-catalog --profile generic
-lore map /path/to/order-catalog order-catalog
 ```
 
 ### Ask your agent
@@ -68,7 +94,6 @@ lore map /path/to/order-catalog order-catalog
 
 ```sh
 lore list --project order-catalog            # docs, status and open questions
-lore stale /path/to/order-catalog --project order-catalog   # docs whose source changed
 lore export --project order-catalog --wiki ./wiki            # linked wiki
 ```
 
@@ -114,7 +139,7 @@ Profiles shape the template per stack: `generic` (any language), `web-app` (page
 
 - The folders follow the source: project → module → doc, and project → database → tables. With `lore project set <id> --tree source`, a library or file that holds several units adds its own level: project → module → library → doc. Every page starts with a path line to its ancestors.
 - Doc, connection and table pages carry properties (`type`, `key`, `module`, `aliases`, `tags`) so a note app can search by program name; project, module and library pages carry a tag, so a graph can be colored by kind.
-- In a graph view, only the tree (parent and child) and direct relations (a doc and the tables, routines and windows it uses) are drawn as edges. Other links still work when clicked but stay out of the graph.
+- In a graph view, each relation is drawn once: a page links its parent, and a doc links the tables, routines, docs and connections it uses. Lists of children and of users still work when clicked but stay out of the graph.
 - Tables a doc uses but no imported schema holds are listed with the reason: not looked up, lookup failed (with the recorded cause), or not in the catalog.
 - The wiki folder holds pages and images only. LORE keeps its own records in its data folder (`~/.lore`).
 
@@ -124,9 +149,11 @@ Profiles shape the template per stack: `generic` (any language), `web-app` (page
 
 **What about credentials?** Docs, ledgers and captures name settings only. LORE rejects recognized secrets and connection strings in text and metadata, and addresses in connection docs. It does not inspect images.
 
-**How do I know a doc is current?** Each doc records hashes of the files it was written from. `lore stale` lists docs whose sources changed, and a full-scope run updates them.
+**How do I know a doc is current?** Each doc records hashes of the files it was written from. Ask your agent which docs are out of date: it sends the current file hashes to `docs_list`, which lists docs whose sources changed, and a full-scope run updates them.
 
-**Which agents work?** Any MCP client that can run a stdio server and read a skill folder. LORE is tested with Claude Code, Codex and Antigravity.
+**Which agents work?** Any MCP client that can run a stdio server, or reach a Streamable HTTP server, and read a skill folder. LORE is tested with Claude Code, Codex and Antigravity.
+
+**Does the model matter?** Yes, for accuracy. In our answer-keyed benchmarks every tested model covered nearly all contract items, but the most capable model wrote far fewer wrong statements about error paths, transaction scope and recovery steps. Write docs with the strongest model you have, and review error tables before relying on them.
 
 **Where is my data?** In SQLite under `LORE_HOME` (default `~/.lore`), on your machine.
 

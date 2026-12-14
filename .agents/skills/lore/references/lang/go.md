@@ -10,9 +10,9 @@ Read first: `go.mod`, then each `cmd/*/main.go`, then the router groups and the 
 | A registered command; a `main` package under `cmd/` | `observed`, kind 6 |
 | A signature | `observed`. Write `(*T).Method` as `T.Method`. |
 | A non-`nil` `error` return and its condition | `observed`, an error path |
-| A `defer`; a literal query; `Begin`, `Commit` and `Rollback` | `observed` |
+| A `defer`; a literal query; `Begin`, `Commit` and `Rollback`; an `init` registration in a package the `main` you read imports | `observed` |
 | A call through an interface before you read the wiring; a function value | `inferred` |
-| Code behind a build tag; an `init` function | `inferred`: name the tag or the import that runs it |
+| Code behind a build tag; an `init` function whose import you did not find | `inferred`: name the tag or the missing import |
 | The order of goroutines | `needs_runtime` |
 
 ## Traps

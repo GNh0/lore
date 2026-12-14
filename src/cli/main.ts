@@ -1,30 +1,28 @@
 import { readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { z } from 'zod';
 import { assetListSchema, assetPutSchema, maxAssetBytes, parseCheckInput } from '../core/capture.js';
 import { codesPutSchema } from '../core/codes.js';
-import { projectSettings, readConfig, writeConfig } from '../core/config.js';
+import { projectSettings, readConfig } from '../core/config.js';
 import { loreHome, packageVersion, readJson } from '../core/files.js';
 import { historyLimit } from '../core/history.js';
 import { docListSchema, listDocs } from '../core/list.js';
-import { libraryScanSchema } from '../core/libraries.js';
-import { checkDraft, errorText, listPending, Lore, retryPending, saveWithPending, withStore } from '../core/lore.js';
+import { folderManifests } from '../core/libraries.js';
+import { checkDraft, listPending, Lore, retryPending, saveWithPending, withStore } from '../core/lore.js';
 import { docKey, LoreError, parse, saveSchema, segment, text } from '../core/model.js';
 import { schemaPutSchema } from '../core/schema.js';
-import { exportWiki } from '../core/wiki.js';
 import { builtinProfiles, getProfile, loadProfile } from '../core/profile.js';
 import { install } from '../setup/install.js';
 import { SQLiteStore } from '../store/sqlite.js';
 
-const projectSetUsage = 'lore project set <id> [--customer <업체명>] [--module <코드>=<이름> [--module-path <상대 경로>]] [--overview <기존 설정용 개요>] [--concept <키>=<값>]... [--term <원문>=<용어>]... [--tree module|source] [--key-rules <file.json>]';
+const projectSetUsage = 'lore project set <id> [--customer <업체명>] [--module <코드>=<이름> [--module-path <상대 경로>]] [--concept <키>=<값>]... [--term <원문>=<용어>]... [--tree module|source] [--key-rules <file.json>]';
 const help = `사용법:
   lore --version
-  lore mcp
+  lore mcp [--http [--host <주소>] [--port <번호>]]   HTTP는 LORE_MCP_TOKEN으로 Bearer 토큰을 확인합니다
   lore init [프로젝트 ID] (--folder <폴더> | --here) [--profile <id>] [--customer <업체명>]
   lore projects
   ${projectSetUsage}
-  lore map <폴더> <id>
-  lore worker add <이름>
   lore libs scan <폴더> --project <id>
   lore schema import <file.json> --project <id> [--db <name>]
   lore schema unavailable --project <id> --db <name> --reason <메타데이터를 읽지 못한 사유>
@@ -36,7 +34,6 @@ const help = `사용법:
   lore asset list --key <키> [--version <버전>] [--project <id>] [--type <종류>] [--module <모듈>]
   lore brief <키> | get <키> [--project <id>] [--type <종류>] [--module <모듈>]
   lore list [--project <id>] [--type <종류>] [--status <상태>] [--ref <근거 이름>]
-  lore stale <폴더> --project <id>
   lore history [--project <id>] [--target <키>] [--type <종류>] [--limit <건수>]
   lore pending list | pending retry <파일명>
   lore export [--project <id>] [--wiki <폴더>]
@@ -56,9 +53,17 @@ export async function main(args: string[]) {
     return;
   }
   if (command === '--version' && !rest.length) { console.log(packageVersion()); return; }
-  if (command === 'mcp' && !rest.length) {
-    const { serve } = await import('../mcp/server.js');
-    return serve(loreHome());
+  if (command === 'mcp') {
+    const { values: mcp } = parseArgs({ args: rest, options: {
+      http: { type: 'boolean' }, host: { type: 'string' }, port: { type: 'string' } } });
+    const server = await import('../mcp/server.js');
+    if (!mcp.http) {
+      if (mcp.host !== undefined || mcp.port !== undefined) throw new LoreError('--host와 --port는 --http와 함께 씁니다.');
+      return server.serve(loreHome());
+    }
+    const port = Number(mcp.port ?? '8787');
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new LoreError('--port는 0~65535 정수여야 합니다.');
+    return server.serveHttp(loreHome(), { host: mcp.host ?? '127.0.0.1', port, token: process.env.LORE_MCP_TOKEN || undefined });
   }
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
     profile: { type: 'string' }, project: { type: 'string' }, type: { type: 'string' }, key: { type: 'string' },
@@ -68,7 +73,7 @@ export async function main(args: string[]) {
     captures: { type: 'string' }, ledger: { type: 'string' },
     folder: { type: 'string' }, here: { type: 'boolean' }, wiki: { type: 'string' },
     yes: { type: 'boolean' }, purge: { type: 'boolean' }, worker: { type: 'string' }, 'export-root': { type: 'string' },
-    customer: { type: 'string' }, overview: { type: 'string' }, concept: { type: 'string', multiple: true }, term: { type: 'string', multiple: true }, tree: { type: 'string' },
+    customer: { type: 'string' }, concept: { type: 'string', multiple: true }, term: { type: 'string', multiple: true }, tree: { type: 'string' },
     'key-rules': { type: 'string' }, 'module-path': { type: 'string' }, db: { type: 'string' }, reason: { type: 'string' },
   } });
   function syntax(min: number, max = min, allowed: string[] = []) {
@@ -77,7 +82,7 @@ export async function main(args: string[]) {
     }
   }
   const home = loreHome();
-  const config = ['uninstall', 'import', 'pending'].includes(command) ? { store: 'sqlite' as const, folders: [], worker: undefined, export_root: undefined } : readConfig(home);
+  const config = ['uninstall', 'import', 'pending'].includes(command) ? { store: 'sqlite' as const, worker: undefined, export_root: undefined } : readConfig(home);
   const cwd = process.cwd();
   const json = (value: unknown) => console.log(JSON.stringify(value, null, 2));
   const open = () => new SQLiteStore(home);
@@ -93,15 +98,12 @@ export async function main(args: string[]) {
       const id = parse(segment, positionals[0] ?? basename(folder));
       const profile = parse(segment, values.profile ?? 'generic');
       const marker = resolve(folder, '.lore.json');
-      const project = { id, name: id, profile, settings: {} };
-      const settings = projectSettings(project, values.customer);
+      // Reject bad settings before the store is opened, so nothing is created.
+      projectSettings({ id, name: id, profile, settings: {} }, values.customer);
       let created = false;
       try {
         run(lore => lore.store.transaction(() => {
-          const bundle = getProfile(lore.store, profile);
-          if (!lore.store.getProfile(profile)) lore.store.addProfile(bundle);
-          lore.store.addProject({ ...project, settings });
-          writeFileSync(marker, JSON.stringify({ project: id }, null, 2) + '\n', { flag: 'wx' });
+          writeFileSync(marker, lore.initProject(id, profile, values.customer).marker, { flag: 'wx' });
           created = true;
         }));
       } catch (error) {
@@ -116,20 +118,20 @@ export async function main(args: string[]) {
       syntax(0);
       return json(run(lore => lore.store.listProjects()));
     case 'project': {
-      syntax(2, 2, ['customer', 'module', 'module-path', 'overview', 'concept', 'term', 'tree', 'key-rules']);
+      syntax(2, 2, ['customer', 'module', 'module-path', 'concept', 'term', 'tree', 'key-rules']);
       if (positionals[0] !== 'set') throw new LoreError('사용법: ' + projectSetUsage);
       if (Object.keys(values).length === 0) {
-        throw new LoreError('바꿀 항목을 --customer, --module, --overview, --concept, --term, --tree 또는 --key-rules로 지정하세요.');
+        throw new LoreError('바꿀 항목을 --customer, --module, --concept, --term, --tree 또는 --key-rules로 지정하세요.');
       }
       const rules = values['key-rules'] === undefined ? undefined : readJson(resolve(values['key-rules']));
-      return json(run(lore => lore.setProject(parse(segment, positionals[1]), values.customer, values.module, values.overview,
+      return json(run(lore => lore.setProject(parse(segment, positionals[1]), values.customer, values.module,
         values.concept, values['module-path'], rules, values.term, values.tree)));
     }
     case 'libs': {
       syntax(2, 2, ['project']);
       if (positionals[0] !== 'scan') throw new LoreError('사용법: lore libs scan <폴더> --project <id>');
-      const input = parse(libraryScanSchema, { folder: positionals[1], project: values.project });
-      return json(run(lore => lore.scanLibraries(input)));
+      const { project } = parse(z.strictObject({ project: segment }), { project: values.project });
+      return json(run(lore => lore.scanLibraries(project, folderManifests(parse(text, positionals[1])))));
     }
     case 'schema': {
       if (positionals[0] === 'unavailable') {
@@ -148,28 +150,6 @@ export async function main(args: string[]) {
       const project = parse(segment, values.project);
       const input = parse(codesPutSchema, { project, content: readJson(resolve(positionals[1])) });
       return json(run(lore => lore.putCodes(input)));
-    }
-    case 'map': {
-      syntax(2);
-      const folder = resolve(positionals[0]);
-      if (!statSync(folder).isDirectory()) throw new LoreError(`폴더가 아닙니다: ${folder}`);
-      const project = run(lore => lore.project(parse(segment, positionals[1])).id);
-      config.folders = config.folders.filter(item => {
-        const current = resolve(item.folder);
-        return process.platform === 'win32' ? current.toLowerCase() !== folder.toLowerCase() : current !== folder;
-      });
-      config.folders.push({ folder, project });
-      writeConfig(home, config);
-      return json({ project, folder });
-    }
-    case 'worker': {
-      syntax(2);
-      if (positionals[0] !== 'add') throw new LoreError('사용법: lore worker add <이름>');
-      const worker = parse(text, positionals[1]);
-      run(lore => lore.store.addWorker(worker));
-      config.worker = worker;
-      writeConfig(home, config);
-      return json({ worker });
     }
     case 'profile': {
       syntax(1, 2);
@@ -242,13 +222,10 @@ export async function main(args: string[]) {
       throw new LoreError('사용법: lore asset put | asset list. lore --help를 확인하세요.');
     }
     case 'list':
-    case 'stale':
-      if (command === 'list') syntax(0, 0, ['project', 'type', 'status', 'ref']);
-      else syntax(1, 1, ['project']);
+      syntax(0, 0, ['project', 'type', 'status', 'ref']);
       return json(run(lore => listDocs(lore.store, parse(docListSchema, {
-        project: command === 'stale' ? values.project : projectId(lore),
-        type: values.type, status: values.status, ref: values.ref, stale: positionals[0],
-      }), command === 'stale')));
+        project: projectId(lore), type: values.type, status: values.status, ref: values.ref,
+      }))));
     case 'history':
       syntax(0, 0, ['project', 'target', 'type', 'limit']);
       return json(run(lore => lore.history(projectId(lore),
@@ -265,23 +242,8 @@ export async function main(args: string[]) {
     }
     case 'export': {
       syntax(0, 0, ['project', 'wiki']);
-      const result = run(lore => {
-        const project = values.project === undefined ? undefined : lore.project(parse(segment, values.project)).id;
-        const wikiPath = values.wiki !== undefined ? resolve(parse(text, values.wiki))
-          : lore.config.wiki_root && resolve(home, lore.config.wiki_root);
-        const copies = values.wiki === undefined
-          ? lore.store.listDocs(project).map(doc => ({ project: doc.project, key: doc.key, ...lore.exportDoc(doc) }))
-          : undefined;
-        let wiki;
-        if (wikiPath) {
-          try {
-            wiki = { status: '완료' as const, ...exportWiki(lore.store, wikiPath, project, resolve(home, lore.config.export_root ?? 'export')) };
-          } catch (error) {
-            wiki = { status: '대기' as const, path: wikiPath, error: errorText(error) };
-          }
-        }
-        return { copies, wiki };
-      });
+      const result = run(lore => lore.exportAll(values.project === undefined ? undefined : parse(segment, values.project),
+        values.wiki === undefined ? undefined : resolve(parse(text, values.wiki))));
       json(result.wiki ? result : result.copies);
       if (result.wiki?.status === '대기' || result.copies?.some(copy => copy.status === '대기')) process.exitCode = 1;
       return;

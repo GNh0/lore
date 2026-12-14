@@ -3,13 +3,13 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, matchesGlob, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { contains } from './config.js';
-import { localPath, readJson } from './files.js';
+import { localPath } from './files.js';
 import { guardSecrets } from './guard.js';
 import { headingSpan, headings } from './markdown.js';
-import { LoreError, segment, text, type Profile } from './model.js';
+import { LoreError, segment, suppliedFiles, type Profile } from './model.js';
 import type { Library, LibrarySnapshot } from '../store/store.js';
 
-export const libraryScanSchema = z.strictObject({ project: segment, folder: text });
+export const libraryPutSchema = z.strictObject({ project: segment, manifests: suppliedFiles });
 const npmFields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const ignoredFolders = new Set(['.git', '.svn', 'node_modules', 'bin', 'obj']);
 const dotNetAssemblies = ['System', 'Microsoft.CSharp', 'Microsoft.VisualBasic', 'Accessibility',
@@ -59,15 +59,60 @@ function xmlValues(xml: string, name: string) {
   return [...xml.matchAll(pattern)].map(match => decodeXml(match[1]).trim());
 }
 
-function readManifestXml(path: string) {
-  const bytes = readFileSync(path);
+// Where manifests come from: contents an agent read on its own machine, or for the CLI a folder on this one.
+export interface ManifestSource {
+  find(match: (path: string) => boolean): string[];
+  bytes(path: string): Buffer;
+  dllVersion?(manifest: string, hint: string): string | undefined;
+}
+
+export function folderManifests(folder: string): ManifestSource {
+  guardSecrets('', folder);
+  const root = localPath(folder);
+  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new LoreError('[외부 라이브러리] 스캔할 실제 폴더를 지정하세요.');
+  }
+  return {
+    find(match) {
+      const found: string[] = [];
+      const walk = (dir: string) => {
+        let entries;
+        try { entries = readdirSync(dir, { withFileTypes: true }); }
+        catch { throw new LoreError('[외부 라이브러리] 스캔 폴더 또는 하위 폴더의 읽기 권한을 확인하세요.'); }
+        for (const item of entries) {
+          const path = join(dir, item.name);
+          if (item.isDirectory() && !ignoredFolders.has(item.name.toLowerCase())) walk(path);
+          if (!item.isFile()) continue;
+          const rel = relative(root, path).split(sep).join('/');
+          if (match(rel)) found.push(rel);
+        }
+      };
+      walk(root);
+      return found;
+    },
+    bytes: path => readFileSync(join(root, path)),
+    dllVersion: (manifest, hint) => dllVersion(root, join(root, manifest), hint),
+  };
+}
+
+export function suppliedManifests(items: { path: string; content: string }[]): ManifestSource {
+  guardSecrets('', items.map(item => item.path));
+  const contents = new Map(items.filter(item => !item.path.split('/').slice(0, -1).some(part => ignoredFolders.has(part.toLowerCase())))
+    .map(item => [item.path, item.content]));
+  return {
+    find: match => [...contents.keys()].filter(match),
+    bytes: path => Buffer.from(contents.get(path)!, 'utf8'),
+  };
+}
+
+function readManifestXml(bytes: Buffer) {
   return (bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.subarray(2).toString('utf16le')
     : bytes[0] === 0xfe && bytes[1] === 0xff ? bytes.subarray(2).swap16().toString('utf16le')
       : bytes.toString('utf8')).replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/gu, '');
 }
 
-function mavenRefs(path: string) {
-  const xml = readManifestXml(path);
+function mavenRefs(bytes: Buffer) {
+  const xml = readManifestXml(bytes);
   const body = /^\s*(?:<\?xml[^?]*\?>\s*)?<project\b[^>]*>([\s\S]*?)<\/project\s*>\s*$/u.exec(xml)?.[1];
   if (body === undefined) throw new Error('Invalid dependency manifest root.');
   // Read only direct declarations. Managed, plugin and profile dependencies are not direct dependencies.
@@ -87,8 +132,8 @@ function mavenRefs(path: string) {
   return { id, rows };
 }
 
-function xmlRefs(path: string, kind: string) {
-  const xml = readManifestXml(path);
+function xmlRefs(bytes: Buffer, kind: string) {
+  const xml = readManifestXml(bytes);
   const root = kind === 'packages.config' ? 'packages' : 'Project';
   if (!new RegExp('<' + root + '\\b[^>]*(?:/>|>[\\s\\S]*<\\/' + root + '\\s*>)\\s*$', 'iu').test(xml)) {
     throw new Error('Invalid dependency manifest root.');
@@ -168,32 +213,18 @@ function dllVersion(root: string, manifest: string, hint: string): string | unde
   } catch { return undefined; }
 }
 
-export function scanLibraries(folder: string, sources: Profile['dependency_sources']) {
-  const root = localPath(folder);
-  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) {
-    throw new LoreError('[외부 라이브러리] 스캔할 실제 폴더를 지정하세요.');
-  }
-  const portable = (path: string) => relative(root, path).split(sep).join('/');
+export function scanLibraries(source: ManifestSource, sources: Profile['dependency_sources']) {
   const patterns: { file: string; regex?: RegExp; source?: string }[] = sources.map(source => {
     if (typeof source === 'string') return { file: source };
     try { return { ...source, regex: new RegExp(source.pattern, 'gmu') }; }
     catch { throw new LoreError('[외부 라이브러리] 프로필의 행 정규식을 확인하세요.'); }
   });
   const files = new Map<string, typeof patterns>();
-  function walk(dir: string) {
-    let entries;
-    try { entries = readdirSync(dir, { withFileTypes: true }); }
-    catch { throw new LoreError('[외부 라이브러리] 스캔 폴더 또는 하위 폴더의 읽기 권한을 확인하세요.'); }
-    for (const item of entries) {
-      const path = join(dir, item.name);
-      if (item.isDirectory() && !ignoredFolders.has(item.name.toLowerCase())) walk(path);
-      if (!item.isFile()) continue;
-      const rel = portable(path);
-      const matched = patterns.filter(source => matchesGlob(rel, source.file));
-      if (matched.length) files.set(rel, matched);
+  if (patterns.length) {
+    for (const rel of source.find(rel => patterns.some(item => matchesGlob(rel, item.file)))) {
+      files.set(rel, patterns.filter(item => matchesGlob(rel, item.file)));
     }
   }
-  if (patterns.length) walk(root);
   const candidates = [...files.keys()].sort((a, b) => a.localeCompare(b));
   const depth = (path: string) => path.split('/').length;
   const nearest = (paths: string[]) => paths.reduce((min, path) => Math.min(min, depth(path)), Infinity);
@@ -215,7 +246,7 @@ export function scanLibraries(folder: string, sources: Profile['dependency_sourc
     if (!reads.has(path)) {
       guardSecrets('', path);
       try {
-        const value = readJson(join(root, path));
+        const value = JSON.parse(source.bytes(path).toString('utf8').replace(/^\uFEFF/u, '')) as unknown;
         if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid manifest object.');
         reads.set(path, object(value));
         scanned.add(path);
@@ -240,8 +271,7 @@ export function scanLibraries(folder: string, sources: Profile['dependency_sourc
     try {
       if (matching.some(match => !match.regex)) {
         if (kind === 'packages.config' || kind.endsWith('.csproj')) {
-          const path = join(root, location);
-          const manifest = xmlRefs(path, kind);
+          const manifest = xmlRefs(source.bytes(location), kind);
           scanned.add(location);
           if (kind.endsWith('.csproj')) {
             projects.add(basename(location).slice(0, -'.csproj'.length).toLowerCase());
@@ -251,10 +281,10 @@ export function scanLibraries(folder: string, sources: Profile['dependency_sourc
             }
           }
           for (const ref of manifest.rows) {
-            add(ref.name, (ref.hint && dllVersion(root, path, ref.hint)) || ref.version, ref.source);
+            add(ref.name, (ref.hint && source.dllVersion?.(location, ref.hint)) || ref.version, ref.source);
           }
         } else if (kind === 'pom.xml') {
-          const manifest = mavenRefs(join(root, location));
+          const manifest = mavenRefs(source.bytes(location));
           scanned.add(location);
           if (manifest.id) localMaven.add(manifest.id);
           for (const row of manifest.rows) add(row.name, row.version, 'Maven');
@@ -283,7 +313,7 @@ export function scanLibraries(folder: string, sources: Profile['dependency_sourc
         }
       }
       if (matching.some(match => match.regex)) {
-        const content = readFileSync(join(root, location), 'utf8');
+        const content = source.bytes(location).toString('utf8');
         scanned.add(location);
         for (const match of matching) {
           if (!match.regex || !match.source) continue;

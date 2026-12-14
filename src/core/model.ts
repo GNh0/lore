@@ -12,6 +12,17 @@ export const docKey = text.refine(value => {
   return parts.length <= 2 && parts.every(part => part === part.trim() && segment.safeParse(part).success);
 }, '문서 키는 안전한 이름 또는 두 이름을 /로 연결한 형식이어야 합니다.');
 export const sha256 = z.string().regex(/^[a-f0-9]{64}$/u, '소문자 16진수 SHA-256 해시 64자리를 입력하세요.');
+/** A project-relative path the caller read: no drive, no leading slash, no `..`. */
+export const relativePath = text.transform(value => value.replace(/\\/gu, '/').replace(/^\.\//u, ''))
+  .refine(value => !/^[a-z]:/iu.test(value) && !value.startsWith('/') && !value.split('/').includes('..'),
+    '프로젝트 루트 기준 상대 경로를 입력하세요.');
+/** A file hash the caller computed where the source is (sha256sum, Get-FileHash): SHA-256 of the raw bytes. */
+// File contents read where the source is, for a server that cannot open the project folder.
+export const suppliedFiles = z.array(z.strictObject({ path: relativePath, content: z.string().max(4 * 1024 * 1024) })).max(2000)
+  .refine(items => new Set(items.map(item => item.path.toLowerCase())).size === items.length, '같은 경로를 두 번 넘기지 마세요.');
+export const suppliedHashes = z.array(z.strictObject({
+  path: relativePath, hash: z.string().regex(/^[a-fA-F0-9]{64}$/u, 'SHA-256 해시 64자리를 입력하세요.').transform(value => value.toLowerCase()),
+})).max(5000);
 export const keyRule = z.strictObject({ type: segment, file: text.refine(value => value.includes('{key}'), '패턴에 {key}를 포함하세요.'),
   extension: z.string().regex(/^\.[a-z0-9]+$/u, '확장자는 .html처럼 점과 소문자 또는 숫자로 지정하세요.').optional() });
 
@@ -25,29 +36,43 @@ function kebabName(value: string) {
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+|-+$/gu, '');
 }
 
-export function connectionName(value: string) {
-  const words = kebabName(value.replace(/\.(?:sqlite3?|db|json|ya?ml|toml|ini)$/iu, '')).split('-');
+const withoutExtension = (value: string) => value.replace(/\.(?:sqlite3?|db|json|ya?ml|toml|ini)$/iu, '');
+
+function connectionName(value: string, legacy: boolean) {
+  const name = kebabName(withoutExtension(value));
+  if (!legacy) return name;
+  const words = name.split('-');
   while (words.length > 1 && connectionTail.has(words.at(-1)!)) words.pop();
   return words.join('-');
 }
 
 // A database keeps the name its settings spell (case and underscores); only a file extension is dropped.
-function dbName(value: string) {
-  const parts = value.replace(/\.(?:sqlite3?|db|json|ya?ml|toml|ini)$/iu, '')
-    .replace(/[^\p{L}\p{N}\p{M}_.-]+/gu, '-').split(/([-_])/u);
-  while (parts.length > 2 && connectionTail.has(parts.at(-1)!.toLowerCase())) parts.splice(-2);
-  return parts.join('').replace(/^[-_]+|[-_]+$/gu, '');
+function dbName(value: string, legacy: boolean) {
+  let name = withoutExtension(value).replace(/[^\p{L}\p{N}\p{M}_.-]+/gu, '-');
+  if (legacy) {
+    const parts = name.split(/([-_])/u);
+    while (parts.length > 2 && connectionTail.has(parts.at(-1)!.toLowerCase())) parts.splice(-2);
+    name = parts.join('');
+  }
+  return name.replace(/^[-_]+|[-_]+$/gu, '');
 }
 
-export function scopedDocKey(type: string, key: string) {
+export function scopedDocKey(type: string, key: string, legacy = false) {
   const [first, second, extra] = key.split('/');
   if (second === undefined || extra !== undefined) return key;
   if (type === 'connection') {
     const kind = kebabName(first);
-    return kind + '/' + (kind === 'db' ? dbName(second) : connectionName(second));
+    return kind + '/' + (kind === 'db' ? dbName(second, legacy) : connectionName(second, legacy));
   }
-  if (type === 'columns') return dbName(first) + '/' + second.toLowerCase();
+  if (type === 'columns') return dbName(first, legacy) + '/' + second.toLowerCase();
   return key;
+}
+
+export function legacyDocAlias(type: string, key: string) {
+  const canonical = scopedDocKey(type, key);
+  const legacy = scopedDocKey(type, key, true);
+  // An unnormalized stored spelling can be older than either convention. A newly chosen suffix is not an alias.
+  return !sameId(key, canonical) || sameId(canonical, legacy) ? legacy : undefined;
 }
 export const sectionSchema = z.strictObject({
   title: text, question: text, needs: z.array(text), row_evidence: text.optional(), brief: z.boolean().optional(),
@@ -78,14 +103,13 @@ export const profileSchema = z.strictObject({
     sections: z.array(sectionSchema).refine(items => new Set(items.map(item => item.title)).size === items.length, '섹션 제목은 중복될 수 없습니다.'),
     views: z.boolean().optional(), view_heading: viewHeading.optional(),
   })),
-  capture: z.strictObject({ command: text, views: z.literal('auto') }).optional(),
   quality: z.strictObject({
     paragraph_sentences: z.number().int().positive().optional(), bullet_sentences: z.number().int().positive().optional(),
     cell_sentences: z.number().int().positive().optional(),
-    object_sentence_chars: z.number().int().positive().optional(), object_code_spans: z.number().int().nonnegative().optional(),
+    object_sentence_chars: z.number().int().positive().optional(),
   }).optional(),
   concept_map: conceptMapSchema.optional(),
-  key_rules: z.array(keyRule), prompt_regex: z.array(text).optional(),
+  key_rules: z.array(keyRule),
   dependency_sources: z.array(z.union([text, z.strictObject({ file: text, pattern: text, source: text })])),
   framework_assemblies: z.array(text).optional(),
   history_target_types: z.array(segment),
@@ -112,13 +136,10 @@ export const findingSchema = z.strictObject({
   satisfies: z.array(text).optional(),
   reason: text.optional(), open: text.optional(), negative: z.boolean().optional(), searched: text.optional(),
 });
-export const checklistSchema = z.strictObject({
-  section: text, status: z.enum(['answered', 'partial', 'unresolved']), open: z.array(text).default([]),
-});
 const columnSchema = z.strictObject({
   db: segment.optional(), table: text, column: text, label: text,
   values: z.array(z.strictObject({
-    value: z.string().refine(value => value.trim().length > 0, '빈 값을 입력할 수 없습니다.'),
+    value: z.string().refine(value => value === '' || value.trim().length > 0, '공백만 입력할 수 없습니다.'),
     meaning: text, kind: z.enum(['observed', 'inferred']),
   })).optional(),
   evidence: z.array(evidenceSchema),
@@ -132,12 +153,12 @@ const linkSchema = z.strictObject({
   evidence: z.array(evidenceSchema).min(1, '연결을 읽은 위치를 근거로 한 건 이상 입력하세요.'),
 });
 export const ledgerSchema = z.strictObject({
-  scope: scopeSchema, findings: z.array(findingSchema), checklist: z.array(checklistSchema),
+  scope: scopeSchema, findings: z.array(findingSchema),
   columns: z.array(columnSchema).optional(), links: z.array(linkSchema).optional(),
 });
 export const ledgerPatchSchema = z.strictObject({
   sections: z.array(text), scope: patchScopeSchema.optional(),
-  findings: z.array(findingSchema).default([]), checklist: z.array(checklistSchema).default([]),
+  findings: z.array(findingSchema).default([]),
   columns: z.array(columnSchema).optional(), links: z.array(linkSchema).optional(),
 }).refine(patch => patch.sections.length > 0 || !!patch.columns?.length || !!patch.links?.length, {
   path: ['sections'], message: '갱신할 섹션 또는 컬럼 또는 연결을 지정하세요.',
@@ -215,6 +236,14 @@ function formatIssue(issue: z.core.$ZodIssue): string {
     return '입력 형식을 확인하세요. 필요한 형식: ' + (expected || '해당 필드에 정의된 형식 중 하나') + '.';
   }
   return /[가-힣]/u.test(issue.message) ? issue.message : '입력 형식과 값을 확인하세요.';
+}
+
+// 0.3 ledgers carried an agent-written `checklist`. Section state now comes from findings alone,
+// so stored ledgers, profile examples and pending files drop it on read; new writes reject it.
+export function withoutChecklist(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const { checklist: _retired, ...rest } = value as Record<string, unknown>;
+  return rest;
 }
 
 export function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {

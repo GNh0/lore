@@ -10,7 +10,7 @@ LORE is an MCP server and CLI that stores, per component (screen, routine, API, 
 - Tools check only the **form** of the ledger. Never build anything that checks **truth**: quote matching, or judging whether evidence is genuine or fresh.
 - Accept a save with open findings. Do not reject it; show it through the section status (`answered`, `partial`, `unresolved`), the doc status (`완료`, `부분`, `미완`, `근거없음`) and the open count.
 - Profiles are declarative only: `profile.json`, template Markdown and `guide.md`. No executable code, scripts, or behavior beyond patterns in a profile.
-- The core never connects to a project's DB and never interprets source. The agent passes in what it read. The core reads files in two cases only: it hashes the evidence file at a path it is given, and the library scan reads dependency manifests and local DLL version metadata.
+- The core never connects to a project's DB and never interprets source. The agent passes in what it read: paths, hashes and contents. MCP tools never read files on the server PC, so a local and a remote server behave the same. The one source read is the CLI `lore libs scan <folder>`: it collects profile-matched dependency manifests and local DLL version metadata from a folder the user names.
 
 ## Architecture
 

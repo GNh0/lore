@@ -14,10 +14,11 @@ import { builtinProfile } from '../src/core/profile.js';
 import { parse, type HistoryInput, type SaveInput } from '../src/core/model.js';
 import { SQLiteStore } from '../src/store/sqlite.js';
 import type { DocHead, Store } from '../src/store/store.js';
+import { hashesOf } from './source.js';
 import { testTempDir } from './temp-dir.js';
 
 const project = 'shop-web@acme';
-const config: Config = { store: 'sqlite', worker: '기록 작업자', folders: [] };
+const config: Config = { store: 'sqlite', worker: '기록 작업자' };
 const target = { type: 'component', key: 'OrderForm' };
 const doc: SaveInput = { project, ...target, module: 'orders', initial: true,
   content: '# OrderForm 주문\r\n\r\n## 개요\r\n새 주문을 입력한다. \r\n## 입력\r\n주문 번호를 받습니다.\r\n## 동작\r\n주문 내역을 반환한다.\r\n'
@@ -57,7 +58,6 @@ test('SQLite 왕복: 등록 → import → 이력 → 부분 장부로 v2 → br
       sections: ['동작'], scope: { files: [], inputs: [], not_read: [] },
       findings: [{ id: 'F1', section: '동작', claim: '주문 내역을 반환한다', kind: 'observed',
         evidence: [{ type: 'data_flow', ref: 'orders/OrderForm.ts', where: '주문 내역 반환' }] }],
-      checklist: [{ section: '동작', status: 'answered', open: [] }],
     },
   });
   assert.equal(next.version, 2);
@@ -125,7 +125,7 @@ test('SQLite: 이전 프로필로 저장한 문서는 당시 필수 섹션으로
   });
 });
 
-test('사본 실패는 outbox에 대기하고 DB 원본에서 재생성한다', () => {
+test('사본 실패는 대기로 알리고 DB 원본에서 재생성한다', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-outbox-'));
   const export_file = join(temp.path, 'file');
   writeFileSync(export_file, '사본을 막을 파일');
@@ -133,16 +133,8 @@ test('사본 실패는 outbox에 대기하고 DB 원본에서 재생성한다', 
   withStore(open, store => store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} }));
   const saved = saveWithPending(open, temp.path, { ...config, export_root: export_file }, doc, true);
   assert.equal(saved.export.status, '대기');
-  const query = () => {
-    const db = new DatabaseSync(join(temp.path, 'store.db'), { readOnly: true });
-    try { return db.prepare('SELECT STATE, TRY_COUNT FROM EXPORT_OUTBOX').get(); }
-    finally { db.close(); }
-  };
-  assert.equal(query()?.STATE, 'pending');
   const copy = withStore(open, store => new Lore(store, temp.path, config).exportDoc(saved));
   assert.equal(copy.status, '완료');
-  assert.equal(query()?.TRY_COUNT, 2);
-  assert.equal(query()?.STATE, 'done');
   assert.equal(hash(readFileSync(copy.path)), saved.hash);
 });
 
@@ -267,7 +259,7 @@ test('뷰: 이미지 바로 아래 번호 표와 첫 뷰 공통 도구 모음, �
     + '## 주문 탭\n\n' + common + '### 동작\n\n' + header + '| ① | 선택 | 주문을 선택합니다. | |\n\n'
     + '### 목록\n\n' + header + '| ② | 목록 | 주문을 표시합니다. | |\n\n'
     + '## 배송 탭\n\n![예정 이미지](placeholder.svg)\n\n### 동작\n\n' + header + '\n### 목록\n\n' + header + '| ⑥ | 목록 | 배송을 표시합니다. | |\n';
-  const ledger = { scope: { files: [], inputs: [], not_read: [] }, findings: [], checklist: [] };
+  const ledger = { scope: { files: [], inputs: [], not_read: [] }, findings: [] };
   const saved = run(lore => lore.save({ ...loc, initial: true, content, ledger }));
   assert.deepEqual(saved.sections.map(section => section.section), [...checklist.sections.map(section => section.id), '주문 탭 / 공통 도구 모음']);
   const image = Buffer.from('<svg><rect width="10" height="10"/></svg>').toString('base64');
@@ -324,7 +316,7 @@ test('뷰: 이미지 바로 아래 번호 표와 첫 뷰 공통 도구 모음, �
     sections: ['주문 탭 / 목록'], findings: [{
       id: 'F1', section: '주문 탭 / 목록', claim: '조회 결과를 표시합니다.', kind: 'observed' as const,
       evidence: [{ type: 'binding', ref: 'OrderForm.layout', where: 'OrderList' }],
-    }], checklist: [],
+    }],
   } };
   assert.throws(() => run(lore => lore.save({ ...update, content: updated.replace('| ② | 목록', '| 2번 | 목록') })), /원형 번호/u);
   const next = run(lore => lore.save({ ...update, content: updated + '\n## 수정 이력\n출고할 주문의 상태를 표시합니다. (이력 #1)\n' }));
@@ -370,18 +362,17 @@ test('HISTORY_TARGET·DOC_SECTION_STATUS 불변 트리거, WAL 모드, 중첩 SA
   // 중첩 transaction() SAVEPOINT 롤백/커밋 확인
   withStore(open, store => {
     store.transaction(() => {
-      store.addWorker('외부작업자');
+      store.addProject({ id: 'outer-tx', name: 'outer', profile: 'generic', settings: {} });
       assert.throws(() => store.transaction(() => {
-        store.addWorker('내부롤백작업자');
+        store.addProject({ id: 'inner-tx', name: 'inner', profile: 'generic', settings: {} });
         throw new Error('inner fail');
       }), /inner fail/u);
     });
   });
-  const checkDb = new DatabaseSync(join(temp.path, 'store.db'), { readOnly: true });
-  try {
-    const workers = checkDb.prepare('SELECT WORKER_NAME FROM WORKER ORDER BY WORKER_NAME').all().map(r => r.WORKER_NAME);
-    assert.deepEqual(workers, ['외부작업자']);
-  } finally { checkDb.close(); }
+  withStore(open, store => {
+    const ids = store.listProjects().map(item => item.id);
+    assert.ok(ids.includes('outer-tx') && !ids.includes('inner-tx'), ids.join(','));
+  });
 
   // 한 연결이 BEGIN IMMEDIATE 잠금을 잡은 상태에서 다른 연결(Worker)이 addHistory를 시도해 실제 경쟁·직렬화 검증
   const lockDb = new DatabaseSync(join(temp.path, 'store.db'));
@@ -477,7 +468,7 @@ test('현재 SQLite 저장소를 열 때 누락된 불변 트리거를 복구합
   } finally { verifyDb.close(); }
 });
 
-test('exportDoc 사본 쓰기 중 머리 버전이 바뀌면 markExport에서 pending으로 남긴다', () => {
+test('exportDoc 사본 쓰기 중 머리 버전이 바뀌면 대기로 알린다', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-export-race-'));
   const open = () => new SQLiteStore(temp.path);
   const run = <T>(work: (lore: Lore) => T) => withStore(open, store => work(new Lore(store, temp.path, config)));
@@ -485,7 +476,7 @@ test('exportDoc 사본 쓰기 중 머리 버전이 바뀌면 markExport에서 pe
   const v1 = saveWithPending(open, temp.path, config, doc, true);
   const hist = run(lore => lore.addHistory(event));
 
-  // v1 사본을 쓰는 도중(디스크 쓰기 직후 ~ markExport 트랜잭션 진입 직전) 다른 프로세스가 v2를 저장·내보내기 완료한 상황 재현
+  // v1 사본을 쓰는 도중(디스크 쓰기 직후 ~ 머리 버전 확인 직전) 다른 프로세스가 v2를 저장·내보내기 완료한 상황 재현
   let raced = false;
   const baseStore = open();
   try {
@@ -497,7 +488,7 @@ test('exportDoc 사본 쓰기 중 머리 버전이 바뀌면 markExport에서 pe
             const v2 = saveWithPending(open, temp.path, config, {
               ...doc, initial: false, base_hash: v1.hash, history_id: hist.history_id,
               content: v1.content + '\n(2026-12-01 변경, 이력 #1)\n',
-              ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [], checklist: [] },
+              ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [] },
             });
             assert.equal(v2.version, 2);
             assert.equal(v2.export.status, '완료');
@@ -512,12 +503,6 @@ test('exportDoc 사본 쓰기 중 머리 버전이 바뀌면 markExport에서 pe
     baseStore.close();
   }
 
-  const outboxDb = new DatabaseSync(join(temp.path, 'store.db'), { readOnly: true });
-  try {
-    const rows = outboxDb.prepare('SELECT VERSION_NO, STATE FROM EXPORT_OUTBOX ORDER BY VERSION_NO').all() as { VERSION_NO: number; STATE: string }[];
-    assert.equal(rows.find(row => row.VERSION_NO === 1)?.STATE, 'pending');
-    assert.equal(rows.find(row => row.VERSION_NO === 2)?.STATE, 'pending');
-  } finally { outboxDb.close(); }
 });
 
 test('소문자 이력 대상이 대소문자 다른 문서의 brief·save와 매칭', () => {
@@ -537,7 +522,7 @@ test('소문자 이력 대상이 대소문자 다른 문서의 brief·save와 �
   const updated = saveWithPending(open, temp.path, config, {
     ...doc, initial: false, base_hash: first.hash, history_id: h1.history_id,
     content: first.content + '(변경, 이력 #1)\n',
-    ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [], checklist: [] },
+    ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [] },
   });
   assert.equal(updated.version, 2);
   assert.ok(h2.hist_no === 2);
@@ -604,11 +589,10 @@ test('오염된 DB 행 및 심볼릭/정션 사본 폴더에 대한 exportDoc �
       scope: { files: [{ path: 'orders/OrderForm.ts', hash: hash('export const order = 1;') }], inputs: [], not_read: [] },
       findings: [{ id: 'F1', section: '동작', claim: '주문 처리', kind: 'observed',
         evidence: [{ type: 'data_flow', ref: 'orders/OrderForm.ts', where: 'order' }] }],
-      checklist: [],
     },
   });
-  const reusedFromSubdir = run(lore => lore.ledger({ project, type: 'component', key: 'OrderForm' }, join(ws, 'orders'), ['OrderForm.ts'], []));
-  assert.equal(reusedFromSubdir.ledger?.findings[0].reusable, true);
+  const reused = run(lore => lore.ledger({ project, type: 'component', key: 'OrderForm' }, [], false, undefined, hashesOf(ws, ['orders/OrderForm.ts'])));
+  assert.equal(reused.ledger?.findings[0].reusable, true);
   assert.ok(v2.version === 2);
 });
 
@@ -627,7 +611,7 @@ test('문서 생성 전 같은 키의 이력은 모듈별로 저장하고 서로
     const second = lore.save({ ...doc, ...b }, true);
     assert.equal(lore.brief({ project, ...a }).history_since_update, 1);
     assert.equal(lore.brief({ project, ...b }).history_since_update, 0);
-    const ledger = { scope: { files: [], inputs: [], not_read: [] }, findings: [], checklist: [] };
+    const ledger = { scope: { files: [], inputs: [], not_read: [] }, findings: [] };
     const update = { ...doc, ...b, initial: false, ledger, base_hash: second.hash, history_id: open.history_id,
       content: second.content + '\n이력 #2\n' };
     assert.throws(() => lore.save(update), /이 문서.*없습니다/u);
@@ -650,7 +634,7 @@ test('SQLite 4 이관: 기존 근거 인덱스를 보완하고 모듈이 없는 
       + " VALUES (1, 1, ?, ?, 1, '2026-11-01T00:00:00.000Z', 'worker')").run(doc.content, hash(doc.content));
     const evidence = [{ type: 'source', ref: 'OrderHead', where: '조회 분기' }];
     legacy.prepare("INSERT INTO DOC_LEDGER (DOC_ID, VERSION_NO, LEDGER, FINDING_COUNT) VALUES (1, 1, ?, 0)").run(JSON.stringify({
-      scope: { files: [], inputs: [], not_read: [] }, findings: [], checklist: [],
+      scope: { files: [], inputs: [], not_read: [] }, findings: [],
       columns: [{ table: 'OrderHead', column: 'QTY', label: '수량', evidence }],
     }));
     legacy.prepare("INSERT INTO HISTORY (HISTORY_ID, PROJECT_ID, HIST_NO, WORKER, WORKED_AT, KIND, WHAT, WHY, FILES, RECORDED_AT, FINGERPRINT)"

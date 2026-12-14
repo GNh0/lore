@@ -1,5 +1,4 @@
-import { isOpen } from './ledger.js';
-import { evidenceRows, headingSpan, markdownLines, parseMarkdown, visibleHeadings, type Heading } from './markdown.js';
+import { evidenceRows, headingSpan, markdownLines, markerProse, parseMarkdown, visibleHeadings, type Heading } from './markdown.js';
 import { containsSecret, LoreError, type Finding, type Ledger, type SaveInput, type Section } from './model.js';
 import type { SchemaSnapshot } from './schema.js';
 import type { CodesSnapshot } from './codes.js';
@@ -168,8 +167,7 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
     for (const heading of headings.filter(item => item.level === 2 && item.title === '공통 컬럼')) {
       visibleLines.fill('', heading.index, headingSpan(headings, heading, visibleLines.length).end);
     }
-    if (ledger) ledger = { ...ledger, findings: ledger.findings.filter(item => item.section !== '공통 컬럼'),
-      checklist: ledger.checklist.filter(item => item.section !== '공통 컬럼') };
+    if (ledger) ledger = { ...ledger, findings: ledger.findings.filter(item => item.section !== '공통 컬럼') };
   }
   const allHeadings = visibleHeadings(visibleLines);
   const requiredHeadings = sections.map(section => {
@@ -195,7 +193,6 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
   const sectionNames = new Set(sectionsByTitle.keys());
   const allowedKinds = new Set(['tool', 'runtime', 'human', ...sections.flatMap(item => [...item.needs, ...(item.optional_needs ?? [])])]);
   const findingsById = new Map<string, Finding>();
-  const checklistSeen = new Set<string>();
   const issues: Issue[] = [];
   for (const finding of ledger?.findings ?? []) {
     const { section, evidence, kind, id, row } = finding;
@@ -233,22 +230,6 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
       issues.push({ section, reason: `행/결론 ${label}: '${completion[0]}'에는 runtime 근거가 필요합니다.` });
     }
   }
-  for (const item of ledger?.checklist ?? []) {
-    if (!sectionNames.has(item.section)) fail(item.section, '프로필에 정의되지 않은 섹션입니다.');
-    if (checklistSeen.has(item.section)) fail(item.section, '장부 체크리스트의 섹션이 중복됩니다.');
-    checklistSeen.add(item.section);
-    for (const openId of item.open) {
-      const referenced = findingsById.get(openId);
-      if (!referenced) fail(item.section, `checklist.open이 참조하는 결론 ID가 장부에 없습니다: '${openId}'가 지정되었습니다.`, openId);
-      if (referenced.section !== item.section) {
-        fail(item.section, `checklist.open의 '${openId}'는 다른 섹션 '${referenced.section}'의 결론입니다.`, openId);
-      }
-      if (!isOpen(referenced)) {
-        fail(item.section, `checklist.open에서 확인된 결론 '${openId}' (kind='${referenced.kind}')를 빼세요.`, openId);
-      }
-    }
-  }
-
   const ownedLines = new Set<number>();
   const rawLines = content.split('\n');
   for (const { section: { title, row_evidence }, heading } of requiredHeadings) {
@@ -258,7 +239,7 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
     ownedLines.add(heading.index);
     for (let lineIndex = span.start; lineIndex < span.end; lineIndex++) ownedLines.add(lineIndex);
     const prose = visibleLines.slice(span.start, span.end)
-      .map((line, index) => nested.some(child => index + span.start >= child.start && index + span.start < child.end) ? '' : line);
+      .map((line, index) => nested.some(child => index + span.start >= child.start && index + span.start < child.end) ? '' : markerProse(line));
     const findings = ledger?.findings.filter(item => item.section === title) ?? [];
     for (const [kind, marker] of Object.entries(markers) as [keyof typeof markers, string][]) {
       const ids = findings.filter(item => item.kind === kind || item.also === kind).map(item => item.id);
@@ -282,6 +263,7 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
       if (!table.found) issues.push({ section: title, reason: `필수 표 '${row_evidence}'가 없습니다.` });
       for (const row of table.rows) {
         const rowKey = row.key.replace(/`/gu, '').trim();
+        const statement = markerProse(row.text);
         const rowLabel = rowKey || '빈 행';
         const rowFindings = findings.filter(item => item.row?.replace(/`/gu, '').trim() === rowKey);
         if (!rowFindings.length) {
@@ -290,7 +272,7 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
         }
         for (const [kind, marker] of Object.entries(markers) as [keyof typeof markers, string][]) {
           const findingNeedsMarker = rowFindings.some(item => item.kind === kind || item.also === kind);
-          const rowHasMarker = row.text.includes(marker);
+          const rowHasMarker = statement.includes(marker);
           if (findingNeedsMarker && !rowHasMarker) {
             issues.push({ section: title, reason: `행/결론 ${rowLabel}: ${kind} 결론에 대응하는 표 행에 '${marker}'를 적으세요.` });
           }
@@ -308,6 +290,7 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
   const sectionStarts = new Set(requiredHeadings.map(({ heading }) => heading.index));
   const hasRuntime = ledger?.findings.some(item => item.evidence.some(evidence => evidence.type === 'runtime'));
   for (let lineIndex = 0; lineIndex < visibleLines.length; lineIndex++) {
+    const statement = markerProse(visibleLines[lineIndex]);
     const headingTitle = headingByLine.get(lineIndex);
     if (headingTitle !== undefined) {
       activeOwner = headingTitle;
@@ -315,13 +298,13 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
     } else {
       if (ownedLines.has(lineIndex)) continue;
       for (const marker of Object.values(markers)) {
-        if (visibleLines[lineIndex].includes(marker)) {
+        if (statement.includes(marker)) {
           issues.push({ section: activeOwner, line: lineIndex + 1, reason: `장부에 기록할 수 없는 프로필 밖 섹션에는 '${marker}'를 쓸 수 없습니다.` });
         }
       }
     }
-    const marker = invalidExecutionMarker.exec(visibleLines[lineIndex]);
-    const completion = !hasRuntime && executed.exec(visibleLines[lineIndex]);
+    const marker = invalidExecutionMarker.exec(statement);
+    const completion = !hasRuntime && executed.exec(statement);
     if (marker && hasRuntime) issues.push({ section: activeOwner, line: lineIndex + 1, reason: '실행을 확인한 사실은 표기 없이 문장으로 적으세요.' });
     if (completion) issues.push({ section: activeOwner, line: lineIndex + 1, reason: `본문의 '${completion[0]}'에는 runtime 근거가 필요합니다.` });
   }

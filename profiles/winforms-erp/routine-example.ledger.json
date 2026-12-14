@@ -47,32 +47,5 @@
         { "type": "write_target", "ref": "usp_SHIP_REQUEST_SAVE", "where": "Header and line writes" }
       ]
     }
-  ],
-  "checklist": [
-    {
-      "section": "개요",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "분기",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "검사와 오류",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "쓰기 대상",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "변경 이력",
-      "status": "answered",
-      "open": []
-    }
   ]
 }

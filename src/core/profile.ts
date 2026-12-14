@@ -3,6 +3,19 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalize, readJson } from './files.js';
 import { LoreError, parse, profileSchema, sameId, segment, type DocType, type ProfileBundle } from './model.js';
+
+// Keys 0.3 profiles could carry that nothing ever read. Dropped on load so older profile folders still load.
+const retiredKeys = ['capture', 'prompt_regex'];
+function withoutRetiredKeys(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const body: Record<string, unknown> = Object.fromEntries(Object.entries(value).filter(([key]) => !retiredKeys.includes(key)));
+  // object_code_spans only tuned the removed object_density warning.
+  if (body.quality && typeof body.quality === 'object' && !Array.isArray(body.quality)) {
+    const { object_code_spans: _retired, ...quality } = body.quality as Record<string, unknown>;
+    body.quality = quality;
+  }
+  return body;
+}
 import type { Store } from '../store/store.js';
 
 const profilesRoot = fileURLToPath(new URL('../../../profiles/', import.meta.url));
@@ -19,7 +32,15 @@ function regular(folder: string, ...parts: string[]) {
 }
 
 export function loadProfile(folder: string): ProfileBundle {
-  const body = parse(profileSchema, readJson(regular(folder, 'profile.json')));
+  const bundle = withGeneric(readProfile(folder));
+  for (const rule of bundle.body.key_rules) {
+    if (!Object.hasOwn(bundle.body.doc_types, rule.type)) throw new LoreError(`key_rules: 정의되지 않은 문서 종류입니다: ${rule.type}`);
+  }
+  return bundle;
+}
+
+function readProfile(folder: string): ProfileBundle {
+  const body = parse(profileSchema, withoutRetiredKeys(readJson(regular(folder, 'profile.json'))));
   const files: Record<string, string> = { 'guide.md': readFileSync(regular(folder, 'guide.md'), 'utf8') };
   const readExample = (root: string, name: string) => {
     files[name] = readFileSync(regular(root, name), 'utf8');
@@ -37,24 +58,29 @@ export function loadProfile(folder: string): ProfileBundle {
     if (item.view_template) files[`templates/${item.view_template}`] = readFileSync(regular(folder, 'templates', item.view_template), 'utf8');
     if (item.example) readExample(folder, item.example);
   }
-  const shared = ['columns', 'connection', 'project', ...(body.id === 'web-app' ? ['routine'] : [])]
-    .filter(name => !Object.hasOwn(body.doc_types, name));
-  if (shared.length && body.id !== 'generic' && builtinProfiles.includes(body.id)) {
-    const baseFolder = join(profilesRoot, 'generic');
-    const base = parse(profileSchema, readJson(regular(baseFolder, 'profile.json')));
-    for (const name of shared) {
-      const type = base.doc_types[name];
-      body.doc_types[name] = type;
-      files[`templates/${type.template}`] = readFileSync(regular(baseFolder, 'templates', type.template), 'utf8');
-      if (type.example) readExample(baseFolder, type.example);
-      if (!body.routes.some(route => route.target === name)) {
-        body.routes.push(...base.routes.filter(route => route.target === name));
-      }
+  return { body, files };
+}
+
+// One rule for every profile but generic: a doc type named here that the profile leaves out comes from generic,
+// with its template, example and routes. History may then target it, and the targets that are not doc types.
+const inherited = ['project', 'connection', 'columns', 'routine'];
+function withGeneric(bundle: ProfileBundle): ProfileBundle {
+  if (bundle.body.id === 'generic') return bundle;
+  const names = inherited.filter(name => !Object.hasOwn(bundle.body.doc_types, name));
+  if (!names.length) return bundle;
+  const generic = readProfile(join(profilesRoot, 'generic'));
+  const body = structuredClone(bundle.body);
+  const files = { ...bundle.files };
+  for (const name of names) {
+    const type = generic.body.doc_types[name];
+    body.doc_types[name] = type;
+    for (const file of [`templates/${type.template}`, ...(type.example ? [type.example, type.example.replace(/\.md$/u, '.ledger.json')] : [])]) {
+      if (generic.files[file] !== undefined) files[file] = generic.files[file];
     }
+    if (!body.routes.some(route => route.target === name)) body.routes.push(...generic.body.routes.filter(route => route.target === name));
   }
-  for (const rule of body.key_rules) {
-    if (!Object.hasOwn(body.doc_types, rule.type)) throw new LoreError(`key_rules: 정의되지 않은 문서 종류입니다: ${rule.type}`);
-  }
+  const targets = generic.body.history_target_types.filter(name => names.includes(name) || !Object.hasOwn(generic.body.doc_types, name));
+  body.history_target_types = [...new Set([...body.history_target_types, ...targets])];
   return { body, files };
 }
 
@@ -64,16 +90,7 @@ export function getProfile(store: Store, id: string): ProfileBundle {
   if (builtin) {
     if (!stored || builtin.body.version > stored.body.version) return builtin;
   }
-  if (stored) {
-    if (Object.hasOwn(stored.body.doc_types, 'project')) return stored;
-    const fallback = builtinProfile('generic')!;
-    return {
-      body: { ...stored.body, doc_types: { ...stored.body.doc_types, project: fallback.body.doc_types.project },
-        routes: [...stored.body.routes, ...fallback.body.routes.filter(route => route.target === 'project')],
-        history_target_types: [...new Set([...stored.body.history_target_types, 'project', 'library'])] },
-      files: { ...stored.files, 'templates/project.md': fallback.files['templates/project.md'] },
-    };
-  }
+  if (stored) return withGeneric(stored);
   throw new LoreError(`등록되지 않은 프로필입니다: ${id}`);
 }
 

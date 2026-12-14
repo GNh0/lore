@@ -103,8 +103,7 @@ profiles/<id>/
 | `framework_assemblies[]` | 라이브러리 표에서 뺄 기본 어셈블리 이름 |
 | `history_target_types[]` | 이력 대상으로 쓸 수 있는 종류 |
 | `concept_map` | 개념 8개(`entry`, `action`, `input`, `output`, `collection`, `persistence`, `view`, `error`)가 그 스택에서 어떤 소스 구조인지 적습니다. `generic`은 모두 `null`입니다. 옛 키 `screen`, `list`, `save_path`는 `entry`, `collection`, `persistence`로 읽습니다. |
-| `quality` | 문단·목록·표 셀의 문장 수와 객체 밀도 경고 기준 |
-| `capture` | 선택적 캡처 안내(`command`, `views: "auto"`). LORE는 실행하지 않고 체크리스트에 보여 줍니다. |
+| `quality` | 문단·목록·표 셀의 문장 수 경고 기준 |
 | `example` | 뷰 문서의 기본 예시 파일 |
 
 고정 키를 쓰는 문서 종류는 셋입니다.
@@ -176,7 +175,7 @@ profiles/<id>/
 
 ## 5. 근거 장부
 
-장부는 문서 버전마다 하나인 JSON이며 `scope`, `findings`, `checklist`와 선택 항목 `columns`, `links`로 이루어집니다. 필드별 규칙과 완성 예시는 [스킬의 ledger 참조](../.agents/skills/lore/references/ledger.md)에 있습니다.
+장부는 문서 버전마다 하나인 JSON이며 `scope`, `findings`와 선택 항목 `columns`, `links`로 이루어집니다. 필드별 규칙과 완성 예시는 [스킬의 ledger 참조](../.agents/skills/lore/references/ledger.md)에 있습니다.
 
 | 종류 | 본문 표기 | 장부 조건 |
 |---|---|---|
@@ -185,13 +184,13 @@ profiles/<id>/
 | `unknown` | `(확인 필요)` | `open`: 무엇을 어디서 확인할지 |
 | `needs_runtime` | `(실행 확인 필요)` | `open`: 실행할 동작 |
 
-- **범위**: `scope.files`는 원본 바이트 해시, `scope.inputs`는 정규화한 텍스트 해시, `scope.not_read`는 읽지 못한 범위입니다. `docs_ledger_get`의 `scope_only: true`가 해시를 계산합니다.
+- **범위**: `scope.files`는 원본 바이트 해시, `scope.inputs`는 정규화한 텍스트 해시, `scope.not_read`는 읽지 못한 범위입니다. 파일 해시는 에이전트가 계산해 `hashes`로 보내고, 루틴 본문은 `inputs`로 보내면 서버가 정규화해 해시합니다. `docs_ledger_get`의 `scope_only: true`가 둘을 모아 `scope`를 만들어 줍니다.
 - **근거 유형**: 그 문서 종류의 `needs`·`optional_needs` 이름과 공통 유형 `tool`, `runtime`, `human`입니다.
 - **부정 결론**: `negative: true`와 확인한 범위 `searched`가 필요합니다.
 - **대체 근거**: `satisfies`는 부정 결론이나 `tool`·`human` 근거가 있는 결론이 그 섹션의 `needs`를 대신 채울 때 씁니다.
 - **사람 답변**: `(확인 필요)`에 사용자가 답하면 `human` 근거의 `observed` 결론으로 바꿉니다.
-- **재사용**: `docs_ledger_get`에 현재 파일과 루틴 본문을 주면 결론마다 `reusable`을 돌려줍니다. 근거 해시가 하나라도 바뀌면 재사용할 수 없습니다.
-- **부분 갱신**: `ledger_patch`는 `sections`에 적은 섹션의 결론과 체크리스트를 통째로 바꿉니다. `columns`는 같은 DB·테이블·컬럼을, `links`는 같은 양 끝을 바꿉니다. 지울 때는 전체 `ledger`를 보냅니다.
+- **재사용**: `docs_ledger_get`에 현재 파일 해시와 루틴 본문을 주면 결론마다 `reusable`을 돌려줍니다. 근거 해시가 하나라도 바뀌면 재사용할 수 없습니다.
+- **부분 갱신**: `ledger_patch`는 `sections`에 적은 섹션의 결론을 통째로 바꿉니다. `columns`는 같은 DB·테이블·컬럼을, `links`는 같은 양 끝을 바꿉니다. 지울 때는 전체 `ledger`를 보냅니다.
 - **컬럼**: `columns`에는 구성요소가 읽거나 쓰는 컬럼의 라벨과, 쓰거나 조건으로 거는 코드값의 뜻을 적습니다. 뜻은 문서별로 보관하고 합치지 않습니다. `column: "*"`는 테이블 자체의 설명입니다.
 - **연결**: `links`는 아래 종류의 끝점을 잇습니다. 값 규칙은 `via`에 적고, 연결마다 근거가 1건 이상 필요합니다.
 
@@ -232,7 +231,7 @@ profiles/<id>/
 
 | 스냅샷 | 입력 | 변경 이력 |
 |---|---|---|
-| 외부 라이브러리 | `docs_libs_scan({project, folder})`가 프로필의 `dependency_sources`에 맞는 매니페스트를 읽습니다. | 같은 이름·출처·파일의 확인된 버전이 달라지면 `library/외부 라이브러리` 1건 |
+| 외부 라이브러리 | `docs_libs_put({project, manifests})`가 에이전트가 보낸 매니페스트(`{path, content}`) 중 프로필의 `dependency_sources`에 맞는 것을 읽습니다. CLI `lore libs scan <폴더> --project <id>`는 폴더에서 매니페스트를 모아 같은 일을 합니다. | 같은 이름·출처·파일의 확인된 버전이 달라지면 `library/외부 라이브러리` 1건 |
 | DB 스키마 | `lore-schema/1`: 테이블, 컬럼(`name`, `type`, `nullable`, `pk`, `description`), 선택 인덱스(`clustered`는 선택) | 테이블별 1건(추가·삭제·컬럼·인덱스·설명 변경) |
 | 코드 마스터 | `lore-codes/1`: 그룹(`id`, `name`)과 코드(`value`, `name`) | 그룹별 1건(추가·삭제·이름·값 변경) |
 
@@ -244,7 +243,7 @@ profiles/<id>/
 - 같은 저장소 안의 패키지는 표에서 뺍니다. 스캔한 매니페스트가 선언한 패키지 이름과 `Cargo.toml`의 경로 의존성이 해당합니다.
 - 스키마 스냅샷의 내용은 에이전트가 DB 메타데이터를 내보내거나 소스의 스키마 선언(DDL, 마이그레이션, ORM 선언)을 읽어 만듭니다.
 - `.csproj`가 다른 종류의 매니페스트보다 깊은 폴더에만 있으면 라이브러리 표에 대상 프레임워크 줄을 넣지 않습니다.
-- 스캔 응답의 `manifests`는 읽은 매니페스트의 경로 목록입니다. 장부의 `library_snapshot` 근거가 이 경로를 `ref`로 씁니다.
+- 저장 응답의 `manifests`는 읽은 매니페스트의 경로 목록입니다. 장부의 `library_snapshot` 근거가 이 경로를 `ref`로 씁니다.
 - `project` 문서의 `<!-- lore:libraries -->` 블록은 최신 스캔으로 LORE가 다시 씁니다. 블록이 바뀌면 문서 버전과 사본만 갱신합니다.
 - 스키마는 DB 이름별로 비교합니다. 이름 없이 가져온 스냅샷은 프로젝트 ID를 기본 DB 이름으로 씁니다.
 - 스키마와 코드 마스터는 형식, 이름 중복, 비밀값을 검사하고 하나라도 걸리면 전체를 거부합니다.
@@ -253,20 +252,25 @@ profiles/<id>/
 
 | 도구 | 동작 |
 |---|---|
-| `docs_resolve_project` | `cwd`에서 프로젝트와 프로필을 찾습니다. 불명확하면 후보와 함께 오류를 냅니다. |
-| `docs_resolve_key` | 파일 경로를 문서 종류, 키, 모듈로 바꿉니다. 한 파일에 문서 대상이 여럿이면 `member`(소스의 이름)나 `key`로 고르고, `type`으로 문서 종류를 정합니다. 서로 다른 파일이 같은 키가 되면 두 파일을 적은 오류를 냅니다. |
+| `docs_guide` | 서버에 든 LORE 스킬을 읽습니다. `path` 없이 부르면 SKILL.md와 파일 목록, `path`로 참조 파일 하나 |
+| `docs_project_get` | `project`(ID)나 `marker`(`.lore.json` 내용)로 프로젝트, 프로필의 경로·문서 종류·의존성 파일 패턴을 돌려줍니다. 둘 다 없으면 후보 목록을 돌려줍니다. |
+| `docs_resolve_key` | 프로젝트 기준 파일 경로를 문서 종류, 키, 모듈로 바꿉니다. 한 파일에 문서 대상이 여럿이면 `member`(소스의 이름)나 `key`로 고르고, `type`으로 문서 종류를 정합니다. `manifests`로 모듈 이름을, `paths`로 키 충돌을 확인합니다. 서로 다른 파일이 같은 키가 되면 두 파일을 적은 오류를 내고, `paths`가 없으면 `collisions: "not_checked"`로 알립니다. |
 | `docs_checklist` | 대상의 `key`와 `module`, 진입점, 섹션별 질문과 근거, 표기 문자열, 기준값, 개념 맵, `exists`와 현재 상태를 돌려줍니다. `include`로 `guide`, `example`, `template`를 고릅니다. 예시에 장부가 있으면 `example_ledger`로 함께 주고, 그 종류에 예시가 없으면 `example_warning`으로 알립니다. 개념 맵의 `view`가 `none`이면 `views`는 `false`입니다. |
-| `docs_ledger_get` | 저장된 장부와 재사용 여부를 돌려줍니다. `sections`로 섹션을 고르고, `scope_only: true`로 저장 전 해시를 계산합니다. |
+| `docs_ledger_get` | 저장된 장부와 재사용 여부를 돌려줍니다. `sections`로 섹션을 고르고, `scope_only: true`로 보낸 `hashes`와 `inputs`에서 저장할 `scope`를 만듭니다. |
 | `docs_brief` | 40줄 이하 요약, 상태, 확인 필요 건수, 갱신 후 이력 수 |
 | `docs_get` | 최신 본문, 버전, 해시, 섹션 상태 |
 | `docs_save` | 가드를 거쳐 버전·장부·섹션 상태를 저장하고 사본을 내보냅니다. 최초 저장은 `initial: true`, 갱신은 `base_hash`를 씁니다. |
-| `docs_list` | 프로젝트의 문서를 종류, 상태, 근거 이름(`ref`)으로 찾습니다. `stale`에 폴더를 주면 저장된 파일 해시와 달라졌는지 알려 줍니다. |
+| `docs_list` | 프로젝트의 문서를 종류, 상태, 근거 이름(`ref`)으로 찾습니다. 현재 파일 해시(`hashes`)와 지운 근거 파일(`missing`)을 주면 근거가 바뀐 문서를 `stale`로, 해시를 받지 못한 파일을 `unhashed`로 알려 줍니다. |
 | `docs_check` | 초안이나 저장본을 저장 없이 검사합니다. 캡처 번호와 장부도 함께 검사합니다. |
 | `docs_asset_put` / `docs_asset_list` | 뷰 이미지를 한 버전으로 등록·교체 / 버전의 이미지 메타데이터 조회 |
 | `docs_history_add` / `docs_history_list` | 이력 추가 / 대상·종류별 조회(최신순, `limit`) |
-| `docs_libs_scan` | 라이브러리 스냅샷 저장. 읽은 매니페스트 경로(`manifests`)를 함께 돌려줍니다. |
+| `docs_libs_put` | 보낸 매니페스트로 라이브러리 스냅샷 저장. 읽은 매니페스트 경로(`manifests`)를 함께 돌려줍니다. |
+| `docs_project_init` / `docs_project_set` | 프로젝트 등록(표식 파일 내용을 돌려줌) / 설정 변경(`lore project set`과 같고, `schema_unavailable`로 스키마 조회 실패 사유도 기록) |
+| `docs_export` | 서버에 설정된 폴더(`export_root`, `wiki_root`)로 사본과 위키를 다시 만듭니다. |
 | `docs_schema_put` | DB 스키마 스냅샷 저장 |
 | `docs_codes_put` | 코드 마스터 스냅샷 저장 |
+
+도구는 서버가 도는 PC의 파일을 읽지 않으므로 stdio로 붙든 원격 HTTP로 붙든 같게 동작합니다. 에이전트가 읽은 것을 보냅니다: 프로젝트는 `marker`나 `project`, 파일은 프로젝트 기준 경로(`paths`), 원본 바이트의 SHA-256(`hashes`), 매니페스트 내용(`manifests`), 루틴 본문(`inputs`), 지운 파일(`missing`). 폴더를 받는 일은 같은 PC에서 도는 CLI만 합니다.
 
 - 응답은 질문에 필요한 필드와 대상 식별(프로젝트, 종류, 키, 버전), 상태, 확인 필요 건수만 담습니다. 저장 응답은 보낸 본문과 장부를 되돌려주지 않습니다.
 - 저장소 저장에 성공하고 사본만 실패하면 성공으로 응답하고 사본 상태를 `대기`로 알립니다. `lore export`가 사본을 다시 만듭니다.
@@ -297,11 +301,10 @@ profiles/<id>/
 
 `docs_check`와 `docs_save`는 같은 규칙을 씁니다. 오류는 저장을 막고 경고는 막지 않습니다.
 
-- **오류**: 제목, Markdown 구조, 필수 섹션, 뷰 구성, 허용되지 않은 표기, 비밀값, 캡처 번호, 장부
-- **경고**: 섹션 첫 문장, 문단·목록·표 셀의 문장 수, 객체 밀도, 뷰 안의 설명, 문서 안 링크, 표 셀의 식별자 나열, 문장 속 괄호, 문서 자체를 설명하는 문장, 실행 확인만 적은 결과, 필수 열 표기, 코드로 쓴 상황, 반복된 조치, 다른 문서와 같은 문장, 장부의 부족한 근거
+- **오류**: 제목, Markdown 구조, 필수 섹션, 뷰 구성, 허용되지 않은 표기, 비밀값, 캡처 번호, 문서 안 링크, 장부
+- **경고**: 섹션 첫 문장, 문단·목록·표 셀의 문장 수, 뷰 안의 설명, 문서 자체를 설명하는 문장, 코드로 쓴 상황, 반복된 조치, 다른 문서와 같은 문장, 장부의 부족한 근거
 
 경고는 읽기 쉬운지 알려 주는 힌트입니다. 기본 기준은 문단과 표 셀, 목록 항목 모두 2문장이고 프로필이 `quality`로 바꿉니다.
-객체 밀도 경고는 섹션 첫 문장의 길이와 객체 이름 수만 봅니다. `데이터:` 줄과 **확인 방법** 섹션은 보지 않습니다.
 
 ## 11. 뷰와 캡처
 
@@ -325,24 +328,25 @@ profiles/<id>/
 - 위키 폴더에는 사람이 볼 페이지와 이미지만 둡니다. 내보낸 파일 목록은 저장소 폴더의 `wiki/`에 기록합니다.
 - 파일 이름은 그 페이지의 이름입니다. 그래프로 보는 도구에서 점 이름이 그대로 읽힙니다.
   - 트리 페이지: 프로젝트 홈 `<프로젝트>.md`, 모듈 `<모듈>/<모듈>.md`, 라이브러리 `<모듈>/<라이브러리>/<라이브러리>.md`, 문서 `<모듈>/<키>/<키>.md`(키가 `라이브러리/객체`면 `<모듈>/<라이브러리>/<객체>/<객체>.md`), 연결 `_objects/connections/<종류>/<이름>/<종류>-<이름>.md`, 테이블 `…/tables/<테이블>.md`
-  - 보조 페이지는 이름이 `_`로 시작하고 `lore/nav` 태그를 답니다: 프로젝트 이력 `_<프로젝트>-history.md`, 확인 필요 목록 `_<프로젝트>-unknowns.md`, 문서 이력 `_<키>-history.md`, 테이블 목록 `_<종류>-<이름>-tables.md`. 사이드바 `_sidebar.md`는 문서 사이트용 목록이라 속성이 없고 이동 링크만 씁니다.
-  - 여러 문서가 부르는 루틴 중 자기 문서가 없는 것(입력으로 받은 본문)은 `_objects/routine/<이름>.md` 페이지가 됩니다.
-- 그래프에는 트리와 직접 관계만 선으로 남깁니다. 노트 앱(옵시디언, VS Code의 Foam)은 마크다운 링크를 모두 선으로 그리므로 링크를 두 가지로 씁니다.
-  - 마크다운 링크(선이 보임): 바로 위 부모와 바로 아래 자식(프로젝트 홈 → 모듈·연결, 모듈 → 라이브러리·문서, 라이브러리 → 문서, DB → 테이블), 문서와 그 문서가 쓰는 테이블·루틴, 직접 여는 창·부르는 루틴, DB가 아닌 연결(API, 프로세스, 파일).
-  - 이동 링크(선이 보이지 않음): `<a class="internal-link" data-href="상대 경로" href="상대 경로">`. 부모보다 위의 조상 경로, 프로젝트 홈의 문서 상태 표, 사이드바, 이력·확인 필요·테이블 목록 페이지와 오가는 링크, 문서와 DB 연결 사이, 다른 프로젝트 위키. 옵시디언과 VS Code 모두 `data-href`를 페이지 기준 상대 경로로 따라가고, 다른 뷰어는 `href`를 따라갑니다.
-  - 같은 테이블이나 루틴만 함께 쓰는 문서끼리는 서로 잇지 않고 그 테이블·루틴 페이지에서 만납니다.
+  - 보조 페이지는 이름이 `_`로 시작하고 `lore/nav` 태그를 답니다: 프로젝트 이력 `_<프로젝트>-history.md`, 확인 필요 목록 `_<프로젝트>-unknowns.md`.
+  - 루틴은 자기 문서가 있을 때만 페이지가 됩니다. 문서가 없는 루틴은 부르는 문서의 본문과 매핑 표에 이름으로 나옵니다.
+- 그래프에는 트리와 직접 관계만 선으로 남기고, 관계 하나는 그 관계의 주인인 페이지 한 곳만 그립니다. 노트 앱(옵시디언, VS Code의 Foam)은 마크다운 링크를 모두 선으로 그리므로 링크를 두 가지로 씁니다.
+  - 마크다운 링크(선이 보임): 자식 페이지가 바로 위 부모로(모듈 → 프로젝트 홈, 라이브러리 → 모듈, 문서 → 모듈이나 라이브러리, 연결 → 프로젝트 홈, 테이블 → DB), 문서가 쓰는 대상으로(테이블, 부르는 루틴 문서, 근거에 이름을 댄 문서, DB가 아닌 연결). 두 문서가 서로를 가리키면 한쪽만 그립니다.
+  - 이동 링크(선이 보이지 않음): `<a class="internal-link" data-href="상대 경로" href="상대 경로">`. 부모가 자식을 나열하는 표(홈의 모듈·문서 상태·외부 연결 표, 모듈과 라이브러리의 문서 표, 연결 페이지의 테이블 표), 대상 페이지의 사용처 목록(테이블의 **연결**, 연결의 **사용처**와 작업 표, 불리는 문서의 **관련**), 부모보다 위의 조상 경로, 이력·확인 필요 페이지, 문서와 DB 연결 사이, 다른 프로젝트 위키. 옵시디언과 VS Code 모두 `data-href`를 페이지 기준 상대 경로로 따라가고, 다른 뷰어는 `href`를 따라갑니다.
+  - 같은 테이블만 함께 쓰는 문서끼리는 서로 잇지 않고 그 테이블 페이지에서 만납니다. 같은 루틴만 함께 부르는 문서끼리도 잇지 않습니다.
 - 프로젝트 설정 `tree: source`(`lore project set <id> --tree source`)를 켜면, 라이브러리나 파일 하나에 든 객체(`member`)의 키에 그 컨테이너 이름이 붙습니다(`orders_01.pbl` + `w_order_entry` → `orders_01/w_order_entry`). 위키는 모듈 → 라이브러리 → 문서로 이어집니다. 기본값 `module`은 모듈 → 문서입니다.
 - 위키 루트의 `index.md`는 프로젝트가 둘 이상일 때만 만드는 프로젝트 목록입니다. 한 프로젝트는 프로젝트 홈에서 시작합니다.
 - 프로젝트 홈은 `project` 문서와 외부 연결 표, 문서별 상태와 확인 필요 건수를 보여 줍니다.
 - 확인 필요 목록은 열린 결론을 문서 링크와 함께 모읍니다.
 - 모듈 페이지는 문서 목록에 상태와 확인 필요 건수를 보여 줍니다.
 - 모든 페이지 첫머리에 속성(frontmatter)을 둡니다. 문서 페이지는 `type`, `key`, `module`, `project`, 프로그램명 `aliases`, `tags`를 쓰고, 트리 페이지는 `lore/home`, `lore/module`, `lore/library` 태그로 그래프 색을 나눌 수 있고, 보조 페이지는 `lore/nav` 태그로 거를 수 있습니다.
+- 모든 페이지 속성에 트리 깊이에 따른 `node_size`를 둡니다: 프로젝트 홈 100, 모듈·연결 60, 라이브러리 40, 문서 25, 테이블 15, 보조 페이지 8. 옵시디언 기본 그래프는 연결 수로 크기를 정하므로 무시하고, `node_size`를 읽는 그래프 플러그인(Custom Node Size, Extended Graph)이 이 값을 씁니다.
 - 구성요소 페이지에는 장부의 연결을 따라 루틴별 **저장 매핑**과 **조회 매핑**을 덧붙입니다. 표의 첫 열은 **항목**입니다. 원본 문서와 장부는 바꾸지 않습니다.
 - 관련 문서는 근거의 `ref`와 장부 링크로 정합니다. `ref`가 저장된 다른 문서의 키와 같으면 그 문서로 잇고, `scope.inputs`의 이름과 같으면 루틴으로 봅니다. 근거 유형 이름은 보지 않습니다.
-- `param`·`result` 링크의 이름이 다른 구성요소·루틴 문서의 키를 가리키면 컬럼 링크가 없어도 두 문서를 서로의 **관련**에 넣습니다.
+- `param`·`result` 링크의 이름이 다른 구성요소·루틴 문서의 키를 가리키면 컬럼 링크가 없어도 두 문서를 잇습니다. 링크를 적은 문서의 **관련**이 관계를 그리고, 가리킨 문서의 **관련**에는 이동 링크로 나옵니다.
 - 이름 없는 모듈 `_`는 `기본`으로 표시합니다.
 - 연결 페이지는 연결 문서가 있거나 스키마를 가져온 연결마다 `_objects/connections/<종류>/<이름>/`에 만듭니다. 연결 종류와 관계없이 연결 문서의 섹션을 저장된 그대로 옮깁니다.
-- 연결 페이지의 **입력 및 결과** 아래에는 장부 링크에서 모은 작업 표를 덧붙입니다. 같은 작업의 링크는 한 행으로 묶습니다. 연결 전체를 가리키는 링크(`종류/이름`)는 작업 행을 만들지 않고 사용처에만 반영합니다. 스키마가 있는 DB 연결에는 테이블 목록 링크를 더합니다.
+- 연결 페이지의 **입력 및 결과** 아래에는 장부 링크에서 모은 작업 표를 덧붙입니다. 같은 작업의 링크는 한 행으로 묶습니다. 연결 전체를 가리키는 링크(`종류/이름`)는 작업 행을 만들지 않고 사용처에만 반영합니다. 스키마가 있는 DB 연결에는 문서가 쓰는 테이블 표(테이블, 설명, 컬럼 수)와 공통 컬럼 문서의 **공통 컬럼** 섹션을 더합니다.
 - 연결 페이지의 **사용처**에는 그 연결로 링크한 문서를 적습니다. `field`에서 `operation`으로 가는 링크도 셉니다. 링크의 호출 단위에 문서가 없으면 이름만 적습니다.
 - 테이블 페이지는 스키마를 가져온 DB에만 만들고, 저장된 문서가 참조하는 테이블만 넣습니다. 컬럼 설명은 스키마 설명, 장부의 컬럼 라벨, 연결된 항목의 캡션, 공통 컬럼 순으로 고릅니다.
 - 문서가 장부 컬럼이나 컬럼 링크로 이름을 댄 테이블 중 가져온 스키마에 없는 것은 내보내기 결과의 `schema_pending`과 DB 연결 페이지의 표에 사유와 함께 나옵니다. 사유는 `not_checked`(가져오지도, 실패를 기록하지도 않음), `unavailable`(`lore schema unavailable`로 기록한 조회 실패), `not_in_catalog`(가져왔지만 카탈로그에 없음)입니다. 스키마가 없는 DB 연결 페이지에는 "조회한 기록이 없습니다" 또는 기록한 실패 사유를 적습니다.
@@ -358,8 +362,8 @@ profiles/<id>/
 - 범위는 사용자가 정합니다(프로젝트 전체, 모듈, 폴더, 목록).
 - 순서는 프로젝트 개요, 연결 문서, DB 스키마, 코드 마스터, 공통 컬럼 문서, 구성요소입니다. DB 연결이 없는 프로젝트는 스키마, 코드 마스터, 공통 컬럼을 건너뜁니다.
 - `docs_list`가 문서별 상태·확인 필요 건수·버전·갱신 시각을 주므로, 중단한 작업은 목록을 다시 읽어 이어 갑니다.
-- `docs_list`의 `stale`과 `lore stale <폴더>`는 저장된 근거 파일 해시가 폴더의 파일과 다른 문서를 알려 줍니다. 바뀌지 않은 문서는 건너뜁니다.
-- 루틴 본문처럼 `inputs`로 넘긴 근거는 `stale`이 비교하지 않습니다. `docs_ledger_get`으로 확인합니다.
+- `docs_list`에 현재 파일 해시(`hashes`)와 지운 파일(`missing`)을 주면 저장된 근거 파일 해시와 다른 문서를 `stale`로 알려 줍니다. 바뀌지 않은 문서는 건너뜁니다.
+- 루틴 본문처럼 `inputs`로 넘긴 근거는 `docs_list`가 비교하지 않습니다. `docs_ledger_get`으로 확인합니다.
 
 ## 14. 저장소
 
@@ -368,7 +372,7 @@ profiles/<id>/
 | 테이블 | 내용 |
 |---|---|
 | `SCHEMA_INFO` | 저장소 스키마 버전(현재 5) |
-| `PROFILE`, `PROJECT`, `WORKER` | 등록한 프로필, 프로젝트와 설정(JSON), 작업자 |
+| `PROFILE`, `PROJECT` | 등록한 프로필, 프로젝트와 설정(JSON) |
 | `DOC` | 문서의 머리: 종류, 모듈, 키, 제목, 최신 버전·해시, 상태, 확인 필요 건수 |
 | `DOC_VERSION`, `DOC_LEDGER`, `DOC_SECTION_STATUS` | 버전별 본문, 장부, 섹션 상태 |
 | `DOC_ASSET` | 버전별로 바뀐 이미지와 캡처 JSON |
@@ -376,9 +380,9 @@ profiles/<id>/
 | `HISTORY`, `HISTORY_TARGET` | 이력과 대상(종류, 키, 모듈, 부분, 연결된 문서) |
 | `DEPENDENCY_SNAPSHOT`, `DEPENDENCY` | 라이브러리 스냅샷 |
 | `DB_SCHEMA_SNAPSHOT`, `CODE_SNAPSHOT` | DB 스키마와 코드 마스터 스냅샷 |
-| `EXPORT_OUTBOX` | 사본 내보내기 결과(PC별 상태, 시도 횟수, 마지막 오류) |
 
 - 버전, 장부, 섹션 상태, 이미지, 이력, 스냅샷은 추가 전용이며 트리거가 UPDATE와 DELETE를 막습니다.
+- `WORKER`와 `EXPORT_OUTBOX`는 0.3까지 쓰던 테이블이라 남아 있지만 새로 쓰지 않습니다. 작업자 이름은 설정의 `worker`(없으면 OS 사용자 이름)를 버전과 이력에 적습니다.
 - 스키마 버전 1~4는 열 때 5로 자동 이관합니다. 그 밖의 버전은 열지 않고 오류를 냅니다.
 - 본문 해시는 정규화(CRLF와 CR을 LF로, 줄 끝 공백 제거)한 UTF-8 본문의 SHA-256입니다. 정규화와 해시는 `src/core/files.ts`에서만 합니다.
 
@@ -386,17 +390,17 @@ profiles/<id>/
 
 | 위치 | 내용 |
 |---|---|
-| `<LORE_HOME>/config.json` | `worker`, `export_root`, `wiki_root`(상대 경로는 LORE 홈 기준), `folders[]`(폴더와 프로젝트 연결) |
+| `<LORE_HOME>/config.json` | `worker`, `export_root`, `wiki_root`(상대 경로는 LORE 홈 기준). 예전 `folders[]`는 읽을 때 버립니다. |
 | `<폴더>/.lore.json` | 프로젝트 ID와 선택적 `key_rules` 덮어쓰기. 프로젝트 표식 파일입니다. |
 | 프로젝트 설정 | `customer`(위키 제목에 쓰는 업체명), `modules`(모듈 코드와 표시 이름), `module_paths`(모듈 코드와 프로젝트 기준 경로), `concept_map`(개념 맵), `key_rules`(표식 파일에 규칙이 없을 때 쓰는 키 규칙), `terms`(용어집: 소스 낱말과 문서 용어), `tree`(`module` 또는 `source`), `schema_unavailable`(DB별 메타데이터 조회 실패 사유) |
 | `<LORE_HOME>/pending/`, `export/`, `install-manifest.json` | 저장 실패 입력, 기본 사본 폴더, 설치 기록 |
 
-프로젝트는 `cwd`에서 위로 올라가며 찾은 `.lore.json`, 그다음 가장 긴 접두 폴더 연결 순으로 정합니다. 둘 다 없으면 후보를 담은 오류를 내고 추측하지 않습니다.
+MCP 도구는 에이전트가 보낸 `.lore.json` 내용(`marker`)이나 프로젝트 ID(`project`)로 프로젝트를 정합니다. 둘을 함께 보내면 거부합니다. CLI는 현재 폴더에서 위로 올라가며 찾은 `.lore.json`을 쓰고, 없으면 후보를 담은 오류를 내고 추측하지 않습니다.
 
 `docs_resolve_key`가 돌려주는 모듈은 이 순서로 정합니다. 등록한 경로(`module_paths`)가 파일을 포함하는 모듈, 키 규칙의 `{module}`, 파일과 프로젝트 루트 사이에서 가장 가까운 패키지 매니페스트의 이름(루트 자신의 매니페스트는 제외), 그리고 `_`입니다. 응답의 `module_source`가 어느 것인지 알려 줍니다.
 
 - 모듈은 그 코드로 저장된 구성요소나 루틴 문서가 있을 때만 등록합니다. 문서가 없는 코드는 거부합니다.
-- 키 규칙은 표식 파일의 `key_rules`, 프로젝트 설정의 `key_rules`, 프로필의 `key_rules` 순으로 처음 있는 것을 씁니다. 표식 파일을 둘 수 없는 폴더 연결 프로젝트는 `lore project set <id> --key-rules <file.json>`으로 설정에 저장합니다.
+- 키 규칙은 표식 파일의 `key_rules`, 프로젝트 설정의 `key_rules`, 프로필의 `key_rules` 순으로 처음 있는 것을 씁니다. 표식 파일을 둘 수 없는 프로젝트는 `lore project set <id> --key-rules <file.json>`으로 설정에 저장합니다.
 
 **개념 맵**은 프로젝트의 소스 구조를 개념 8개로 적은 것입니다. 프로젝트마다 한 번 채우고, 모든 문서와 호스트가 같은 값을 읽습니다.
 
@@ -432,19 +436,19 @@ profiles/<id>/
 
 | 명령 | 용도 |
 |---|---|
-| `lore mcp` | MCP 서버(stdio) 실행 |
+| `lore mcp [--http [--host <주소>] [--port <번호>]]` | MCP 서버 실행(stdio, 또는 `LORE_MCP_TOKEN` Bearer 토큰을 확인하는 HTTP) |
 | `lore --version`, `lore --help` | 버전과 사용법 |
 | `lore setup`, `lore uninstall` | 설치와 제거(§16) |
 | `lore init [id] (--folder <폴더> \| --here) [--profile <id>] [--customer <업체명>]` | 프로젝트 등록과 표식 파일 생성. 표식을 둘 폴더를 반드시 지정합니다. |
-| `lore projects`, `lore project set <id> [--customer <업체명>] [--module <코드>=<이름> [--module-path <상대 경로>]] [--overview <기존 설정용 개요>] [--concept <키>=<값>]... [--term <원문>=<용어>]... [--tree module\|source] [--key-rules <file.json>]`, `lore map <폴더> <id>`, `lore worker add <이름>` | 프로젝트 목록·설정(§15), 폴더 연결, 작업자 |
+| `lore projects`, `lore project set <id> [--customer <업체명>] [--module <코드>=<이름> [--module-path <상대 경로>]] [--concept <키>=<값>]... [--term <원문>=<용어>]... [--tree module\|source] [--key-rules <file.json>]` | 프로젝트 목록·설정(§15) |
 | `lore profile list / show <id> / add <폴더>` | 프로필 조회와 등록 |
 | `lore import <md> --project … --type … --key …` | 기존 Markdown을 장부 없이 최초 등록 |
 | `lore check <file> [--captures <json>] [--ledger <json>]` | 저장 없이 검사. 오류가 있으면 종료 코드 1 |
 | `lore brief <키>`, `lore get <키>` | 요약과 본문 조회 |
-| `lore list [--type] [--status] [--ref]`, `lore stale <폴더> --project <id>` | 문서 목록, 근거 파일이 바뀐 문서 |
+| `lore list [--type] [--status] [--ref]` | 문서 목록 |
 | `lore history [--target] [--type] [--limit]` | 이력 조회 |
 | `lore asset put <image> <capture.json> …`, `lore asset list …` | 뷰 이미지 등록과 조회 |
-| `lore libs scan`, `lore schema import`, `lore codes import` | 스냅샷 저장(§7) |
+| `lore libs scan <폴더> --project <id>`, `lore schema import`, `lore codes import` | 스냅샷 저장(§7) |
 | `lore schema unavailable --project <id> --db <name> --reason <사유>` | 스키마 메타데이터를 읽지 못한 사유 기록 |
 | `lore export [--project <id>] [--wiki <폴더>]` | 사본과 위키 사본 내보내기 |
 | `lore pending list`, `lore pending retry <파일명>` | 저장 실패 입력 목록과 재저장 |

@@ -1,6 +1,6 @@
 {
   "id": "web-app",
-  "version": 2,
+  "version": 3,
   "concept_map": {
     "entry": "Router registrations, request handler exports and registered server actions.",
     "action": "Event handlers, store actions and request handlers.",
@@ -25,7 +25,7 @@
     {
       "target": "server-action",
       "when": "A server action or registered command is started by a caller without a separate HTTP route declaration.",
-      "entry": "Read the caller and action registration. Follow arguments and checks to writes, returned values, navigation and refresh."
+      "entry": "Read the caller and action registration, or the manifest entry of a command. Follow arguments and checks to writes and returned values; for a UI action to navigation and refresh, for a command to output, files and exit status."
     },
     {
       "target": "store",
@@ -128,7 +128,7 @@
         {"title": "입력", "question": "Which arguments or form fields are read? Give names, types, required flags, defaults and caller.", "needs": ["input"]},
         {"title": "처리 흐름", "question": "Trace validation, conditions, calculations, reads, writes and transaction bounds. Include filters, ordering and rollback behavior.", "needs": ["data_flow"], "optional_needs": ["call_site"]},
         {"title": "호출 API", "question": "Which routines or external operations run and with what input?", "needs": ["call_site"], "optional": true},
-        {"title": "결과", "question": "Which values are returned or written, and when does the action redirect, refresh or revalidate?", "needs": ["output"]},
+        {"title": "결과", "question": "Which values are returned or written, and when does the action redirect, refresh or revalidate? For a command: its output, files and exit status.", "needs": ["output"]},
         {"title": "제한 및 오류", "question": "Which conditions stop or change processing, how is each failure delivered, and what does the caller see or do next?", "needs": ["error"], "row_evidence": "상황", "brief": true, "prose": true},
         {"title": "개발 참고", "question": "Which entry files, setting names, or unconfirmed paths does a maintainer need to check? Use names, not setting values.", "needs": [], "optional_needs": ["source", "config_loader"], "optional": true, "per_view": false},
         {"title": "변경 이력", "question": "Which changes are reflected in this doc?", "needs": [], "requires_finding": false, "per_view": false}

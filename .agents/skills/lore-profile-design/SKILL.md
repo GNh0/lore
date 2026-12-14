@@ -2,7 +2,7 @@
 name: lore-profile-design
 description: Use before creating a LORE profile (profile.json, templates, guide.md) for a stack or editing a built-in profile. Not for changing core code, and not for documenting a project on a stack without a profile (use `generic`).
 metadata:
-  version: 1.4.0
+  version: 2.0.0
 ---
 
 # LORE profile design
@@ -33,7 +33,7 @@ profiles/<id>/
 ## Steps
 
 1. **List the doc types.** One per component kind of the stack (for example `screen`, `routine`). Give each a `role`: `screen`, `routine`, `component`, `project`, `connection` or `columns`. The wiki picks the page kind from `role`.
-2. **Decide the shared types.** A built-in profile inherits `project`, `connection` and `columns` from `generic` when it does not define them. `web-app` also inherits `routine`. A profile added with `lore profile add` gets only `project` from `generic`: copy the `connection` and `columns` doc types and their templates from `profiles/generic/` when the stack needs them.
+2. **Decide the shared types.** Every profile but `generic`, built-in or added with `lore profile add`, inherits `project`, `connection`, `columns` and `routine` from `generic` when it does not define them, with their templates, examples and routes. Define one only when the stack needs a different shape.
    The core finds these sections by title: `모듈` in `project`; `입력 및 결과` and `사용처` in `connection`; `공통 컬럼` in `columns`. A profile that redefines one of these types keeps those titles and only adds sections.
 3. **Write `routes`.** One per doc type plus `no_source`: `target`, `when` (which files or situation select the route), `entry` (first entry point and the order to follow).
 4. **Write `sections`.** One section answers one question. Titles are unique within a doc type.
@@ -64,10 +64,7 @@ profiles/<id>/
     | `quality` | Override sentence limits only with a reason, for example `cell_sentences: 1`. |
     | `dependency_sources` | Manifest globs, or `{file, pattern, source}` with named groups `name` and `version`. |
     | `framework_assemblies` | Base assembly names to leave out of the library table. |
-    | `history_target_types` | Every doc type of the profile, plus `table`, `library` and `code_group`. List no type the profile does not define. |
-    | `capture` | A capture hint (`command`, `views: "auto"`). LORE shows it and never runs it. |
-
-    Leave `prompt_regex` out: nothing reads it.
+    | `history_target_types` | Every doc type the profile defines, plus `table`, `library` and `code_group`. LORE adds the types it inherits. |
 11. **For a built-in profile**, add the id to `builtinProfiles` in `src/core/profile.ts`. This is the only core change allowed. When you edit an existing profile, raise `version`.
 
 ## Verify

@@ -9,12 +9,13 @@ import { readConfig, resolveProject, resolveSourceKey } from '../src/core/config
 import { hash, localPath, loreHome, normalize, readJson } from '../src/core/files.js';
 import { guardSave, guardSecrets } from '../src/core/guard.js';
 import { ledgerReuse, mergeLedger, state } from '../src/core/ledger.js';
-import { scanLibraries } from '../src/core/libraries.js';
-import { historySchema, ledgerSchema, parse, segment, type Finding, type Ledger, type SaveInput, type Section } from '../src/core/model.js';
+import { folderManifests, scanLibraries, suppliedManifests } from '../src/core/libraries.js';
+import { historySchema, ledgerPatchSchema, ledgerSchema, parse, segment, withoutChecklist, type Finding, type Ledger, type SaveInput, type Section } from '../src/core/model.js';
 import { builtinProfile, builtinProfiles, docTemplate, getProfile, loadProfile, resolveKey } from '../src/core/profile.js';
 import { checkDraft, Lore } from '../src/core/lore.js';
 import { evaluateDoc } from '../src/core/quality.js';
 import type { DocRecord, HistoryRow, Store } from '../src/store/store.js';
+import { hashMap, manifestsOf } from './source.js';
 import { testTempDir } from './temp-dir.js';
 
 const section: Section = { title: '저장', question: '언제 막히는가', needs: ['server_error'], row_evidence: '막히는 경우' };
@@ -24,7 +25,7 @@ const initialInput: SaveInput = { ...input, initial: true };
 const finding: Finding = { id: 'F1', section: '저장', row: '수량 0', claim: '수량이 0이면 거부한다', kind: 'observed',
   evidence: [{ type: 'server_error', ref: 'usp_ORDER_SAVE', where: '저장 분기의 수량 검사' }] };
 const scope: Ledger['scope'] = { files: [], inputs: [], not_read: [] };
-const ledger: Ledger = { scope, findings: [finding], checklist: [{ section: '저장', status: 'answered', open: [] }] };
+const ledger: Ledger = { scope, findings: [finding] };
 const current: DocRecord = {
   ...input, module: '_', id: 1, title: input.key, version: 1, hash: hash(body), completeness: '완료', open_count: 0,
   reviewed_by: null, reviewed_at: null, ledger, sections: [], history_id: null, profile_version: 1, worker: '작업자',
@@ -66,7 +67,6 @@ test('가독성: 도입 문장·문단·목록·허용 표기·객체 경고·�
   assert.equal(checkDraft({ content: two }).rules.find(rule => rule.rule === 'bullet_sentences')?.pass, true);
   testRule('bullet_sentences', two.replace('다른 사실도 쓴다.', '다른 사실도 쓴다. 마지막 사실을 덧붙인다.'), /목록 항목.*2문장/u, true);
   testRule('markers', content.replace('- 항목은 한 문장이다.', '- (unknown) 항목을 검토한다.'), /표기로 사용/u);
-  testRule('object_density', content.replace('설명하는 문장이다.', '아'.repeat(130) + ' `TableA` `RoutineB` `FileC`를 조회한다.'), /객체 이름/u, true);
   testRule('secrets', content.replace('설명하는 문장이다.', 'Server=synthetic;Database=example;'), /비밀값/u);
 });
 
@@ -80,13 +80,6 @@ test('품질: 제목과 필수 섹션 순서만 차단하고 인용·코드·버
   assert.equal(checked.ok, true);
   assert.equal(checked.rules.find(rule => rule.rule === 'bullet_sentences')?.pass, true);
   assert.equal(checked.rules.find(rule => rule.rule === 'cell_sentences')?.pass, false);
-  assert.equal(checked.rules.find(rule => rule.rule === 'object_density')?.pass, true);
-  const denseIntro = checkDraft({ content: draft.replace('주문을 확인합니다.', '긴 설명 '.repeat(25) + '`A`, `B`, `C`를 확인합니다.') });
-  const density = denseIntro.rules.find(rule => rule.rule === 'object_density')!;
-  assert.equal(denseIntro.ok, true);
-  assert.equal(density.pass, false);
-  assert.equal(density.issues[0].section, '개요');
-  assert.match(density.issues[0].reason, /첫 문장이 길고 객체 이름이 많습니다/u);
   assert.equal(checkDraft({ content: draft.replace('라고 표시합니다.', '라고 표시합니다. 이어서 갱신합니다. 결과를 저장합니다.') })
     .rules.find(rule => rule.rule === 'bullet_sentences')?.pass, false);
   assert.equal(checkDraft({ content: draft.replace('# OrderForm (확인 필요)', '# OrderForm') }).ok, false);
@@ -95,15 +88,14 @@ test('품질: 제목과 필수 섹션 순서만 차단하고 인용·코드·버
   assert.match(order.rules.find(rule => rule.rule === 'sections')!.issues[0].reason, /순서/u);
 });
 
-test('가독성 임계값: 프로필별 문장 수와 객체 이름 밀집 기준', () => {
+test('가독성 임계값: 프로필별 문장 수 기준', () => {
   const type = { role: 'component', template: 'component.md', sections: [{ title: '개요', question: 'What does it do?', needs: [] }] };
   const content = '## 개요\n`A`와 `B`를 읽는다. 변경을 확인한다.\n\n- 읽는다. 내보낸다.\n';
   const check = (quality?: Parameters<typeof evaluateDoc>[2]) => evaluateDoc(content, type, quality, 'OrderForm', []).quality;
-  assert.equal(check().rules.find(rule => rule.rule === 'object_density')?.pass, true);
-  const strict = check({ paragraph_sentences: 1, bullet_sentences: 2, object_sentence_chars: 5, object_code_spans: 1 });
+  assert.equal(check().rules.find(rule => rule.rule === 'paragraph_sentences')?.pass, true);
+  const strict = check({ paragraph_sentences: 1, bullet_sentences: 2 });
   assert.equal(strict.rules.find(rule => rule.rule === 'paragraph_sentences')?.pass, false);
   assert.equal(strict.rules.find(rule => rule.rule === 'bullet_sentences')?.pass, true);
-  assert.equal(strict.rules.find(rule => rule.rule === 'object_density')?.pass, false);
 });
 
 test('파일 키: 가까운 하위 매니페스트의 이름만 모듈로 쓰고 루트 이름은 제외', () => {
@@ -128,12 +120,12 @@ test('파일 키: 가까운 하위 매니페스트의 이름만 모듈로 쓰고
     const folder = manifest.slice(0, manifest.lastIndexOf('/'));
     mkdirSync(join(root, folder, 'src'), { recursive: true });
     writeFileSync(join(root, manifest), content);
-    assert.deepEqual(resolveSourceKey(root, project, profile, profile.key_rules, { cwd: root, file: folder + '/src/kernel.ts' }, new Map()),
+    assert.deepEqual(resolveSourceKey({ manifests: manifestsOf(root), paths: [] }, project, profile, profile.key_rules, { file: folder + '/src/kernel.ts' }),
       { type: 'component', key: 'kernel', module, module_source: 'manifest' }, manifest);
   }
   writeFileSync(join(root, 'native', 'extensions', 'package.json'), '{}');
   writeFileSync(join(root, 'native', 'extensions', 'Cargo.toml'), '[package]\n[[bin]]\nname = "not-a-package"\n');
-  const fallback = (file: string) => resolveSourceKey(root, project, profile, profile.key_rules, { cwd: root, file }, new Map());
+  const fallback = (file: string) => resolveSourceKey({ manifests: manifestsOf(root), paths: [] }, project, profile, profile.key_rules, { file });
   assert.equal(fallback('native/extensions/src/palette.ts').module, 'palette-core');
   assert.equal(fallback('folder/kernel.ts').module, '_');
   assert.equal(fallback('folder/kernel.ts').module_source, 'none');
@@ -149,7 +141,7 @@ test('프로필 개념 맵: 범용의 빈 맵과 사용자 뷰 제목 패턴', (
     { type: 'component', key: 'CatalogCard', module: '_', module_source: 'none' });
   const template = generic.files['templates/component.md'];
   assert.equal(checkDraft({ profile: 'generic', type: 'component', content: template,
-    ledger: { scope, findings: [], checklist: [] } }).ok, true);
+    ledger: { scope, findings: [] } }).ok, true);
   const type = { ...generic.body.doc_types.component, views: true, view_heading: 'View: {view}', sections: [] };
   const content = '# OrderForm 주문\n\n## View: Orders\n\n![화면 이미지](orders.svg)\n';
   assert.equal(evaluateDoc(content, type, undefined, 'OrderForm', []).layout.views[0].name, 'Orders');
@@ -159,7 +151,7 @@ test('프로필 개념 맵: 범용의 빈 맵과 사용자 뷰 제목 패턴', (
 test('범용 프로필: 구성요소와 루틴 양식이 같은 섹션 및 오류 행 규칙을 사용', () => {
   const profile = loadProfile(fileURLToPath(new URL('../../profiles/generic/', import.meta.url)));
   const expected = ['개요', '입력', '동작', '결과', '제한 및 오류', '개발 참고', '변경 이력'];
-  const empty: Ledger = { scope, findings: [], checklist: [] };
+  const empty: Ledger = { scope, findings: [] };
   for (const id of ['component', 'routine']) {
     const type = profile.body.doc_types[id];
     const content = profile.files['templates/' + type.template];
@@ -213,7 +205,7 @@ test('범용 구성요소 체크리스트: 뷰마다 입출력 섹션을 두고 
   assert.equal((content.match(/^\| 항목 \| 이름 \| 형식 \| 필수 \| 설명 \|$/gmu) ?? []).length, 2);
   assert.equal((content.match(/^\| 결과 \| 조건 \| 내용 \|$/gmu) ?? []).length, 2);
   const check = (draft: string) => checkDraft({ profile: 'generic', type: 'component', content: draft,
-    ledger: { scope, findings: [], checklist: [] } });
+    ledger: { scope, findings: [] } });
   const checked = check(content);
   assert.equal(checked.ok, true);
   assert.equal(checked.rules.find(rule => rule.rule === 'view_content')?.pass, true);
@@ -243,8 +235,13 @@ test('범용 프로필: Node·Python·Rust·Go 매니페스트로 의존성을 �
       + 'require (\n\tsample.invalid/brush/v2 v2.3.0 // indirect\n)\n',
   };
   for (const [name, content] of Object.entries(fixtures)) writeFileSync(join(temp.path, name), content);
-  const scan = scanLibraries(temp.path, builtinProfile('generic')!.body.dependency_sources);
+  const sources = builtinProfile('generic')!.body.dependency_sources;
+  const scan = scanLibraries(folderManifests(temp.path), sources);
   assert.equal(scan.scanned_files, Object.keys(fixtures).length);
+  // The same manifests read on the agent's machine give the same rows; files under ignored folders stay out.
+  const supplied = scanLibraries(suppliedManifests([...Object.entries(fixtures).map(([path, content]) => ({ path, content })),
+    { path: 'node_modules/palette-web/package.json', content: '{"dependencies":{"hidden-fixture":"1.0.0"}}' }]), sources);
+  assert.deepEqual(supplied, scan);
   assert.deepEqual(scan.rows.map(row => [row.name, row.version, row.location]), [
     ['sample-pigment', '0.2', 'Cargo.toml'],
     ['shade-fixture', '1.1', 'Cargo.toml'],
@@ -281,16 +278,20 @@ test('프로필 상속: 내장 프로필의 공통 정의와 양식, 재정의, 
   assert.deepEqual(inherited.body.routes.filter(route => route.target === 'project'),
     generic.body.routes.filter(route => route.target === 'project'));
 
-  const legacy = { body: { ...erp.body, id: 'desktop-ui', version: 8, prompt_regex: ['OrderForm'] }, files: erp.files };
+  const legacy = { body: { ...erp.body, id: 'desktop-ui', version: 8 }, files: erp.files };
   const stored = { getProfile: (id: string) => id === legacy.body.id ? legacy : undefined } as Store;
   assert.equal(builtinProfile(legacy.body.id), undefined);
   assert.equal(getProfile(stored, legacy.body.id), legacy);
   assert.throws(() => getProfile(stored, 'component-web'), /등록되지 않은 프로필/u);
   const sparse = { ...legacy, body: { ...legacy.body, routes: [], doc_types: { screen: legacy.body.doc_types.screen } } };
   const fallback = getProfile({ getProfile: () => sparse } as unknown as Store, sparse.body.id);
-  assert.deepEqual(Object.keys(fallback.body.doc_types), ['screen', 'project']);
+  // One rule for every profile: each of these types the profile leaves out comes from generic, and history may target it.
+  assert.deepEqual(Object.keys(fallback.body.doc_types), ['screen', 'project', 'connection', 'columns', 'routine']);
   assert.equal(fallback.files['templates/project.md'], generic.files['templates/project.md']);
-  assert.deepEqual(fallback.body.prompt_regex, ['OrderForm']);
+  for (const name of ['project', 'connection', 'columns', 'routine', 'table', 'library', 'code_group']) {
+    assert.ok(fallback.body.history_target_types.includes(name), name);
+  }
+  assert.ok(!fallback.body.history_target_types.includes('component'));
 });
 
 test('프로필: 모든 내장 프로필의 프로젝트 개요 양식 순서와 예시', () => {
@@ -325,7 +326,7 @@ test('프로필: 모든 내장 프로필의 프로젝트 개요 양식 순서와
     assert.equal(checkDraft({ profile: id, type: 'project', content: template.replace('## 모듈', '## 다른 제목') }).ok, false, id);
     const legacy = template.replace('## 모듈', '## 공통 컬럼\n\n이전 개요의 공통 컬럼입니다.\n\n## 모듈');
     assert.equal(checkDraft({ profile: id, type: 'project', content: legacy }).ok, true, id);
-    assert.equal(checkDraft({ profile: id, type: 'project', content: template, ledger: { scope, findings: [], checklist: [] } }).ok, true, id);
+    assert.equal(checkDraft({ profile: id, type: 'project', content: template, ledger: { scope, findings: [] } }).ok, true, id);
     if (type.example) {
       const example = profile.files[type.example];
       assert.equal(checkDraft({ profile: id, type: 'project', content: example }).ok, true);
@@ -339,8 +340,8 @@ test('프로필: 모든 내장 프로필의 프로젝트 개요 양식 순서와
     assert.deepEqual(profile.body.doc_types.connection.sections.map(section => section.title), connectionSections, id);
     assert.deepEqual([...connection.matchAll(/^## (.+)$/gmu)].map(match => match[1]), connectionSections, id);
     assert.match(connection, /^\| 작업 \| 입력 \| 결과 \|$/mu, id);
-    assert.equal(checkDraft({ profile: id, type: 'columns', content: columns, ledger: { scope, findings: [], checklist: [] } }).ok, true, id);
-    const connectionCheck = checkDraft({ profile: id, type: 'connection', content: connection, ledger: { scope, findings: [], checklist: [] } });
+    assert.equal(checkDraft({ profile: id, type: 'columns', content: columns, ledger: { scope, findings: [] } }).ok, true, id);
+    const connectionCheck = checkDraft({ profile: id, type: 'connection', content: connection, ledger: { scope, findings: [] } });
     assert.equal(connectionCheck.ok, true, id);
     assert.equal(connectionCheck.rules.find(rule => rule.rule === 'section_intro')?.pass, true, id);
     assert.equal(checkDraft({ profile: id, type: 'connection', content: connection.replace('## 확인 방법', '## 다른 제목') }).ok, false, id);
@@ -359,7 +360,7 @@ test('웹 프로필: 등록 파일의 종류·키·모듈, 각 양식과 범용 
     'server-route': ['개요', '요청', '처리 흐름', '호출 API', '결과', ...pageSections.slice(-3)],
     'server-action': ['개요', '입력', '처리 흐름', '호출 API', '결과', ...pageSections.slice(-3)],
   };
-  const empty: Ledger = { scope, findings: [], checklist: [] };
+  const empty: Ledger = { scope, findings: [] };
   for (const [type, expected] of Object.entries(sections)) {
     const docType = profile.body.doc_types[type];
     const content = profile.files['templates/' + docType.template];
@@ -664,7 +665,7 @@ test('부분 장부 병합: 선택 섹션만 교체하고 공유 근거의 결�
       not_read: ['추가 미확인'],
       resolved_not_read: ['공통 팝업 내부'],
     },
-    findings: [{ ...finding, id: 'F3' }], checklist: [],
+    findings: [{ ...finding, id: 'F3' }],
   });
   assert.deepEqual(merged.findings.map(item => item.id), ['F2', 'F3']);
   assert.equal(merged.findings[0].evidence[0].hash, hash('전'));
@@ -672,21 +673,22 @@ test('부분 장부 병합: 선택 섹션만 교체하고 공유 근거의 결�
   assert.equal(merged.scope.inputs[0].hash, hash('후'));
   assert.equal(merged.scope.inputs[1].hash, hash('새'));
   assert.deepEqual(merged.scope.not_read, ['외부 API', '추가 미확인']);
-  assert.deepEqual(merged.checklist, []);
-  assert.throws(() => mergeLedger(old, { sections: ['조회'], findings: [finding], checklist: [] }), /ledger_patch\.sections/u);
+  assert.throws(() => mergeLedger(old, { sections: ['조회'], findings: [finding] }), /ledger_patch\.sections/u);
 });
 
 test('상태 계산: 완료·부분·미완·근거없음과 미확인 건수', () => {
   assert.equal(state([section], ledger).completeness, '완료');
   assert.equal(state([section, { ...section, title: '조회' }], ledger).completeness, '부분');
   const open = { ...finding, id: 'F2', kind: 'unknown' as const, open: '화면에서 확인' };
-  const incomplete = { ...ledger, findings: [open], checklist: [{ ...ledger.checklist[0], open: ['F2'] }] };
+  const incomplete = { ...ledger, findings: [open] };
   const { section_issues, ...unresolved } = state([section], incomplete);
   assert.deepEqual(unresolved, {
     completeness: '미완', open_count: 1, sections: [{ section: '저장', status: 'unresolved', open_count: 1 }],
   });
-  assert.equal(section_issues[0].section, '저장');
-  assert.match(section_issues[0].reason, /server_error.*미확인 결론: 1건/u);
+  // An open finding is its own reason; section_issues only explain sections with nothing open.
+  assert.deepEqual(section_issues, []);
+  const { section_issues: missingIssues } = state([section], { ...ledger, findings: [] });
+  assert.match(missingIssues[0].reason, /server_error/u);
   assert.equal(state([section], null).completeness, '근거없음');
 });
 
@@ -699,28 +701,25 @@ test('재사용: 파일과 입력 해시가 모두 같을 때만 가능', () => 
       inputs: [{ name: 'usp_ORDER_SAVE', hash: hash('분기\n') }] },
     findings: [{ ...finding, evidence: [...finding.evidence, { type: 'tool', ref: file, where: '저장 이벤트' }] }],
   };
-  const reuse = (content: string) => ledgerReuse(sample, temp.path, [file], [{ name: 'usp_ORDER_SAVE', content }]).findings[0].reusable;
+  const reuse = (content: string) => ledgerReuse(sample, hashMap(temp.path, [file]), [{ name: 'usp_ORDER_SAVE', content }]).findings[0].reusable;
   assert.equal(reuse('분기  \r\n'), true);
   assert.equal(reuse('변경\n'), false);
   writeFileSync(join(temp.path, file), '변경');
   assert.equal(reuse('분기\n'), false);
 });
 
-test('프로젝트 확인: 표식 우선, 최장 폴더맵, 없으면 후보', () => {
+test('프로젝트 확인(CLI): 가장 가까운 .lore.json, 없으면 후보', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-project-'));
   const nested = join(temp.path, 'orders');
-  const different = join(temp.path, 'orders-other');
   mkdirSync(join(nested, 'ui'), { recursive: true });
-  mkdirSync(different);
   const projects = ['shop', 'orders'].map(id => ({ id, name: id, profile: 'generic', settings: {} }));
-  const config = { store: 'sqlite' as const, folders: [{ folder: temp.path, project: 'shop' }, { folder: nested, project: 'orders' }] };
-  assert.equal(resolveProject(join(nested, 'ui'), config, projects).project.id, 'orders');
-  assert.equal(resolveProject(different, config, projects).project.id, 'shop');
-  assert.throws(() => resolveProject(different, { ...config, folders: [] }, projects), /후보: shop, orders/u);
+  assert.throws(() => resolveProject(join(nested, 'ui'), projects), /\.lore\.json.*후보: shop, orders/u);
   writeFileSync(join(temp.path, '.lore.json'), JSON.stringify({ project: 'shop', key_rules: [{ type: 'component', file: 'src/{key}.ts' }] }));
-  const marked = resolveProject(join(nested, 'ui'), config, projects);
+  const marked = resolveProject(join(nested, 'ui'), projects);
   assert.equal(marked.project.id, 'shop');
   assert.equal(marked.key_rules?.[0].file, 'src/{key}.ts');
+  writeFileSync(join(nested, '.lore.json'), JSON.stringify({ project: 'orders' }));
+  assert.equal(resolveProject(join(nested, 'ui'), projects).project.id, 'orders');
 });
 
 test('파일 키: Designer 접미사·명시한 모듈과 모듈 없는 규칙', () => {
@@ -750,10 +749,10 @@ test('WinForms 프로필: 업무 질문·단일 화면 양식·두 탭 예시·�
   assert.match(template, /## 개요[\s\S]*\*\*주의 사항\*\*[\s\S]*데이터:[\s\S]*### 화면 구성[\s\S]*### 기능[\s\S]*### 목록[\s\S]*#### 입력 항목:[\s\S]*### 입력 규칙/u);
   assert.equal(check(template.replace('## 조회 조건', '## 조회 없음')).ok, false);
   assert.equal(checkDraft({ profile: 'winforms-erp', type: 'screen', content: template,
-    ledger: { scope, findings: [], checklist: [] } }).ok, true);
+    ledger: { scope, findings: [] } }).ok, true);
   const tabs = docTemplate(profile, type, ['목록 탭', '입력 탭'], true);
   assert.equal(checkDraft({ profile: 'winforms-erp', type: 'screen', content: tabs,
-    ledger: { scope, findings: [], checklist: [] } }).ok, true);
+    ledger: { scope, findings: [] } }).ok, true);
   const example = profile.files['example.md'];
   assert.match(example, /## 요청 목록 탭\n\n<!-- docs_asset_put/u);
   assert.match(example, /## 요청 입력 탭\n\n<!-- docs_asset_put/u);
@@ -783,8 +782,10 @@ test('WinForms 프로필: 업무 질문·단일 화면 양식·두 탭 예시·�
   const checked = check(example);
   assert.equal(checked.ok, true);
   for (const rule of ['view_content', 'cell_sentences', 'local_links']) assert.equal(checked.rules.find(item => item.rule === rule)?.pass, true);
-  assert.equal(check(example.replace('#입력-규칙', '#없는-제목')).rules.find(item => item.rule === 'local_links')?.pass, false);
-  const ledgerFor = (rows: string[]): Ledger => ({ scope, checklist: [], findings: [{
+  const broken = check(example.replace('#입력-규칙', '#없는-제목'));
+  assert.equal(broken.ok, false);
+  assert.equal(broken.rules.find(item => item.rule === 'local_links')?.severity, 'error');
+  const ledgerFor = (rows: string[]): Ledger => ({ scope, findings: [{
     id: 'M1', section: '요청 입력 탭 / 목록', claim: '다시 열어도 전달 메모의 줄바꿈을 유지합니다.',
     kind: 'needs_runtime', open: '여러 줄 메모를 저장하고 다시 엽니다.', evidence: [],
   }, ...rows.map((row, index): Finding => ({
@@ -809,7 +810,7 @@ test('WinForms 프로필: 루틴 이름 키·양식 순서·오류 행 근거', 
   assert.deepEqual(resolveKey(key + '.sql', profile.body.key_rules), { type: 'routine', key, module: '_', module_source: 'none' });
   assert.deepEqual(type.sections.map(item => item.title), ['개요', '분기', '검사와 오류', '쓰기 대상', '변경 이력']);
   assert.equal(type.sections.find(item => item.title === '검사와 오류')?.row_evidence, '상황');
-  const empty: Ledger = { scope, findings: [], checklist: [] };
+  const empty: Ledger = { scope, findings: [] };
   const check = (content: string, ledger: Ledger) => checkDraft({ profile: 'winforms-erp', type: 'routine', content, ledger });
   const template = profile.files['templates/routine.md'];
   assert.equal(check(template, empty).ok, true);
@@ -837,18 +838,17 @@ test('부분 장부 병합 후 공유 근거 해시 변경 및 복원 시 재사
     sections: ['저장'],
     scope: { ...scope, inputs: [{ name: 'usp_ORDER_SAVE', hash: hash('H2') }] },
     findings: [{ ...finding, id: 'F3', section: '저장' }],
-    checklist: [],
   });
   // 패치 직후 H2: 새 결론 F3는 재사용 가능, 미수정 F2는 재사용 불가
-  const atH2 = ledgerReuse(merged, temp.path, [], [{ name: 'usp_ORDER_SAVE', content: 'H2' }]);
+  const atH2 = ledgerReuse(merged, new Map(), [{ name: 'usp_ORDER_SAVE', content: 'H2' }]);
   assert.equal(atH2.findings.find(item => item.id === 'F3')?.reusable, true);
   assert.equal(atH2.findings.find(item => item.id === 'F2')?.reusable, false);
   // H1으로 되돌아가면: H2 기준 F3는 재사용 불가, H1 기준 F2는 재사용 가능
-  const atH1 = ledgerReuse(merged, temp.path, [], [{ name: 'usp_ORDER_SAVE', content: 'H1' }]);
+  const atH1 = ledgerReuse(merged, new Map(), [{ name: 'usp_ORDER_SAVE', content: 'H1' }]);
   assert.equal(atH1.findings.find(item => item.id === 'F3')?.reusable, false);
   assert.equal(atH1.findings.find(item => item.id === 'F2')?.reusable, true);
   // 제3의 해시 H3: 둘 다 재사용 불가
-  const atH3 = ledgerReuse(merged, temp.path, [], [{ name: 'usp_ORDER_SAVE', content: 'H3' }]);
+  const atH3 = ledgerReuse(merged, new Map(), [{ name: 'usp_ORDER_SAVE', content: 'H3' }]);
   assert.equal(atH3.findings.find(item => item.id === 'F3')?.reusable, false);
   assert.equal(atH3.findings.find(item => item.id === 'F2')?.reusable, false);
 });
@@ -976,7 +976,7 @@ test('빈 문자열 LORE_HOME 거부', () => {
   assert.throws(() => loreHome({ LORE_HOME: '   ' }), /LORE_HOME/u);
 });
 
-test('프로젝트 ID·Windows 경로 대소문자 무시, 동률 폴더맵 충돌, 복수 {key} 규칙', () => {
+test('프로젝트 ID·Windows 경로 대소문자 무시, 복수 {key} 규칙', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-case-'));
   const nested = join(temp.path, 'Orders');
   mkdirSync(join(nested, 'UI'), { recursive: true });
@@ -984,57 +984,40 @@ test('프로젝트 ID·Windows 경로 대소문자 무시, 동률 폴더맵 충�
     { id: 'Orders', name: 'Orders', profile: 'generic', settings: {} }];
   // .lore.json의 프로젝트 ID 대소문자 차이 허용
   writeFileSync(join(nested, '.lore.json'), JSON.stringify({ project: 'shop' }));
-  assert.equal(resolveProject(join(nested, 'UI'), { store: 'sqlite', folders: [] }, projects).project.id, 'Shop');
-  // 폴더맵 프로젝트 ID 대소문자 차이 및 동률 충돌
-  const altDir = join(temp.path, 'MixCase');
-  mkdirSync(altDir);
-  assert.equal(resolveProject(altDir, { store: 'sqlite', folders: [{ folder: altDir.replace(/\\/gu, '/'), project: 'orders' }] }, projects).project.id, 'Orders');
+  assert.equal(resolveProject(join(nested, 'UI'), projects).project.id, 'Shop');
   if (process.platform === 'win32') {
-    assert.equal(resolveProject(altDir.toLowerCase(), { store: 'sqlite', folders: [{ folder: altDir.toUpperCase(), project: 'orders' }] }, projects).project.id, 'Orders');
     assert.deepEqual(resolveKey('src/orderform/OrderForm.cs', [{ type: 'screen', file: '{module}/{key}/{key}.cs' }]),
       { type: 'screen', key: 'OrderForm', module: 'src', module_source: 'rule' });
   }
-  assert.throws(() => resolveProject(altDir, {
-    store: 'sqlite',
-    folders: [{ folder: altDir, project: 'Shop' }, { folder: altDir, project: 'Orders' }],
-  }, projects), /Shop.*Orders|Orders.*Shop/u);
 });
 
-test('checklist.open 정합성 검증 및 tool/human/부정 결론의 answered 도달', () => {
+test('장부 checklist는 새로 쓰면 거부하고 예전 장부에서는 떼어 읽음', () => {
+  assert.throws(() => parse(ledgerSchema, { scope, findings: [], checklist: [] }), /checklist/u);
+  assert.throws(() => parse(ledgerPatchSchema, { sections: ['저장'], checklist: [] }), /checklist/u);
+  const old = { scope, findings: [finding], checklist: [{ section: '저장', status: 'answered', open: [] }] };
+  assert.deepEqual(parse(ledgerSchema, withoutChecklist(old)), { scope, findings: [finding] });
+  assert.equal(withoutChecklist(null), null);
+});
+
+test('tool/human/부정 결론의 answered 도달', () => {
   const initInput = { ...input, initial: true };
-  // 존재하지 않는 ID, 이미 해결된 ID, 다른 섹션 ID 모두 거부
-  assert.throws(() => guardSave(initInput, body, [section], undefined,
-    { ...ledger, checklist: [{ section: '저장', status: 'partial', open: ['MISSING'] }] }, undefined), /MISSING/u);
-  assert.throws(() => guardSave(initInput, body, [section], undefined,
-    { ...ledger, checklist: [{ section: '저장', status: 'partial', open: ['F1'] }] }, undefined), /F1/u);
-  const twoSections: Section[] = [section, { title: '조회', question: '무엇을 읽는가', needs: ['server_error'] }];
-  const twoBody = body + '\n## 조회\n조회 내용 (확인 필요)\n';
-  const crossLedger: Ledger = {
-    scope,
-    findings: [
-      finding,
-      { id: 'F2', section: '조회', claim: '조회 미확인', kind: 'unknown', open: '확인', evidence: [] },
-    ],
-    checklist: [{ section: '저장', status: 'partial', open: ['F2'] }],
-  };
-  assert.throws(() => guardSave(initInput, twoBody, twoSections, undefined, crossLedger, undefined), /F2/u);
 
   // 부정·tool·human 결론은 대상 need를 명시하지 않으면 다른 need를 충족하지 못하며, 부정 결론만으로는 answered 불가
   const multiNeed: Section = { title: '개발 참고', question: '설정·리소스', needs: ['config', 'resource'] };
   const toolWithoutNeeds: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [{ id: 'T1', section: '개발 참고', claim: 'DLL 분석 결과', kind: 'observed',
       evidence: [{ type: 'tool', ref: 'Lib.dll', where: 'ExportTable' }] }],
   };
   assert.equal(state([multiNeed], toolWithoutNeeds).sections[0].status, 'partial');
   const humanWithoutNeeds: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [{ id: 'H1', section: '개발 참고', claim: '담당자 확인 결과', kind: 'observed',
       evidence: [{ type: 'human', ref: '담당자', where: '답변' }] }],
   };
   assert.equal(state([multiNeed], humanWithoutNeeds).sections[0].status, 'partial');
   const negWithoutNeeds: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [
       { id: 'C1', section: '개발 참고', claim: '설정 확인', kind: 'observed',
         evidence: [{ type: 'config', ref: 'app.config', where: 'appSettings' }] },
@@ -1044,7 +1027,7 @@ test('checklist.open 정합성 검증 및 tool/human/부정 결론의 answered �
   assert.equal(state([multiNeed], negWithoutNeeds).sections[0].status, 'partial');
   // 근거 없는 부정 결론만으로는 answered 불가, 근거와 범위가 있으면 가능
   const negOnlyLedger: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [
       { id: 'N1', section: '개발 참고', claim: '해당 없음', kind: 'observed', negative: true, searched: '프로젝트 전체',
         satisfies: ['config', 'resource'], evidence: [] },
@@ -1058,26 +1041,26 @@ test('checklist.open 정합성 검증 및 tool/human/부정 결론의 answered �
   })) }).sections[0].status, 'answered');
   // tool·human은 satisfies로 명시한 need만 충족한다
   const toolOneNeed: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [{ id: 'T1', section: '개발 참고', claim: 'DLL 설정 확인', kind: 'observed',
       satisfies: ['config'], evidence: [{ type: 'tool', ref: 'Lib.dll', where: 'ExportTable' }] }],
   };
   assert.equal(state([multiNeed], toolOneNeed).sections[0].status, 'partial');
   const toolAllNeeds: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [{ id: 'T1', section: '개발 참고', claim: 'DLL 분석 결과', kind: 'observed',
       satisfies: ['config', 'resource'], evidence: [{ type: 'tool', ref: 'Lib.dll', where: 'ExportTable' }] }],
   };
   assert.equal(state([multiNeed], toolAllNeeds).sections[0].status, 'answered');
   const humanAllNeeds: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [{ id: 'H1', section: '개발 참고', claim: '담당자 확인 결과', kind: 'observed',
       satisfies: ['config', 'resource'], evidence: [{ type: 'human', ref: '담당자', where: '답변' }] }],
   };
   assert.equal(state([multiNeed], humanAllNeeds).sections[0].status, 'answered');
   // 긍정 결론 + 대상 need를 명시한 부정 결론 조합은 answered 도달
   const posPlusNegNamed: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [
       { id: 'C1', section: '개발 참고', claim: '설정 확인', kind: 'observed',
         evidence: [{ type: 'config', ref: 'app.config', where: 'appSettings' }] },
@@ -1095,7 +1078,7 @@ test('checklist.open 정합성 검증 및 tool/human/부정 결론의 answered �
   }, undefined), /unknown_need/u);
   // 단순 누락(config만 있고 resource 없음)은 여전히 partial
   const missingNeedLedger: Ledger = {
-    scope, checklist: [],
+    scope,
     findings: [{ id: 'C1', section: '개발 참고', claim: '설정만 확인', kind: 'observed',
       evidence: [{ type: 'config', ref: 'app.config', where: 'appSettings' }] }],
   };
@@ -1131,7 +1114,7 @@ test('Windows 구분자 경로 재사용 정규화 및 경로 세그먼트 보�
     scope: { ...scope, files: [{ path: 'orders/OrderForm.cs', hash: hash('class OrderForm {}') }] },
     findings: [{ ...finding, evidence: [{ type: 'server_error', ref: 'orders/OrderForm.cs', where: 'Save' }] }],
   };
-  const reused = ledgerReuse(sample, temp.path, ['orders\\OrderForm.cs'], []);
+  const reused = ledgerReuse(sample, new Map([['orders\\OrderForm.cs', hash('class OrderForm {}')]]), []);
   assert.equal(reused.findings[0].reusable, true);
   for (const bad of ['..', '../x', 'C:', 'a/b', 'a\\b', 'CON', 'NUL', 'COM1', 'bad.']) {
     assert.throws(() => parse(segment, bad));

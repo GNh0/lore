@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { AssetMeta, AssetRecord, AssetWrite, Capture } from '../core/capture.js';
 import { localPath } from '../core/files.js';
-import { LoreError, type Ledger, type Locator, type ProfileBundle, type SectionState } from '../core/model.js';
+import { LoreError, withoutChecklist, type Ledger, type Locator, type ProfileBundle, type SectionState } from '../core/model.js';
 import type { SchemaSnapshot } from '../core/schema.js';
 import type { CodesSnapshot } from '../core/codes.js';
 import type { DocFilters, DocHead, DocRecord, DocSummary, DocumentWrite, HistoryRow, HistoryTarget, HistoryWrite, Library, LibrarySnapshot, Project, Store } from './store.js';
@@ -168,10 +168,6 @@ export class SQLiteStore implements Store {
     if (!result.changes) throw new LoreError(`등록되지 않은 프로젝트입니다: ${id}`);
   }
 
-  addWorker(name: string) {
-    this.run("INSERT INTO WORKER (WORKER_NAME, USE_YN) VALUES (?, 'Y') ON CONFLICT(WORKER_NAME) DO UPDATE SET USE_YN = 'Y'", name);
-  }
-
   findDocs({ project, key, type, module }: Locator) {
     return this.all<DocHead>(`SELECT ${docColumns} FROM DOC
       WHERE PROJECT_ID = ? AND DOC_KEY = ? AND (? IS NULL OR DOC_TYPE = ?) AND (? IS NULL OR MODULE = ?)
@@ -210,7 +206,7 @@ export class SQLiteStore implements Store {
     const ledger = this.one<{ LEDGER: string }>('SELECT LEDGER FROM DOC_LEDGER WHERE DOC_ID = ? AND VERSION_NO = ?', id, head.version);
     const sections = this.all<SectionState>(`SELECT SECTION AS section, STATUS AS status, OPEN_COUNT AS open_count
       FROM DOC_SECTION_STATUS WHERE DOC_ID = ? AND VERSION_NO = ? ORDER BY ROWID`, id, head.version);
-    return { ...head, ...version, ledger: ledger ? JSON.parse(ledger.LEDGER) as Ledger : null, sections };
+    return { ...head, ...version, ledger: ledger ? withoutChecklist(JSON.parse(ledger.LEDGER)) as Ledger : null, sections };
   }
 
   writeDocument(doc: DocumentWrite): number {
@@ -247,8 +243,6 @@ export class SQLiteStore implements Store {
           id, evidence.ref, evidence.type);
       }
     }
-    this.run(`INSERT INTO EXPORT_OUTBOX (DOC_ID, VERSION_NO, PC_NAME, STATE, TRY_COUNT)
-      VALUES (?, ?, ?, 'pending', 0)`, id, doc.version, doc.pc);
     return id;
   }
 
@@ -371,14 +365,5 @@ export class SQLiteStore implements Store {
   writeCodesSnapshot(project: string, importedAt: string, worker: string, snapshot: CodesSnapshot) {
     return Number(this.run(`INSERT INTO CODE_SNAPSHOT (PROJECT_ID, IMPORTED_AT, WORKER, BODY)
       VALUES (?, ?, ?, ?)`, project, importedAt, worker, JSON.stringify(snapshot)).lastInsertRowid);
-  }
-
-  markExport(doc: DocHead, pc: string, error?: string) {
-    this.run(`INSERT INTO EXPORT_OUTBOX (DOC_ID, VERSION_NO, PC_NAME, STATE, TRY_COUNT, LAST_ERROR)
-      VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(DOC_ID, VERSION_NO, PC_NAME) DO UPDATE SET
-      STATE = EXCLUDED.STATE, TRY_COUNT = TRY_COUNT + 1, LAST_ERROR = EXCLUDED.LAST_ERROR`,
-    doc.id, doc.version, pc, error ? 'pending' : 'done', error ?? null);
-    if (!error) this.run(`UPDATE EXPORT_OUTBOX SET STATE = 'superseded' WHERE DOC_ID = ? AND VERSION_NO < ?
-      AND PC_NAME = ? AND STATE = 'pending'`, doc.id, doc.version, pc);
   }
 }

@@ -5,17 +5,18 @@ import { basename, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { decodeImage, insertCapture, numberCapture, type AssetBatch, type AssetMeta, type AssetPut, type AssetWrite, type Capture, type CheckInput } from './capture.js';
 import { codeChanges, type CodesSnapshot } from './codes.js';
-import { contains, type Config, projectConceptMap, projectTerms, projectModule, projectSettings, relativeSource, resolveProject, resolveSourceKey, type ResolveKeyInput } from './config.js';
+import { contains, type Config, namedProject, projectConceptMap, projectTerms, projectModule, projectSettings, resolveProject, resolveSourceKey, type ResolveKeyInput } from './config.js';
 import { hash, missing, normalize, readJson, writeAtomic } from './files.js';
 import { containsSecret, guardCodes, guardConnection, guardLedger, guardSave, guardSchema, guardSecrets, LedgerIssues, markers } from './guard.js';
 import { isOpen, ledgerReuse, ledgerScope, ledgerSectionAliases, mergeLedger, state } from './ledger.js';
-import { libraryChanges, renderLibraryBlock, scanLibraries, withoutLibraryBlock } from './libraries.js';
-import { conceptKey, conceptMapSchema, docKey, ledgerSchema, LoreError, parse, sameId, saveSchema, scopedDocKey, segment, type DocType, type HistoryInput, type Ledger, type Locator, type Profile, type SaveInput } from './model.js';
+import { libraryChanges, renderLibraryBlock, scanLibraries, withoutLibraryBlock, type ManifestSource } from './libraries.js';
+import { conceptKey, conceptMapSchema, docKey, ledgerSchema, legacyDocAlias, LoreError, parse, withoutChecklist, sameId, saveSchema, scopedDocKey, segment, type DocType, type HistoryInput, type Ledger, type Locator, type Profile, type SaveInput } from './model.js';
 import { matchesHistoryTarget } from './history.js';
-import { canonicalHeading, headings, markdownLines } from './markdown.js';
+import { canonicalHeading, codeSpans, headings, markdownLines, tableCells, tableEnd, tableStarts } from './markdown.js';
 import { builtinProfile, docTemplate, getProfile } from './profile.js';
 import { evaluateDoc, guardQuality, qualityThresholds, sectionText } from './quality.js';
 import { defaultDatabase, schemaChanges, type SchemaSnapshot } from './schema.js';
+import { exportWiki } from './wiki.js';
 import { docViews, viewLabel, type Issue } from './views.js';
 import type { DocHead, DocRecord, HistoryTarget, Store } from '../store/store.js';
 
@@ -39,7 +40,7 @@ function docType(profile: Profile, selected?: string) {
 }
 
 function checkContent(content: string, type: DocType, profile: Profile, key: string,
-  stored: AssetMeta[], captures?: Capture[], ledger?: Ledger | null, typeId?: string, aliases = false) {
+  stored: AssetMeta[], captures?: Capture[], ledger?: Ledger | null, typeId?: string, aliases = false, keyAlias = key) {
   const pending = new Set<string>();
   const captureProblems: { section: string; reason: string }[] = [];
   const assets = [...stored];
@@ -68,7 +69,7 @@ function checkContent(content: string, type: DocType, profile: Profile, key: str
       captureProblems.push({ section: '화면 이미지', reason: error.message });
     }
   }
-  const { layout, quality } = evaluateDoc(content, type, profile.quality, key, assets, pending, aliases);
+  const { layout, quality } = evaluateDoc(content, type, profile.quality, key, assets, pending, aliases, keyAlias);
   if (aliases) ledger = ledgerSectionAliases(ledger, layout.sections);
   const captureRule = quality.rules.find(rule => rule.rule === 'capture_numbers')!;
   captureRule.issues.push(...captureProblems);
@@ -179,6 +180,7 @@ export function retryPending(open: () => Store, home: string, config: () => Conf
   const raw = readJson(path);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new LoreError('보관 파일은 JSON 객체여야 합니다.');
   const { imported, ...fields } = raw as Record<string, unknown>;
+  for (const key of ['ledger', 'ledger_patch']) if (fields[key] !== undefined) fields[key] = withoutChecklist(fields[key]);
   if (imported !== undefined && typeof imported !== 'boolean') throw new LoreError('[imported] true 또는 false를 지정하세요.');
   const { content: _content, ledger: _ledger, ...saved } = saveWithPending(open, home, config, parse(saveSchema, fields), imported, name);
   unlinkSync(path);
@@ -200,15 +202,35 @@ export class Lore {
     return project;
   }
 
+  // For the CLI, which runs where the source is.
   resolveProject(cwd: string) {
-    return resolveProject(cwd, this.config, this.store.listProjects());
+    return resolveProject(cwd, this.store.listProjects());
   }
 
-  setProject(projectId: string, customer?: string, module?: string, overview?: string, concepts?: string[],
+  // What an agent needs before it resolves keys: the project with its settings, and the doc types and routes of its profile.
+  // Without project or marker, the registered project ids.
+  projectInfo(place: { project?: string; marker?: string }) {
+    const projects = this.store.listProjects();
+    if (place.project === undefined && place.marker === undefined) return { candidates: projects.map(item => item.id) };
+    const found = namedProject(place, projects);
+    const profile = getProfile(this.store, found.project.profile).body;
+    return {
+      project: found.project, source: found.source, ...(found.key_rules ? { key_rules: found.key_rules } : {}),
+      profile: {
+        id: profile.id, version: profile.version, routes: profile.routes,
+        // The manifests docs_libs_put reads: send each project file matching one of these globs.
+        dependency_files: profile.dependency_sources.map(item => typeof item === 'string' ? item : item.file),
+        doc_types: Object.fromEntries(Object.entries(profile.doc_types).map(([name, type]) => [name, { role: type.role, views: type.views === true }])),
+        history_target_types: profile.history_target_types,
+      },
+    };
+  }
+
+  setProject(projectId: string, customer?: string, module?: string, concepts?: string[],
     modulePath?: string, rules?: unknown, terms?: string[], tree?: string) {
     return this.store.transaction(() => {
       const project = this.project(projectId);
-      const settings = projectSettings(project, customer, module, overview, concepts, modulePath, rules, terms, tree);
+      const settings = projectSettings(project, customer, module, concepts, modulePath, rules, terms, tree);
       if (module !== undefined) {
         const { code } = projectModule(module);
         if (!this.store.listDocs(project.id).some(doc => sameId(doc.module, code) && !['project', 'connection', 'columns'].includes(doc.type))) {
@@ -228,6 +250,38 @@ export class Lore {
     });
   }
 
+  // Registers a project. The caller writes the returned marker as .lore.json in the folder that holds the source.
+  initProject(id: string, profileId: string, customer?: string) {
+    return this.store.transaction(() => {
+      const project = { id, name: id, profile: profileId, settings: {} };
+      const settings = projectSettings(project, customer);
+      const bundle = getProfile(this.store, profileId);
+      if (!this.store.getProfile(profileId)) this.store.addProfile(bundle);
+      this.store.addProject({ ...project, settings });
+      return { project: id, profile: profileId, marker: JSON.stringify({ project: id }, null, 2) + '\n' };
+    });
+  }
+
+  // Rebuilds the copies under export_root and the wiki under `wiki` or the configured wiki_root.
+  // `wikiDefault` builds the wiki under the LORE home when no wiki_root is configured.
+  exportAll(projectId?: string, wiki?: string, wikiDefault = false) {
+    const project = projectId === undefined ? undefined : this.project(projectId).id;
+    const root = this.config.wiki_root ?? (wikiDefault ? 'wiki' : undefined);
+    const wikiPath = wiki ?? (root && resolve(this.home, root));
+    const copies = wiki === undefined
+      ? this.store.listDocs(project).map(doc => ({ project: doc.project, key: doc.key, ...this.exportDoc(doc) }))
+      : undefined;
+    let result;
+    if (wikiPath) {
+      try {
+        result = { status: '완료' as const, ...exportWiki(this.store, wikiPath, project, resolve(this.home, this.config.export_root ?? 'export')) };
+      } catch (error) {
+        result = { status: '대기' as const, path: wikiPath, error: errorText(error) };
+      }
+    }
+    return { copies, wiki: result };
+  }
+
   // Records why a database's metadata could not be read, so the wiki says so instead of a bare open question.
   setSchemaUnavailable(projectId: string, db: string, reason: string) {
     return this.store.transaction(() => {
@@ -243,11 +297,11 @@ export class Lore {
     });
   }
 
-  resolveKey(input: ResolveKeyInput, resolvedFiles: Map<string, string>) {
-    const found = this.resolveProject(input.cwd);
+  resolveKey(input: ResolveKeyInput) {
+    const found = namedProject(input, this.store.listProjects());
     const profile = getProfile(this.store, found.project.profile);
-    return { project: found.project.id,
-      ...resolveSourceKey(found.root, found.project, profile.body, found.key_rules ?? profile.body.key_rules, input, resolvedFiles) };
+    return { project: found.project.id, ...resolveSourceKey({ manifests: input.manifests, paths: input.paths },
+      found.project, profile.body, found.key_rules ?? profile.body.key_rules, input) };
   }
 
   checklist(projectId: string, type: string, key?: string, module?: string, viewNames?: string[], commonToolbar?: boolean,
@@ -272,7 +326,7 @@ export class Lore {
         key = this.findHeads({ project: project.id, type, module: '_', key: scoped }).length
           || !this.store.findDocs({ project: project.id, type, module: '_', key: 'common-columns' }).length ? scoped : 'common-columns';
       }
-      if (key !== undefined) key = this.checkDocKey(type, key, module);
+      if (key !== undefined) this.checkDocKey(type, key, module);
       module = '_';
     }
     const doc = key ? this.find({ project: projectId, type, key, module }) : undefined;
@@ -294,16 +348,16 @@ export class Lore {
       try { value = JSON.parse(exampleJson.replace(/^\uFEFF/u, '')); }
       catch { throw new LoreError('[example_ledger] JSON 형식이 올바르지 않습니다. 프로필의 예시 장부를 확인하세요.'); }
       guardSecrets('', { example_ledger: value });
-      example_ledger = parse(ledgerSchema, value);
+      example_ledger = parse(ledgerSchema, withoutChecklist(value));
     }
     return {
       project: project.id, profile: bundle.body.id, profile_version: bundle.body.version, type,
-      key: key === undefined ? doc?.key : scopedDocKey(type, doc?.key ?? key), module: doc?.module ?? module ?? (key ? '_' : undefined),
+      key: doc?.key ?? (key === undefined ? undefined : scopedDocKey(type, key)), module: doc?.module ?? module ?? (key ? '_' : undefined),
       routes: bundle.body.routes.filter(item => item.target === type || item.target === 'no_source'),
       exists: !!doc, thresholds: qualityThresholds(bundle.body.quality), markers,
       sections: (scoped?.sections ?? docType.sections).map(section => ({ id: section.title, ...section })),
       views, view_heading: views ? pattern : undefined,
-      concept_map, terms: projectTerms(project), capture: bundle.body.capture,
+      concept_map, terms: projectTerms(project),
       ...(requested.has('template') ? {
         template: docTemplate(bundle, docType, scoped?.views.map(view => view.heading.title) ?? [], !!(commonToolbar || scoped?.toolbarTable)),
         template_scope: scoped?.views.length && docType.view_template ? 'views' : 'single',
@@ -316,16 +370,16 @@ export class Lore {
     };
   }
 
-  private find(locator: Locator) {
+  private find(locator: Locator, aliases = true) {
     this.project(locator.project);
-    const matches = this.findHeads(locator);
+    const matches = this.findHeads(locator, aliases);
     if (matches.length > 1) {
       throw new LoreError(`[${locator.project}/${locator.key}] 문서가 여러 개입니다: ${matches.map(doc => `${doc.type}/${doc.module}`).join(', ')}. type 또는 module을 지정하세요.`);
     }
     return matches.length ? this.store.getDocument(matches[0].id) : undefined;
   }
 
-  private findHeads(locator: Locator) {
+  private findHeads(locator: Locator, aliases = true) {
     const exact = this.store.findDocs(locator);
     if (exact.length || !locator.key.includes('/') || (locator.module !== undefined && locator.module !== '_')) return exact;
     const types = ['connection', 'columns'].filter(type => locator.type === undefined || locator.type === type);
@@ -334,10 +388,13 @@ export class Lore {
       const key = scopedDocKey(type, locator.key);
       return key !== locator.key && docKey.safeParse(key).success ? this.store.findDocs({ ...locator, type, key }) : [];
     });
-    if (normalized.length) return normalized;
-    // Keep the stored key and body unchanged; only compare the canonical identities.
-    return this.store.listDocs(locator.project).filter(doc => doc.module === '_' && types.includes(doc.type)
-      && sameId(scopedDocKey(doc.type, doc.key), scopedDocKey(doc.type, locator.key)));
+    if (normalized.length || !aliases) return normalized;
+    // Old spellings are only a fallback. Never coalesce names that now have separate docs.
+    return this.store.listDocs(locator.project).filter(doc => {
+      if (doc.module !== '_' || !types.includes(doc.type)) return false;
+      const alias = legacyDocAlias(doc.type, doc.key);
+      return alias !== undefined && sameId(alias, scopedDocKey(doc.type, locator.key, true));
+    });
   }
 
   private projectLocator(project: string, key: string, module?: string) {
@@ -367,8 +424,7 @@ export class Lore {
   }
 
   get(locator: Locator) {
-    const doc = this.requireDoc(locator);
-    return { ...doc, key: scopedDocKey(doc.type, doc.key) };
+    return this.requireDoc(locator);
   }
 
   private storedProfile(profile: Profile, doc: DocRecord) {
@@ -387,9 +443,9 @@ export class Lore {
     const key = doc?.key ?? scopedDocKey(id, input.key);
     const quality = checkContent(normalize(input.content ?? doc!.content), type, profile, key,
       doc ? this.store.listAssets(doc.id, doc.version) : [], input.captures,
-      input.ledger ?? (stored ? doc?.ledger : undefined), id, stored);
+      input.ledger ?? (stored ? doc?.ledger : undefined), id, stored, input.key);
     quality.rules.push(this.sharedSentences(project.id, normalize(input.content ?? doc!.content), doc?.id, project.profile));
-    return { project: project.id, key: scopedDocKey(id, key), type: id, module: doc?.module ?? input.module,
+    return { project: project.id, key, type: id, module: doc?.module ?? input.module,
       version: input.content === undefined ? doc?.version : undefined, hash: input.content === undefined ? doc?.hash : undefined,
       profile: profile.id, profile_version: profile.version,
       completeness: input.content === undefined ? doc?.completeness : undefined,
@@ -400,33 +456,53 @@ export class Lore {
   // bodies were stamped from one script rather than read and written per component.
   private sharedSentences(projectId: string, content: string, selfId: number | undefined, profileId: string) {
     const sentences = (text: string) => {
-      const found = new Map<string, number>();
+      const found = new Map<string, { line: number; response: boolean }>();
+      const lines = markdownLines(text);
+      let end = 0;
+      let responseCells: boolean[] = [];
       // The change history follows the template's dated pattern in every doc; it is not stamped content.
       let history = false;
-      for (const [index, line] of markdownLines(text).entries()) {
+      for (const [index, line] of lines.entries()) {
         const heading = /^\s*#{1,6}\s+(.+?)\s*#*\s*$/u.exec(line);
         if (heading) { history = canonicalHeading(heading[1]) === canonicalHeading('변경 이력'); continue; }
         if (history) continue;
-        if (/^\s*(?:\||<!--|---)/u.test(line) && !/^\s*\|/u.test(line)) continue;
-        if (/^\s*\|\s*-{3}/u.test(line)) continue;
-        const parts = /^\s*\|/u.test(line) ? line.split('|') : line.split(/(?<=[.!?。])\s+/u);
-        for (const part of parts) {
-          const sentence = part.replace(/^\s*(?:[-+*]|\d+\.)\s+/u, '').replace(/`[^`]*`/gu, '`…`').trim();
-          if (sentence.length >= 20 && /[가-힣]/u.test(sentence) && !found.has(sentence)) found.set(sentence, index + 1);
+        const header = index >= end && tableStarts(lines, index);
+        if (header) {
+          end = tableEnd(lines, index);
+          const headers = tableCells(line).map(cell => cell.replace(/^\*\*|\*\*$/gu, ''));
+          const errors = headers.some(cell => ['상황', '오류', '상황/오류'].includes(cell));
+          responseCells = headers.map(cell => ['응답', '응답 본문', '응답 내용', '본문'].includes(cell)
+            || errors && ['결과', '메시지'].includes(cell)
+            || cell === '내용' && headers.includes('결과') && headers.includes('조건'));
+        }
+        if (/^\s*(?:<!--|---|\|\s*-{3})/u.test(line)) continue;
+        const tableRow = index < end && !header;
+        const parts = tableRow || header || /^\s*\|/u.test(line) ? tableCells(line) : line.split(/(?<=[.!?。])\s+/u);
+        for (const [at, part] of parts.entries()) {
+          const response = tableRow && (responseCells[at] ?? false);
+          const prose = response ? part : part.replace(/^\s*(?:[-+*]|\d+\.)\s+/u, '').trim();
+          const sentence = response ? prose : prose.replace(codeSpans, '`…`');
+          if (sentence.length >= 20 && /[가-힣]/u.test(sentence) && !containsSecret(prose)
+            && (!found.has(sentence) || !response && found.get(sentence)!.response)) {
+            found.set(sentence, { line: index + 1, response });
+          }
         }
       }
       return found;
     };
     const bundle = getProfile(this.store, profileId);
     const template = Object.values(bundle.files).join('\n');
-    const mine = [...sentences(content)].filter(([sentence]) => !template.includes(sentence.replace(/`…`/gu, '')));
+    const mine = [...sentences(content)].filter(([sentence, { response }]) => !template.includes(response ? sentence : sentence.replace(/`…`/gu, '')));
     const counts = new Map<string, number>();
     for (const head of this.store.listDocs(projectId)) {
       if (head.id === selfId || ['project', 'connection', 'columns'].includes(head.type)) continue;
-      const other = new Set(sentences(this.store.getDocument(head.id).content).keys());
-      for (const [sentence] of mine) if (other.has(sentence)) counts.set(sentence, (counts.get(sentence) ?? 0) + 1);
+      const other = sentences(this.store.getDocument(head.id).content);
+      for (const [sentence, { response }] of mine) {
+        const match = other.get(sentence);
+        if (match && !(response && match.response)) counts.set(sentence, (counts.get(sentence) ?? 0) + 1);
+      }
     }
-    const issues = mine.filter(([sentence]) => (counts.get(sentence) ?? 0) >= 3).map(([sentence, line]) =>
+    const issues = mine.filter(([sentence]) => (counts.get(sentence) ?? 0) >= 3).map(([sentence, { line }]) =>
       ({ section: '', line, reason: `다른 문서 ${counts.get(sentence)}건에 같은 문장이 있습니다. 구성요소마다 읽고 쓰세요: ${sentence.slice(0, 60)}` }));
     return { rule: 'shared_sentences', pass: issues.length === 0, severity: 'warning' as const, issues };
   }
@@ -529,21 +605,26 @@ export class Lore {
       duplicate, export: copy };
   }
 
-  ledger(locator: Locator, cwd: string | undefined, files: string[], inputs: { name: string; content: string }[], scopeOnly = false, sections?: string[]) {
+  // File hashes come from where the source is: the server never opens a project file.
+  ledger(locator: Locator, inputs: { name: string; content: string }[], scopeOnly = false, sections?: string[],
+    hashes: { path: string; hash: string }[] = []) {
     const doc = scopeOnly ? undefined : this.get(locator);
     const project = doc?.project ?? this.project(locator.project).id;
-    guardSecrets('', { project: locator.project, key: locator.key, cwd, files, inputs: inputs.map(({ name }) => ({ name })), sections });
+    guardSecrets('', { project: locator.project, key: locator.key, hashes: hashes.map(({ path }) => path),
+      inputs: inputs.map(({ name }) => ({ name })), sections });
     if (scopeOnly && sections !== undefined) throw new LoreError('[sections] 이 옵션은 저장된 장부를 조회할 때만 사용하세요.');
-    if (files.length && !cwd) {
-      throw new LoreError('[장부] files를 지정할 때는 프로젝트 기준 경로를 찾을 수 있도록 cwd도 지정하세요.');
+    const supplied = new Map(hashes.map(item => [item.path, item.hash]));
+    if (supplied.size !== hashes.length) throw new LoreError('[장부] hashes의 path를 중복 없이 지정하세요.');
+    if (!doc) {
+      const matched = locator.type === 'connection' || locator.type === 'columns' ? this.findHeads(locator) : [];
+      const key = matched.length === 1 ? matched[0].key : scopedDocKey(locator.type ?? '', locator.key);
+      return { project, key, scope: ledgerScope(supplied, inputs), ledger: undefined };
     }
-    const context = files.length ? this.resolveProject(cwd!) : undefined;
-    if (context && !sameId(context.project.id, project)) {
-      throw new LoreError(`[${project}] 근거 파일의 프로젝트 '${context.project.id}'가 문서 프로젝트 '${project}'와 다릅니다.`);
-    }
-    const normalizedFiles = context ? files.map(file => relativeSource(context.root, cwd!, file)) : [];
-    if (!doc) return { project, key: scopedDocKey(locator.type ?? '', locator.key),
-      scope: ledgerScope(context?.root ?? '', normalizedFiles, inputs) };
+    return { ...this.ledgerView(doc, sections, hashes.length > 0 || inputs.length > 0, ledger => ledgerReuse(ledger, supplied, inputs)) };
+  }
+
+  private ledgerView(doc: ReturnType<Lore['get']>, sections: string[] | undefined, reuseChecked: boolean,
+    reuse: (ledger: Ledger) => ReturnType<typeof ledgerReuse>) {
     const storedNames = new Set(doc.sections.map(item => item.section));
     const selected = sections && new Set(sections.map(section => storedNames.has(section) ? section
       : doc.sections.find(item => canonicalHeading(item.section) === canonicalHeading(section))?.section));
@@ -553,14 +634,12 @@ export class Lore {
     const ledger = doc.ledger && (selected ? {
       scope: doc.ledger.scope,
       findings: doc.ledger.findings.filter(item => selected.has(item.section)),
-      checklist: doc.ledger.checklist.filter(item => selected.has(item.section)),
     } : doc.ledger);
-    const reuseChecked = files.length > 0 || inputs.length > 0;
     return {
       project: doc.project, key: doc.key, version: doc.version, hash: doc.hash, reuse_checked: reuseChecked,
-      ledger: !ledger ? null : reuseChecked ? ledgerReuse(ledger, context?.root ?? cwd ?? '', normalizedFiles, inputs) : {
+      ledger: !ledger ? null : reuseChecked ? reuse(ledger) : {
         ...ledger, findings: ledger.findings as (Ledger['findings'][number] & { reusable?: boolean })[],
-        open: [...new Set([...ledger.findings.filter(isOpen).map(item => item.id), ...ledger.checklist.flatMap(item => item.open)])],
+        open: ledger.findings.filter(isOpen).map(item => item.id),
       },
     };
   }
@@ -602,11 +681,11 @@ export class Lore {
       const type = Object.hasOwn(profile.doc_types, input.type) && profile.doc_types[input.type];
       if (!type) throw new LoreError(`[${project.id}] 프로필에 없는 문서 종류입니다: ${input.type}`);
       const normalizedKey = this.checkDocKey(input.type, input.key, input.module);
-      const current = this.find(input.type === 'project' ? this.projectLocator(project.id, input.key, input.module) : input);
+      const current = this.find(input.type === 'project' ? this.projectLocator(project.id, input.key, input.module) : input, !input.initial);
       if (imported && current) throw new LoreError(`[${input.key}] 이미 문서가 있습니다. import는 최초 등록에만 사용할 수 있습니다.`);
       const module = current?.module ?? input.module ?? '_';
       const key = current?.key ?? (input.type === 'project' ? project.id : normalizedKey);
-      if (!current && this.findHeads({ project: input.project, module, key }).length) {
+      if (!current && this.findHeads({ project: input.project, module, key }, false).length) {
         throw new LoreError(`[${module}/${key}] 같은 사본 경로를 사용하는 다른 문서가 있습니다.`);
       }
       if (input.ledger && input.ledger_patch) throw new LoreError('[장부] ledger와 ledger_patch 중 하나만 지정하세요.');
@@ -616,7 +695,7 @@ export class Lore {
         ? renderLibraryBlock(authored, this.store.latestLibraries(project.id), profile.framework_assemblies) : authored;
       const assets = capture ? capture.assets
         : current ? this.store.listAssets(current.id, current.version) : [];
-      const { layout, quality } = evaluateDoc(content, type, profile.quality, key, assets);
+      const { layout, quality } = evaluateDoc(content, type, profile.quality, key, assets, undefined, false, input.key);
       guardQuality(quality);
       if (input.ledger_patch) {
         for (const title of input.ledger_patch.sections) {
@@ -626,7 +705,7 @@ export class Lore {
         }
       }
       const previous = ledgerSectionAliases(current?.ledger, layout.sections);
-      const empty = { scope: { files: [], inputs: [], not_read: [] }, findings: [], checklist: [] };
+      const empty = { scope: { files: [], inputs: [], not_read: [] }, findings: [] };
       const ledger = input.ledger_patch ? mergeLedger(previous ?? (current ? empty : null), input.ledger_patch) : input.ledger ?? previous ?? null;
       if (input.type === 'connection') guardConnection(content, { key, title: input.title, ledger });
       const history = input.history_id === undefined ? undefined : this.store.getHistory(project.id, input.history_id);
@@ -648,7 +727,7 @@ export class Lore {
         created_at: new Date().toISOString(), ...status,
       });
       for (const asset of capture?.changes ?? []) this.store.writeAsset(id, current!.version + 1, asset);
-      return { ...this.store.getDocument(id), key: scopedDocKey(input.type, key), section_issues };
+      return { ...this.store.getDocument(id), section_issues };
     });
   }
 
@@ -656,11 +735,11 @@ export class Lore {
     return this.config.worker ?? userInfo().username;
   }
 
-  scanLibraries({ project: projectId, folder }: { project: string; folder: string }) {
+  // `source` holds the manifests an agent sent, or for the CLI a folder on this machine.
+  scanLibraries(projectId: string, source: ManifestSource) {
     const project = this.project(projectId);
-    guardSecrets('', { project: project.id, folder });
     const profile = getProfile(this.store, project.profile).body;
-    const { scanned_files, manifests, ...snapshot } = scanLibraries(folder, profile.dependency_sources);
+    const { scanned_files, manifests, ...snapshot } = scanLibraries(source, profile.dependency_sources);
     const { rows } = snapshot;
     const scanned_at = new Date().toISOString();
     const worker = this.worker();
@@ -744,13 +823,13 @@ export class Lore {
       const unique = new Map<string, HistoryTarget>();
       const normalized = input.targets.map(target => ['connection', 'columns'].includes(target.type)
         ? { ...target, key: this.checkDocKey(target.type, target.key, target.module) } : target);
-      for (const target of normalized) {
+      for (const [index, target] of input.targets.entries()) {
         if (!profile.history_target_types.includes(target.type)) {
           throw new LoreError(`[${target.key}] 프로필에 없는 이력 대상 종류입니다: ${target.type}`);
         }
         const matches = this.findHeads({ project: project.id, ...target });
         const match = matches.length === 1 ? matches[0] : undefined;
-        const key = match?.key ?? target.key;
+        const key = match?.key ?? normalized[index].key;
         const doc_id = match?.id;
         const module = match?.module ?? target.module;
         unique.set(JSON.stringify([target.type, key.toLowerCase(), module?.toLowerCase(), target.part, doc_id]),
@@ -826,18 +905,12 @@ export class Lore {
       writeAtomic(path, doc.content);
       if (hash(readFileSync(path)) !== doc.hash) throw new LoreError('사본 해시가 저장된 본문 해시와 다릅니다.');
     } catch (error) { failure = errorText(error); }
-    const stale = this.store.transaction(() => {
+    // Read the head after writing: a version saved meanwhile makes this copy stale.
+    if (!failure) failure = this.store.transaction(() => {
       const latest = this.store.getDocument(doc.id);
-      if (!failure && (latest.version !== doc.version || latest.hash !== doc.hash)) {
-        const reason = `사본 생성 중 문서가 바뀌었습니다 (사본 v${doc.version}, 최신 v${latest.version}).`;
-        this.store.markExport(doc, this.pc, reason);
-        this.store.markExport(latest, this.pc, reason);
-        return reason;
-      }
-      this.store.markExport(doc, this.pc, failure);
-      return undefined;
+      return latest.version !== doc.version || latest.hash !== doc.hash
+        ? `사본 생성 중 문서가 바뀌었습니다 (사본 v${doc.version}, 최신 v${latest.version}).` : undefined;
     });
-    if (stale) failure = stale;
     return { status: failure ? '대기' as const : '완료' as const, path, hash: doc.hash, version: doc.version, error: failure };
   }
 }

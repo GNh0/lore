@@ -1,6 +1,6 @@
 # Evidence ledger
 
-The ledger is one JSON object per doc version: `{scope, findings, checklist, columns?, links?}`. Read this when you build a ledger ([New doc](../SKILL.md#new-doc) step 5) or a `ledger_patch` ([Change work](../SKILL.md#change-work) step 8).
+The ledger is one JSON object per doc version: `{scope, findings, columns?, links?}`. Read this when you build a ledger ([New doc](../SKILL.md#new-doc) step 5) or a `ledger_patch` ([Change work](../SKILL.md#change-work) step 8).
 LORE checks the form of the ledger, never whether the evidence is true. Unknown fields are rejected.
 
 ## scope
@@ -9,10 +9,10 @@ LORE checks the form of the ledger, never whether the evidence is true. Unknown 
 |---|---|
 | `files: [{path, hash}]` | Project-relative path with forward slashes. `hash` is the SHA-256 of the raw file bytes. |
 | `inputs: [{name, hash}]` | Text that is not a project file, such as a routine body. `name` is the routine name. `hash` is the SHA-256 of the normalized text. |
-| `not_read: [text]` | Scope you did not read. Files LORE could not read land here too. |
+| `not_read: [text]` | Scope you did not read. |
 | `resolved_not_read: [text]` | `ledger_patch` only. Entries to remove from the stored `not_read`. |
 
-Take every hash from `docs_ledger_get` with `scope_only: true`. Do not compute hashes yourself.
+Copy `scope` from the `docs_ledger_get` reply with `scope_only: true`: it repeats the file hashes you sent and adds the input hashes. Never hash an input yourself.
 Input normalization: CRLF and lone CR become LF, trailing spaces and tabs on each line are removed, a final LF is kept, and the UTF-8 bytes are hashed.
 
 ## findings
@@ -43,11 +43,11 @@ The body and the ledger must agree per section and per `row`: a marker needs a f
 | `quote` | Optional short quote. The secret guard scans it. |
 | `hash` | Leave it out. LORE pins it when a patch is saved. `null` marks evidence that is never reusable. |
 
-For `library_snapshot` evidence, `ref` is one manifest that `docs_libs_scan` read, listed in `scope.files`, and `where` is `snapshot_id <id>` followed by the declaration: `snapshot_id 3 / dependencies`.
+For `library_snapshot` evidence, `ref` is one manifest that `docs_libs_put` read, listed in `scope.files`, and `where` is `snapshot_id <id>` followed by the declaration: `snapshot_id 3 / dependencies`.
 
-## checklist and status
+## Status
 
-Send one `{section, status, open: [finding ids]}` per section. LORE computes the stored status; your `status` can lower it and cannot raise it.
+LORE computes each section's status from its findings. Send no status of your own.
 
 - `answered`: no open finding, every `needs` type is covered by settled `observed` findings, and one such finding exists. A negative finding counts when it has evidence and `searched`. A section with `requires_finding: false` and empty `needs` is answered without findings.
 - `partial`: an `observed` or `inferred` finding exists and the section is not answered.
@@ -55,7 +55,7 @@ Send one `{section, status, open: [finding ids]}` per section. LORE computes the
 - Doc status: `완료` when all sections are answered, `미완` when all are unresolved, `부분` otherwise, `근거없음` without a ledger.
 
 Missing evidence never blocks a save. `docs_check` lists it under `ledger_status` and `docs_save` under `section_issues`.
-An `inferred` or open finding keeps its section `partial`, in an optional section too. Leave it so: never drop a marker, a finding or a useful sentence to raise a status.
+An open finding keeps its section `partial`, in an optional section too. An `inferred` finding never covers a `needs` type: a section whose needs only inferred findings cover stays `partial`, and an inferred finding next to enough observed ones leaves it `answered`, with the body marker carrying the doubt. Never drop a marker, a finding or a useful sentence to raise a status.
 
 ## columns
 
@@ -64,8 +64,8 @@ Each entry is `{db?, table, column, label, values?, evidence}`.
 1. Add one entry per table the component reads or writes: `column: "*"`, `label` set to a short description of the table, no `values`.
 2. Add one entry per column the component writes or filters by. System columns count: read the assigned value to name them (`CREATED_AT = <current time>` → 등록일시).
 3. Use the caption a person sees as `label` when the column feeds a captioned field.
-4. Fill `values: [{value, meaning, kind}]` only for code values the component writes or filters by. Take `meaning` from the code master or the project's **코드 규칙**. Without a name, infer a short meaning from the code that writes the fixed value and set `kind: "inferred"`.
-5. Set `db` when the same table name exists in more than one imported database.
+4. Fill `values: [{value, meaning, kind}]` for each code value the component writes or filters by, and for no other. `meaning` says what this unit does with the value. Use the name in the code master or the project's **코드 규칙** when it says that; when the unit sets the value for another reason (the master says `보류`, the unit sets it when stock runs short), write that reason. Both are `kind: "observed"`. Without a name, infer a short meaning from the code that writes the fixed value and set `kind: "inferred"`. Every value needs `kind`.
+5. Set `db` to the database that holds the table when the project has more than one, imported or not.
 6. Keep lookup evidence in the ledger only. Record aggregates, never data rows.
 7. Record only database tables here. For state kept in a file or in browser storage, such as a JSON file or a `localStorage` key, write findings in the section that describes it, and add no `columns` entry and no `column` link.
 
@@ -75,18 +75,18 @@ Each entry is `{db?, table, column, label, values?, evidence}`.
 
 ## ledger_patch
 
-`ledger_patch: {sections, scope?, findings?, checklist?, columns?, links?}` updates the stored ledger. Send `ledger` or `ledger_patch`, never both.
+`ledger_patch: {sections, scope?, findings?, columns?, links?}` updates the stored ledger. Send `ledger` or `ledger_patch`, never both.
 
-1. List in `sections` each section you edited. Send all findings and the checklist entry of each listed section: stored findings of a listed section that you leave out are deleted.
+1. List in `sections` each section you edited. Send all findings of each listed section: stored findings of a listed section that you leave out are deleted.
 2. Send in `scope` the files and inputs you re-read, with new hashes from `scope_only`. Entries merge by `path` or `name`.
 3. `columns` replaces entries with the same `db`, `table` and `column`. `links` replaces entries with the same `from` and `to`. Send `sections: []` when the patch holds only columns or links.
 4. To delete a column or a link, send the full `ledger` without it.
-5. Before sending findings back from `docs_ledger_get`, remove `reusable` from each finding and the top-level `open`.
+5. The `docs_ledger_get` reply holds the ledger under `ledger`. Before sending it back, remove `reusable` from each finding and the top-level `open`.
 6. A save that changes only the ledger raises `version` and keeps `hash`. Use `version` to tell that it was stored.
 
 ## Reuse
 
-`docs_ledger_get({..., cwd, files, inputs})` returns `reuse_checked: true` and `reusable` per finding. Add `sections: [ids]` to read only those sections; that response leaves out `columns` and `links`.
+`docs_ledger_get({..., hashes, inputs})` returns `reuse_checked: true` and `reusable` per finding. Add `sections: [ids]` to read only those sections; that reply leaves out `columns` and `links`, so send changes based on it as `ledger_patch`, never as a full `ledger`.
 
 - `reusable: true`: every evidence `ref` is in `scope` and its hash equals the file or input you sent. Keep the finding without re-reading.
 - `reusable: false` with file or input evidence: the source changed or was not sent. Re-read that place.
@@ -98,7 +98,7 @@ When the user answers a `(확인 필요)` or `(실행 확인 필요)`:
 
 1. Rewrite the finding as `kind: "observed"` with `evidence: [{type: "human", ref: <who answered>, where: <date and the question asked>}]`. Remove `open`. Use `type: "runtime"` when the user reports a run result.
 2. Add `satisfies` when the answer covers a `needs` type that no source can show.
-3. Remove the marker from the body sentence and the finding ID from `checklist.open`.
+3. Remove the marker from the body sentence.
 4. Save with `base_hash` and a `ledger_patch` for that section. Send no `history_id`.
 
 ```json
@@ -189,14 +189,6 @@ Ledger for that body:
       "evidence": [{ "type": "error", "ref": "batch/PriceSync.py", "where": "run / 파일 존재 검사" }],
       "reason": "검사 뒤 바로 반환하지만 호출하는 쪽의 재시도는 읽지 못했다." }
   ],
-  "checklist": [
-    { "section": "개요", "status": "partial", "open": ["F2"] },
-    { "section": "입력", "status": "answered", "open": [] },
-    { "section": "동작", "status": "answered", "open": [] },
-    { "section": "결과", "status": "answered", "open": [] },
-    { "section": "제한 및 오류", "status": "partial", "open": [] },
-    { "section": "변경 이력", "status": "answered", "open": [] }
-  ],
   "columns": [
     { "table": "ITEM_PRICE", "column": "*", "label": "상품 단가",
       "evidence": [{ "type": "data_flow", "ref": "ITEM_PRICE_APPLY", "where": "UPDATE 분기" }] },
@@ -216,4 +208,4 @@ Ledger for that body:
 }
 ```
 
-`docs_check` returns `ok: true` for this pair. **개요** is `partial` with one open finding, **제한 및 오류** is `partial` with an inferred row, and the other sections are `answered`. The hashes are sample values: use the ones `scope_only` returns.
+`docs_check` returns `ok: true` for this pair. **개요** is `partial` with one open finding, **제한 및 오류** is `partial` because its only finding is inferred, so its `error` need is not covered, and the other sections are `answered`. The hashes are sample values: use the ones `scope_only` returns.

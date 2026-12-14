@@ -1,6 +1,6 @@
 {
   "id": "generic",
-  "version": 15,
+  "version": 16,
   "concept_map": {
     "entry": null, "action": null, "input": null, "output": null,
     "collection": null, "persistence": null, "view": null, "error": null
@@ -18,7 +18,7 @@
     },
     {
       "target": "routine",
-      "when": "A named execution unit has named inputs and outputs and is shared by documented callers or supplied as an external input.",
+      "when": "Two or more doc-unit callers call a named unit with named inputs and outputs, or its body is supplied as an input.",
       "entry": "Start at the call sites. Follow the declaration and each path to its results and errors."
     },
     {

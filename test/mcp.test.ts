@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -7,10 +7,12 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { hash } from '../src/core/files.js';
 import { withStore } from '../src/core/lore.js';
 import { builtinProfile, builtinProfiles } from '../src/core/profile.js';
 import { SQLiteStore } from '../src/store/sqlite.js';
+import { hashesOf, manifestsOf, pathsOf } from './source.js';
 import { testTempDir } from './temp-dir.js';
 
 const bin = fileURLToPath(new URL('../../bin/lore.mjs', import.meta.url));
@@ -61,12 +63,16 @@ async function withMcp(exercise: (call: Call, cwd: string, env: Record<string, s
 
 test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { timeout: 20_000 }, () => withMcp(async (call, cwd, env, listTools) => {
     const { tools } = await listTools();
-    const expected = ['docs_resolve_project', 'docs_resolve_key', 'docs_checklist', 'docs_ledger_get', 'docs_brief',
-      'docs_get', 'docs_save', 'docs_list', 'docs_check', 'docs_asset_put', 'docs_asset_list', 'docs_history_add', 'docs_history_list', 'docs_libs_scan',
-      'docs_schema_put', 'docs_codes_put'];
+    const expected = ['docs_guide', 'docs_project_get', 'docs_resolve_key', 'docs_checklist', 'docs_ledger_get', 'docs_brief',
+      'docs_get', 'docs_save', 'docs_list', 'docs_check', 'docs_asset_put', 'docs_asset_list', 'docs_history_add', 'docs_history_list', 'docs_libs_put',
+      'docs_project_init', 'docs_project_set', 'docs_export', 'docs_schema_put', 'docs_codes_put'];
     assert.deepEqual(tools.map(tool => tool.name), expected);
     const resolveProperties = tools.find(tool => tool.name === 'docs_resolve_key')?.inputSchema.properties;
-    assert.deepEqual(Object.keys(resolveProperties as object), ['cwd', 'file', 'member', 'key', 'type']);
+    assert.deepEqual(Object.keys(resolveProperties as object), ['project', 'marker', 'file', 'member', 'key', 'type', 'manifests', 'paths']);
+    // One contract wherever the server runs: no tool takes a folder for the server to read.
+    for (const tool of tools) {
+      for (const name of ['cwd', 'folder', 'stale']) assert.ok(!Object.hasOwn(tool.inputSchema.properties ?? {}, name), `${tool.name}.${name}`);
+    }
     assert.match(JSON.stringify(tools.find(tool => tool.name === 'docs_asset_put')?.inputSchema), /Canonical Base64 of the image bytes/u);
     const saveProperties = tools.find(tool => tool.name === 'docs_save')?.inputSchema.properties;
     assert.match(JSON.stringify(saveProperties?.ledger), /"columns"/u);
@@ -77,11 +83,45 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
       'MCP tool descriptions must be in English');
     console.log(`MCP tools/list: ${tools.map(tool => tool.name).join(', ')}`);
     assert.equal(existsSync(env.LORE_CLAUDE_HOME), false);
-    // cwd 생략 시 추측하지 않고 오류 반환
-    assert.match((await call('docs_resolve_project', {})).error, /LORE 오류:.*cwd/u);
-    assert.match((await call('docs_resolve_key', { file: 'OrderForm.ts' })).error, /LORE 오류:.*cwd/u);
-    assert.equal((await call('docs_resolve_project', { cwd: cwd })).project.id, project);
-    assert.equal((await call('docs_resolve_key', { cwd: cwd, file: 'OrderForm.ts' })).key, 'OrderForm');
+    // The skill served to a machine that has only the stub skill.
+    const guide = await call('docs_guide', {});
+    const skillText = readFileSync(new URL('../../.agents/skills/lore/SKILL.md', import.meta.url), 'utf8');
+    assert.deepEqual([guide.stub, guide.content, guide.version], [1, skillText, /version: (\S+)/u.exec(skillText)?.[1]]);
+    assert.ok(guide.files.includes('references/links.md') && guide.files.includes('scripts/pbl-source.mjs'));
+    assert.match((await call('docs_guide', { path: 'references\\links.md' })).content, /^# /u);
+    for (const path of ['../package.json', 'references/missing.md']) assert.match((await call('docs_guide', { path })).error, /path|상대 경로/u);
+    // The stub triggers exactly like the full skill.
+    const header = (text: string) => /^---\nname: (.*)\ndescription: (.*)\n/u.exec(text)?.slice(1);
+    assert.deepEqual(header(readFileSync(new URL('../../stub/lore/SKILL.md', import.meta.url), 'utf8')), header(skillText));
+    // Without project or marker: the registered ids, never a guess.
+    assert.deepEqual(await call('docs_project_get', {}), { candidates: [project] });
+    assert.match((await call('docs_resolve_key', { file: 'OrderForm.ts' })).error, /LORE 오류:.*project 또는 marker/u);
+    // Named by an agent: nothing on the server is read.
+    const info = await call('docs_project_get', { project: project.toUpperCase() });
+    assert.deepEqual([info.project.id, info.source, info.profile.id], [project, 'project', 'generic']);
+    assert.deepEqual(Object.keys(info.profile.doc_types).sort(), ['columns', 'component', 'connection', 'project', 'routine']);
+    assert.ok(info.profile.routes.some((route: { target: string }) => route.target === 'no_source'));
+    assert.ok(info.profile.history_target_types.includes('library'));
+    assert.ok(info.profile.dependency_files.includes('**/package.json') && info.profile.dependency_files.includes('**/requirements.txt'));
+    assert.deepEqual(await call('docs_project_get', { marker: '\uFEFF' + JSON.stringify({ project }) }).then(found => [found.project.id, found.source]),
+      [project, '.lore.json']);
+    assert.match((await call('docs_project_get', { marker: JSON.stringify({ project: 'unknown-app' }) })).error, /등록되지 않은 프로젝트 'unknown-app'/u);
+    assert.match((await call('docs_project_get', { marker: '{' })).error, /marker.*JSON/u);
+    assert.match((await call('docs_project_get', { marker: '{}', project })).error, /project와 marker 중 하나만/u);
+    // Project setup without the CLI: the server returns the marker for the agent to write next to its source.
+    const created = await call('docs_project_init', { project: 'remote-app' });
+    assert.deepEqual(created, { project: 'remote-app', profile: 'generic', marker: '{\n  "project": "remote-app"\n}\n' });
+    assert.ok((await call('docs_project_init', { project: 'remote-app' })).error);
+    assert.equal((await call('docs_project_get', { marker: created.marker })).project.id, 'remote-app');
+    assert.equal((await call('docs_project_set', { project: 'remote-app', tree: 'source' })).settings.tree, 'source');
+    assert.match((await call('docs_project_set', { project: 'remote-app' })).error, /바꿀 항목/u);
+    const unavailable = await call('docs_project_set', { project: 'remote-app', schema_unavailable: { db: 'Sales', reason: '읽기 권한 없음' } });
+    assert.deepEqual(unavailable.settings.schema_unavailable, { Sales: '읽기 권한 없음' });
+    assert.equal(unavailable.settings.tree, 'source');
+    assert.match((await call('docs_project_set', { project: 'remote-app', schema_unavailable: { db: 'Sales', reason: 'password=synthetic_value' } })).error, /비밀값/u);
+    const exported = await call('docs_export', { project: 'remote-app' });
+    assert.deepEqual([exported.copies, exported.wiki.status, exported.wiki.projects?.[0]?.project ?? exported.wiki.error], [[], '완료', 'remote-app']);
+    assert.equal((await call('docs_resolve_key', { project, file: 'OrderForm.ts', paths: [] })).key, 'OrderForm');
     // 오타 필드, enum, 비밀값 오류를 구체적인 한국어 메시지로 보여 줍니다.
     assert.match((await call('docs_save', { key: 'OrderForm' })).error, /LORE 오류:.*project:/u);
     assert.match((await call('docs_history_add', {
@@ -115,7 +155,7 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
     assert.match(overview.guide, /docs_checklist.*common-columns/u);
     assert.match(overview.guide, /code_group.*docs_codes_put/u);
     const projectDoc = { project, key: project, type: 'project', content: overview.template.replace('{key}', project).replace('{name}', '주문 업무'),
-      ledger: { scope: {}, findings: [], checklist: [] }, initial: true };
+      ledger: { scope: {}, findings: [] }, initial: true };
     assert.match((await call('docs_save', { ...projectDoc, key: 'other' })).error, /프로젝트 개요.*key는 프로젝트 ID/u);
     assert.match((await call('docs_save', { ...projectDoc, module: 'OR' })).error, /프로젝트 개요.*module은 _/u);
     assert.match((await call('docs_save', { ...projectDoc, content: projectDoc.content + '\npassword=synthetic_credential\n' })).error, /비밀값/u);
@@ -123,13 +163,21 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
       assert.match((await call('docs_save', { ...projectDoc, content: projectDoc.content.replace('## ' + title, '## 다른 제목') })).error,
         new RegExp(title + '.*필수 섹션', 'u'));
     }
-    assert.match((await call('docs_libs_scan', { project, folder: cwd, extra: true })).error, /지원하지 않는 필드.*extra/u);
-    writeFileSync(join(cwd, 'requirements.txt'), 'example-helper==1.4.0\n');
-    const scan = await call('docs_libs_scan', { project, folder: cwd });
+    const manifests = [{ path: 'requirements.txt', content: 'example-helper==1.4.0\n' }];
+    assert.match((await call('docs_libs_put', { project, manifests, extra: true })).error, /지원하지 않는 필드.*extra/u);
+    assert.match((await call('docs_libs_put', { project, folder: cwd })).error, /지원하지 않는 필드.*folder/u);
+    const scan = await call('docs_libs_put', { project, manifests });
     assert.equal(scan.library_count, 1);
     assert.deepEqual(scan.manifests, ['requirements.txt']);
     assert.equal(scan.unknown_versions, 0);
     assert.equal(scan.history, undefined);
+    // The CLI reads the same manifests from a folder on its own machine and gets the same snapshot, so nothing changes.
+    writeFileSync(join(cwd, 'requirements.txt'), 'example-helper==1.4.0\n');
+    const local = spawnSync(process.execPath, [bin, 'libs', 'scan', cwd, '--project', project], {
+      cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true,
+    });
+    assert.equal(local.status, 0, local.stderr);
+    assert.deepEqual([JSON.parse(local.stdout).library_count, JSON.parse(local.stdout).history], [1, undefined]);
     const schema = { format: 'lore-schema/1', source: '업무 스키마', tables: [{ name: 'OrderNote', description: '', columns: [
       { name: 'NOTE', type: 'text', nullable: true, pk: false, description: '' },
     ] }] };
@@ -177,7 +225,7 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
       evidence: [{ type: 'tool', ref: 'ApprovalClient', where: 'Submit' }] };
     const connectionDoc = { ...connectionKey, initial: true,
       content: connection.template.replace('{key}', connectionKey.key).replace('{name}', '승인'),
-      ledger: { scope: {}, findings: [], checklist: [], links: [wire] } };
+      ledger: { scope: {}, findings: [], links: [wire] } };
     assert.match((await call('docs_save', { ...connectionDoc,
       ledger: { ...connectionDoc.ledger, links: [{ ...wire, evidence: [] }] } })).error, /ledger\.links\.0\.evidence.*근거/u);
     assert.match((await call('docs_save', { ...connectionDoc, key: 'api/../approval' })).error, /key:.*문서 키/u);
@@ -206,15 +254,16 @@ test('MCP stdio: 기존 연결 키·제목·장부를 읽고 같은 문서에 �
     ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [
       { id: 'F1', section: '이 연결은', kind: 'observed', claim: '주문을 조회합니다.',
         evidence: [{ type: 'source', ref: 'ReadOrders', where: '등록 함수' }] },
-    ], checklist: [{ section: '이 연결은', status: 'answered', open: [] }] },
+    ] },
   }));
   const got = await call('docs_get', key);
   assert.equal(got.content, legacy);
-  assert.equal(got.key, key.key);
+  assert.equal(got.key, legacyKey);
   assert.equal(got.hash, base_hash);
   assert.equal((await call('docs_get', { ...key, key: legacyKey })).id, got.id);
-  assert.equal((await call('docs_checklist', key)).key, key.key);
-  assert.equal((await call('docs_list', { project, type: key.type })).docs[0].key, key.key);
+  assert.equal((await call('docs_checklist', key)).key, legacyKey);
+  assert.equal((await call('docs_ledger_get', { ...key, scope_only: true })).key, legacyKey);
+  assert.equal((await call('docs_list', { project, type: key.type })).docs[0].key, legacyKey);
   const checked = await call('docs_check', key);
   assert.equal(checked.ok, true);
   assert.equal(checked.sections.find((section: { section: string }) => section.section === '개요').status, 'answered');
@@ -223,14 +272,15 @@ test('MCP stdio: 기존 연결 키·제목·장부를 읽고 같은 문서에 �
     cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true,
   });
   assert.equal(exported.status, 0, exported.stderr || exported.stdout);
-  const page = readFileSync(join(cwd, 'wiki', project, '_objects', 'connections', 'api', 'orders', 'api-orders.md'), 'utf8');
-  assert.match(page, /^---\ntype: "connection"\nkey: "api\/orders"\nmodule: "_"\nproject: "[^"]+"\ntags: \["lore\/connection"\]\n---\n\n# /u);
+  const page = readFileSync(join(cwd, 'wiki', project, '_objects', 'connections', 'api', 'Orders-Service.yml', 'api-Orders-Service.yml.md'), 'utf8');
+  assert.match(page, /^---\ntype: "connection"\nkey: "API\/Orders-Service\.yml"\nmodule: "_"\nproject: "[^"]+"\ntags: \["lore\/connection"\]\nnode_size: 60\n---\n\n# /u);
   assert.match(page, /## 개요[\s\S]*연결을 사용하는 목적[\s\S]*## 입력 및 결과[\s\S]*## 사용처[\s\S]*## 변경 이력/u);
   const rejected = await call('docs_save', { ...key, base_hash, content: legacy });
   assert.match(rejected.error, /\[개요\].*필수 섹션/u);
   const saved = await call('docs_save', { ...key, base_hash, content });
   assert.equal(saved.version, 2, saved.error);
   assert.equal(saved.id, got.id);
+  assert.equal(saved.key, legacyKey);
   assert.equal((await call('docs_get', { project, key: legacyKey })).hash, saved.hash);
   const history = await call('docs_history_add', { project, kind: '수정', what: '응답 변경', why: '반환 값을 추가했습니다.',
     targets: [{ type: key.type, key: 'api/orders-endpoint' }] });
@@ -243,19 +293,19 @@ test('MCP stdio: 연결과 공통 컬럼의 새 키를 정규화하고 별칭으
   const cases = [
     ['connection', 'db/state.sqlite', 'db/state'],
     ['connection', 'db/Sales_Main', 'db/Sales_Main'],
-    ['connection', 'API/Image_Endpoint', 'api/image'],
-    ['connection', 'api/imagegen-service-url', 'api/imagegen'],
-    ['connection', 'FILE/cache_folder.ini', 'file/cache'],
-    ['connection', 'db/stateful-database.json', 'db/stateful'],
-    ['connection', 'api/api-gateway', 'api/api'],
-    ['columns', 'State_DB.sqlite3/common-columns', 'State/common-columns'],
+    ['connection', 'API/Image_Endpoint', 'api/image-endpoint'],
+    ['connection', 'api/render-service-url', 'api/render-service-url'],
+    ['connection', 'FILE/cache_folder.ini', 'file/cache-folder'],
+    ['connection', 'db/stateful-database.json', 'db/stateful-database'],
+    ['connection', 'api/api-gateway', 'api/api-gateway'],
+    ['columns', 'State_DB.sqlite3/common-columns', 'State_DB/common-columns'],
   ];
   for (const [type, alias, canonical] of cases) {
     const locator = { project, type, key: alias };
     const plan = await call('docs_checklist', locator);
     assert.equal(plan.key, canonical);
     const content = plan.template.replace('{key}', alias).replace('{name}', '업무 연결');
-    const input = { ...locator, initial: true, content, ledger: { scope: {}, findings: [], checklist: [] } };
+    const input = { ...locator, initial: true, content, ledger: { scope: {}, findings: [] } };
     const saved = await call('docs_save', input);
     assert.equal(saved.key, canonical, saved.error);
     const stored = await call('docs_get', { project, key: canonical });
@@ -267,58 +317,149 @@ test('MCP stdio: 연결과 공통 컬럼의 새 키를 정규화하고 별칭으
   assert.match((await call('docs_checklist', { project, type: 'connection', key: 'api/---' })).error, /key:.*문서 키/u);
 }));
 
+test('MCP 연결: 도메인 접미사·DB 밑줄·명시 제목을 저장, 체크리스트, 링크와 내보내기에 유지', { timeout: 20_000 }, () =>
+  withMcp(async (call, cwd, env) => {
+    const save = async (key: string, title: string) => {
+      const locator = { project, key, type: 'connection' };
+      const plan = await call('docs_checklist', locator);
+      const content = plan.template.replace('{key}', key).replace('{name}', '본문 연결');
+      const doc = await call('docs_save', { ...locator, initial: true, title, content, ledger: { scope: {}, findings: [] } });
+      assert.equal(doc.version, 1, doc.error);
+      return { locator, plan, doc, content };
+    };
+    const echo = await save('api/echo-bin', '이전 연결 제목');
+    assert.equal(echo.doc.key, echo.locator.key);
+    assert.equal(echo.plan.key, echo.locator.key);
+    const db = await save('db/meterhub_db', '업무 카탈로그');
+    assert.equal(db.doc.key, db.locator.key);
+    assert.equal(db.plan.key, db.locator.key);
+    const next = await call('docs_save', { ...echo.locator, base_hash: echo.doc.hash, content: echo.content, title: '바뀐 연결 제목' });
+    assert.equal(next.title, '바뀐 연결 제목', next.error);
+    assert.equal((await call('docs_get', echo.locator)).title, next.title);
+    assert.match((await call('docs_get', { ...echo.locator, key: 'api/echo' })).error, /문서를 찾을 수 없습니다/u);
+    assert.equal((await call('docs_checklist', echo.locator)).key, echo.doc.key);
+    assert.equal(next.export.path.endsWith(join('api~', 'echo-bin.md')), true);
+    const distinct = await save('api/echo', '별도 연결');
+    assert.equal(distinct.plan.exists, false);
+    assert.notEqual(distinct.doc.id, echo.doc.id);
+    const snapshot = { format: 'lore-schema/1', source: '업무 구조', tables: [] };
+    assert.equal((await call('docs_schema_put', { project, db: 'meterhub_db', content: snapshot })).db, 'meterhub_db');
+    const order = await call('docs_save', { project, key: 'OrderForm', type: 'component', initial: true, content: summary,
+      ledger: { scope: {}, findings: [], links: [echo, db].map(({ locator }) => ({ from: { kind: 'field', name: '주문' },
+        to: { kind: 'operation', name: locator.key + '#read' }, evidence: [{ type: 'tool', ref: 'ReadOrder', where: 'call' }] })) } });
+    assert.equal(order.version, 1, order.error);
+    const exported = spawnSync(process.execPath, [bin, 'export', '--wiki', 'wiki'], {
+      cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true,
+    });
+    assert.equal(exported.status, 0, exported.stderr || exported.stdout);
+    const root = join(cwd, 'wiki', project);
+    const page = (kind: string, name: string) => readFileSync(join(root, '_objects', 'connections', kind, name, kind + '-' + name + '.md'), 'utf8');
+    assert.match(page('api', 'echo-bin'), /key: "api\/echo-bin"[\s\S]*^# 바뀐 연결 제목$/mu);
+    assert.match(page('api', 'echo-bin'), /## 사용처[\s\S]*OrderForm\/OrderForm\.md/u);
+    assert.doesNotMatch(page('api', 'echo'), /OrderForm\/OrderForm\.md/u);
+    assert.match(page('db', 'meterhub_db'), /key: "db\/meterhub_db"[\s\S]*## 사용처[\s\S]*OrderForm\/OrderForm\.md/u);
+    const orderPage = readFileSync(join(root, '_', 'OrderForm', 'OrderForm.md'), 'utf8');
+    assert.match(orderPage, /echo-bin\/api-echo-bin\.md/u);
+    assert.match(orderPage, /meterhub_db\/db-meterhub_db\.md/u);
+  }));
+
+test('MCP 장부: 빈 문자열 코드값을 보존하고 누락·공백 값 및 빈 의미는 거절', { timeout: 20_000 }, () =>
+  withMcp(async (call, cwd, env) => {
+    const locator = { project, key: 'OrderForm', type: 'component' };
+    const column = { db: 'Orders', table: 'OrderHead', column: 'TAG', label: '표식',
+      evidence: [{ type: 'tool', ref: 'ReadOrder', where: 'tag' }] };
+    const input = (value: { value?: string; meaning?: string }) => ({ ...locator, content: summary, initial: true,
+      ledger: { scope: {}, findings: [], columns: [{ ...column, values: [{ kind: 'observed', ...value }] }] } });
+    for (const value of [{ meaning: '표식 없음' }, { value: ' ', meaning: '표식 없음' }]) {
+      assert.match((await call('docs_save', input(value))).error, /ledger\.columns\.0\.values\.0\.value:/u);
+    }
+    assert.match((await call('docs_save', input({ value: '', meaning: '' }))).error, /ledger\.columns\.0\.values\.0\.meaning:/u);
+    assert.match((await call('docs_save', input({ value: '' }))).error, /ledger\.columns\.0\.values\.0\.meaning:/u);
+    const saved = await call('docs_save', input({ value: '', meaning: '표식 없음' }));
+    assert.equal(saved.version, 1, saved.error);
+    assert.equal((await call('docs_ledger_get', locator)).ledger.columns[0].values[0].value, '');
+    await call('docs_schema_put', { project, db: column.db, content: { format: 'lore-schema/1', source: '주문 구조', tables: [
+      { name: column.table, description: '', columns: [{ name: column.column, type: 'text', description: '', pk: false, nullable: false }] },
+    ] } });
+    const exported = spawnSync(process.execPath, [bin, 'export', '--wiki', 'wiki'], {
+      cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true,
+    });
+    assert.equal(exported.status, 0, exported.stderr || exported.stdout);
+    const page = readFileSync(join(cwd, 'wiki', project, '_objects', 'connections', 'db', 'Orders', 'tables', 'OrderHead.md'), 'utf8');
+    assert.match(page, /^\| `""` \| 표식 없음 \|/mu);
+  }));
+
 test('MCP stdio: 프로젝트 키 규칙과 경로 모듈로 파일 멤버의 충돌을 구분', { timeout: 20_000 }, () => withMcp(async (call, cwd, env) => {
   const cli = (...args: string[]) => {
     const result = spawnSync(process.execPath, [bin, ...args],
       { cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
   };
-  const first = { cwd, file: 'packages/engine/a/src/main.rs' };
-  const second = { cwd, file: 'packages/engine/b/src/main.rs' };
+  // What the agent reads on its machine: the marker if the checkout has one, the manifests, and the file list.
+  const at = (file: string) => {
+    const marker = join(cwd, '.lore.json');
+    return { ...(existsSync(marker) ? { marker: readFileSync(marker, 'utf8') } : { project }), file,
+      manifests: manifestsOf(cwd), paths: pathsOf(cwd).filter(path => !/^(?:home|claude)\//u.test(path)) };
+  };
+  const first = () => at('packages/engine/a/src/main.rs');
+  const second = () => at('packages/engine/b/src/main.rs');
   for (const path of ['packages/engine/a/src', 'packages/engine/b/src', 'tools/engine/a/src']) {
     mkdirSync(join(cwd, path), { recursive: true });
     writeFileSync(join(cwd, path, 'main.rs'), '');
   }
   writeFileSync(join(cwd, 'packages/engine/a/Cargo.toml'), '[package]\nname = "engine-alpha"\n');
   writeFileSync(join(cwd, 'packages/engine/b/Cargo.toml'), '[package]\nname = "engine-beta"\n');
-  assert.deepEqual(await call('docs_resolve_key', { ...first, key: 'PrepareOrder', type: 'routine' }),
+  assert.deepEqual(await call('docs_resolve_key', { ...first(), key: 'PrepareOrder', type: 'routine' }),
     { project, type: 'routine', key: 'PrepareOrder', module: 'engine-alpha', module_source: 'manifest' });
-  assert.equal((await call('docs_resolve_key', first)).module, 'engine-alpha');
-  assert.equal((await call('docs_resolve_key', second)).module, 'engine-beta');
-  assert.match((await call('docs_resolve_key', { ...first, type: 'routine' })).error, /member.*key/u);
+  assert.equal((await call('docs_resolve_key', first())).module, 'engine-alpha');
+  assert.equal((await call('docs_resolve_key', second())).module, 'engine-beta');
+  // The same answer from what the agent read on its own machine: the manifests above the file and, for the duplicate check, the file list.
+  const remote = { project, file: 'packages\\engine\\a\\src\\main.rs',
+    manifests: [{ path: 'packages/engine/a/Cargo.toml', content: '[package]\nname = "engine-alpha"\n' }] };
+  assert.deepEqual(await call('docs_resolve_key', remote),
+    { project, type: 'component', key: 'main', module: 'engine-alpha', module_source: 'manifest', collisions: 'not_checked',
+      collision_globs: builtinProfile('generic')!.body.key_rules
+        .map((rule: { file: string }) => rule.file.replace('{key}', 'main').replace('{module}', '*')) });
+  assert.deepEqual(await call('docs_resolve_key', { ...remote, paths: ['packages/engine/a/src/main.rs', 'packages/engine/b/src/main.rs'] }),
+    { project, type: 'component', key: 'main', module: 'engine-alpha', module_source: 'manifest' });
+  assert.match((await call('docs_resolve_key', { ...remote, paths: ['packages/engine/a/src/main.rs', 'packages/engine/a/lib/main.ts'] })).error,
+    /a\/src\/main\.rs.*a\/lib\/main\.ts.*같은 문서 키/u);
+  assert.equal((await call('docs_resolve_key', { project, file: 'packages/engine/a/src/main.rs' })).module_source, 'none');
+  assert.match((await call('docs_resolve_key', { ...remote, file: '../engine/a/src/main.rs' })).error, /상대 경로/u);
+  assert.match((await call('docs_resolve_key', { ...first(), type: 'routine' })).error, /member.*key/u);
   writeFileSync(join(cwd, '.lore.json'), JSON.stringify({ project, key_rules: [
     { type: 'component', file: '**/{key}.*' }, { type: 'component', file: 'packages/{module}/a/src/{key}.rs' },
   ] }));
-  assert.deepEqual(await call('docs_resolve_key', first),
+  assert.deepEqual(await call('docs_resolve_key', first()),
+    { project, type: 'component', key: 'main', module: 'engine', module_source: 'rule' });
+  // Key rules in the repository's .lore.json reach the server as its contents.
+  assert.deepEqual(await call('docs_resolve_key', { marker: readFileSync(join(cwd, '.lore.json'), 'utf8'), file: first().file, paths: [] }),
     { project, type: 'component', key: 'main', module: 'engine', module_source: 'rule' });
   for (const [key, module, path] of [['EngineDoc', 'Engine', 'packages/engine'], ['ToolDoc', 'Tools', 'tools/engine']]) {
     const saved = await call('docs_save', { project, type: 'component', key, module, content: summary.replace('OrderForm', key), initial: true,
-      ledger: { scope: {}, findings: [], checklist: [] } });
+      ledger: { scope: {}, findings: [] } });
     assert.equal(saved.version, 1, saved.error);
     cli('project', 'set', project, '--module', module + '=실행 모듈', '--module-path', path);
   }
-  assert.match((await call('docs_resolve_key', first)).error, /file.*a\/src\/main\.rs.*b\/src\/main\.rs.*member 또는 key/u);
-  assert.deepEqual(await call('docs_resolve_key', { cwd, file: 'tools/engine/a/src/main.rs' }),
+  assert.match((await call('docs_resolve_key', first())).error, /file.*a\/src\/main\.rs.*b\/src\/main\.rs.*member 또는 key/u);
+  assert.deepEqual(await call('docs_resolve_key', at('tools/engine/a/src/main.rs')),
     { project, type: 'component', key: 'main', module: 'Tools', module_source: 'settings' });
-  const target = await call('docs_resolve_key', { ...first, member: 'POST /orders' });
+  const target = await call('docs_resolve_key', { ...first(), member: 'POST /orders' });
   assert.deepEqual(target, { project, type: 'component', key: 'POST-orders', module: 'Engine', module_source: 'settings' });
-  assert.deepEqual(await call('docs_resolve_key', { ...first, key: 'POST-orders' }), target);
-  assert.match((await call('docs_resolve_key', { ...second, key: 'POST-orders', type: 'routine' })).error, /같은 문서 키/u);
-  assert.deepEqual(await call('docs_resolve_key', { ...second, key: 'ApplyOrder', type: 'routine' }),
+  assert.deepEqual(await call('docs_resolve_key', { ...first(), key: 'POST-orders' }), target);
+  // The server keeps no memory between calls: an explicit key on another file resolves; the save reports a duplicate doc.
+  assert.equal((await call('docs_resolve_key', { ...second(), key: 'POST-orders', type: 'routine' })).key, 'POST-orders');
+  assert.deepEqual(await call('docs_resolve_key', { ...second(), key: 'ApplyOrder', type: 'routine' }),
     { project, type: 'routine', key: 'ApplyOrder', module: 'Engine', module_source: 'settings' });
-  assert.match((await call('docs_resolve_key', { ...first, member: 'start', key: 'Start' })).error, /member와 key 중 하나/u);
-  assert.match((await call('docs_resolve_key', { ...first, member: '?/' })).error, /member.*빈 값/u);
-  assert.match((await call('docs_resolve_key', { ...first, key: 'Start', type: 'connection' })).error, /type.*사용할 수 없는 문서 종류/u);
+  assert.match((await call('docs_resolve_key', { ...first(), member: 'start', key: 'Start' })).error, /member와 key 중 하나/u);
+  assert.match((await call('docs_resolve_key', { ...first(), member: '?/' })).error, /member.*빈 값/u);
+  assert.match((await call('docs_resolve_key', { ...first(), key: 'Start', type: 'connection' })).error, /type.*사용할 수 없는 문서 종류/u);
   const checklist = await call('docs_checklist', { project, type: target.type, key: target.key, module: target.module });
   assert.deepEqual({ key: checklist.key, module: checklist.module }, { key: 'POST-orders', module: 'Engine' });
-  assert.equal((await call('docs_resolve_key', { cwd, file: 'misc/readme.ts' })).module, '_');
-  assert.equal((await call('docs_resolve_key', { cwd, file: 'misc/engine/fallback.ts' })).module, '_');
+  assert.equal((await call('docs_resolve_key', at('misc/readme.ts'))).module, '_');
+  assert.equal((await call('docs_resolve_key', at('misc/engine/fallback.ts'))).module, '_');
 
-  const mapped = join(cwd, 'mapped-source');
-  mkdirSync(mapped);
-  writeFileSync(join(mapped, 'Publish.ts'), '');
   unlinkSync(join(cwd, '.lore.json'));
-  cli('map', mapped, project);
   const rulesFile = join(cwd, 'rules.json');
   writeFileSync(rulesFile, JSON.stringify([{ type: 'connection', file: '{key}.ts' }]));
   const rejected = spawnSync(process.execPath, [bin, 'project', 'set', project, '--key-rules', rulesFile],
@@ -327,15 +468,15 @@ test('MCP stdio: 프로젝트 키 규칙과 경로 모듈로 파일 멤버의 �
   assert.match(rejected.stderr, /key_rules\.0\.type/u);
   writeFileSync(rulesFile, JSON.stringify([{ type: 'routine', file: '{key}.ts' }]));
   cli('project', 'set', project, '--key-rules', rulesFile);
-  assert.deepEqual(await call('docs_resolve_key', { cwd: mapped, file: 'Publish.ts' }),
+  // Without a marker the project's own key rules apply.
+  assert.deepEqual(await call('docs_resolve_key', { project, file: 'Publish.ts', paths: [] }),
     { project, type: 'routine', key: 'Publish', module: '_', module_source: 'none' });
-  assert.equal(existsSync(join(mapped, '.lore.json')), false);
   cli('project', 'set', project, '--concept', 'view=none');
   assert.equal((await call('docs_checklist', { project, type: 'component' })).views, false);
   assert.match((await call('docs_checklist', { project, type: 'component', view_names: ['입력'] })).error, /뷰를 지원하지 않습니다/u);
 }));
 
-test('MCP docs_check: 번호 없는 도구 모음은 캡처가 없을 때만 허용하고 문장 밀집은 뷰 경로로 표시', { timeout: 20_000 }, () =>
+test('MCP docs_check: 번호 없는 도구 모음은 캡처가 없을 때만 허용', { timeout: 20_000 }, () =>
   withMcp(async call => {
     const key = { project, type: 'component', key: 'OrderForm' };
     const plan = await call('docs_checklist', { ...key, view_names: ['주문'], common_toolbar: true });
@@ -349,21 +490,11 @@ test('MCP docs_check: 번호 없는 도구 모음은 캡처가 없을 때만 허
     const content = toolbar.test(body) ? body.replace(toolbar, table + '\n') : body.replace('### 입력', table + '\n\n### 입력');
     const sourceOnly = await call('docs_check', { ...key, content });
     assert.equal(sourceOnly.ok, true);
-    const density = sourceOnly.rules.find((rule: { rule: string }) => rule.rule === 'object_density');
-    assert.equal(density.severity, 'warning');
-    assert.deepEqual(density.issues.map((issue: { section: string }) => issue.section), [plan.sections
-      .find((section: { id: string }) => section.id.endsWith('/ 동작')).id]);
-    assert.match(density.issues[0].reason, /관련 사실을 함께/u);
     const capture = { format: 'lore-capture/1', doc_key: key.key, view: 'tab:주문', image: 'capture.svg', size: [2, 2],
       regions: [{ id: 'save', kind: 'button', label: '저장', bounds: [0, 0, 1, 1] }] };
     const pictured = await call('docs_check', { ...key, content, captures: [capture] });
     assert.equal(pictured.ok, false);
     assert.match(JSON.stringify(pictured.rules.find((rule: { rule: string }) => rule.rule === 'capture_numbers').issues), /공통 도구 모음.*번호 열/u);
-    const conn = { project, type: 'connection', key: 'api/orders' };
-    const connection = await call('docs_checklist', conn);
-    const checked = await call('docs_check', { ...conn, content: (connection.template as string).replace('{key} {name}', 'api/orders 주문 연결')
-      .replace('## 확인 방법', '## 확인 방법\n\n' + dense) });
-    assert.equal(checked.rules.find((rule: { rule: string }) => rule.rule === 'object_density').pass, true);
   }));
 
 test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => withMcp(async (call, cwd, env) => {
@@ -372,25 +503,24 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
     writeFileSync(join(cwd, 'orders', 'OrderForm.ts'), 'export const order = 1;');
     const sourceBytes = 'export const order = 1;';
     const prepared = await call('docs_ledger_get', {
-      ...key, scope_only: true, cwd: cwd, files: ['orders/OrderForm.ts', 'missing.ts'],
+      ...key, scope_only: true, hashes: hashesOf(cwd, ['orders/OrderForm.ts']),
       inputs: [{ name: 'usp_ORDER_SAVE', content: 'SELECT 1; \t\r\n\rSELECT 2;\t' }],
     });
     assert.deepEqual(prepared.scope, {
       files: [{ path: 'orders/OrderForm.ts', hash: hash(sourceBytes) }],
-      inputs: [{ name: 'usp_ORDER_SAVE', hash: hash('SELECT 1;\n\nSELECT 2;') }], not_read: ['missing.ts'],
+      inputs: [{ name: 'usp_ORDER_SAVE', hash: hash('SELECT 1;\n\nSELECT 2;') }], not_read: [],
     });
-    assert.match((await call('docs_ledger_get', { ...key, scope_only: true, cwd: cwd, files: ['../foreign.ts'] })).error, /프로젝트/u);
+    assert.match((await call('docs_ledger_get', { ...key, scope_only: true, cwd, files: ['orders/OrderForm.ts'] })).error, /지원하지 않는 필드/u);
     const saved = await call('docs_save', {
       ...key, content: summary, initial: true, title: '주문 도움말',
       ledger: {
         scope: { files: [{ path: 'orders/OrderForm.ts', hash: hash('export const order = 1;') }], inputs: [], not_read: [] },
         findings: [{ id: 'F1', section: '동작', claim: '주문 내역', kind: 'observed',
           evidence: [{ type: 'data_flow', ref: 'orders/OrderForm.ts', where: 'order' }] }],
-        checklist: [],
       },
     });
     assert.equal(saved.version, 1);
-    const guardBook = { scope: {}, checklist: [], findings: [{ id: 'F1', section: '동작',
+    const guardBook = { scope: {}, findings: [{ id: 'F1', section: '동작',
       claim: '관찰했습니다.', kind: 'observed', evidence: [{ type: 'data_flow', ref: 'ReadOrder', where: '입력' }] }] };
     const secretField = await call('docs_save', { ...key, base_hash: saved.hash, content: summary, ledger: {
       ...guardBook, findings: [{ ...guardBook.findings[0], evidence: [{ ...guardBook.findings[0].evidence[0], quote: 'pwd=sample-only' }] }],
@@ -433,12 +563,12 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
     assert.match(failedCheck.rules.find((item: { rule: string }) => item.rule === 'section_intro').issues[0].reason, /먼저 설명 문장/u);
     assert.match((await call('docs_save', {
       ...key, key: 'Rejected', initial: true, content: summary,
-      ledger: { scope: {}, findings: [], checklist: [] },
+      ledger: { scope: {}, findings: [] },
     })).error, /\[제목\].*<id> <name>/u);
     const capture = { format: 'lore-capture/1', doc_key: key.key, view: 'main', image: 'capture.svg', size: [2, 2], regions: [] };
     const numbered = { ...capture, regions: [{ id: 'query', label: '조회', kind: 'button', bounds: [0, 0, 1, 1], no: 12 }] };
     const draft = summary.replace('## 입력', '### 화면 구성\n\n| 번호 | 이름 | 하는 일 | 관련 |\n| --- | --- | --- | --- |\n| ⑫ | 조회 | 주문을 찾습니다. | |\n\n## 입력');
-    const empty = { scope: {}, findings: [], checklist: [] };
+    const empty = { scope: {}, findings: [] };
     assert.equal((await call('docs_check', { ...key, content: draft, captures: [numbered], ledger: empty })).ok, true);
     const beforeSave = await call('docs_check', { ...key, content: draft.replace('⑫', '12번'), captures: [numbered],
       ledger: { ...empty, findings: [{ id: 'F1', section: '동작', kind: 'observed', claim: '찾습니다.' }] } });
@@ -463,9 +593,17 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
     assert.match((await call('docs_asset_put', put)).error, /base_hash/u);
     assert.equal((await call('docs_ledger_get', key)).ledger.findings.length, 1);
     // files 전달 시 cwd 필수, 하위 폴더 cwd 및 Windows 역슬래시 경로 정규화
-    assert.match((await call('docs_ledger_get', { ...key, files: ['orders/OrderForm.ts'] })).error, /LORE 오류:.*cwd/u);
-    assert.equal((await call('docs_ledger_get', { ...key, cwd: join(cwd, 'orders'), files: ['OrderForm.ts'] })).ledger.findings[0].reusable, true);
-    assert.equal((await call('docs_ledger_get', { ...key, cwd: cwd, files: ['orders\\OrderForm.ts'] })).ledger.findings[0].reusable, true);
+    // Hashes computed where the source is (a remote server never opens the files); any hex case, project-relative paths.
+    const currentHash = hash(sourceBytes);
+    assert.equal((await call('docs_ledger_get', { ...key, hashes: [{ path: 'orders\\OrderForm.ts', hash: currentHash.toUpperCase() }] }))
+      .ledger.findings[0].reusable, true);
+    assert.equal((await call('docs_ledger_get', { ...key, hashes: [{ path: 'orders/OrderForm.ts', hash: hash('changed') }] }))
+      .ledger.findings[0].reusable, false);
+    assert.deepEqual((await call('docs_ledger_get', { ...key, scope_only: true, hashes: [{ path: 'orders/OrderForm.ts', hash: currentHash }] })).scope,
+      { files: [{ path: 'orders/OrderForm.ts', hash: currentHash }], inputs: [], not_read: [] });
+    for (const path of ['../foreign.ts', 'C:/work/OrderForm.ts', '/work/OrderForm.ts']) {
+      assert.match((await call('docs_ledger_get', { ...key, hashes: [{ path, hash: currentHash }] })).error, /상대 경로/u);
+    }
     const sectionLedger = await call('docs_ledger_get', { ...key, sections: ['동작'] });
     assert.equal(sectionLedger.reuse_checked, false);
     assert.deepEqual(sectionLedger.ledger.findings.map((item: { id: string }) => item.id), ['F1']);
@@ -475,8 +613,14 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
     assert.match((await call('docs_ledger_get', { ...key, inputs })).error, /inputs.*중복/u);
     assert.match((await call('docs_ledger_get', { ...key, scope_only: true, inputs })).error, /inputs.*중복/u);
     assert.match((await call('docs_ledger_get', { ...key, scope_only: true, sections: ['동작'] })).error, /sections/u);
-    const tracked = { project, type: 'component', status: '부분', ref: 'ORDERS/ORDERFORM.TS', stale: cwd };
-    const fresh = await call('docs_list', tracked);
+    const tracked = { project, type: 'component', status: '부분', ref: 'ORDERS/ORDERFORM.TS' };
+    const withHashes = () => ({ ...tracked, hashes: hashesOf(cwd, ['orders/OrderForm.ts']) });
+    const fresh = await call('docs_list', withHashes());
+    assert.equal((await call('docs_list', { ...tracked, hashes: [{ path: 'orders/OrderForm.ts', hash: hash('changed') }] })).docs[0].stale, true);
+    assert.equal((await call('docs_list', tracked)).docs[0].stale, undefined);
+    // Without a hash for a cited file the doc stays undecided, and the reply names the files to hash.
+    const undecided = await call('docs_list', { ...tracked, hashes: [] });
+    assert.deepEqual([undecided.docs[0].stale, undecided.unhashed], [null, ['orders/OrderForm.ts']]);
     assert.equal(fresh.docs.length, 1);
     assert.equal(fresh.docs[0].key, 'OrderForm');
     assert.equal(fresh.docs[0].status, '부분');
@@ -484,17 +628,14 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
     assert.equal(fresh.docs[0].scope_files, undefined);
     const file = join(cwd, 'orders', 'OrderForm.ts');
     writeFileSync(file, 'export const order = 2;');
-    assert.equal((await call('docs_list', tracked)).docs[0].stale, true);
-    const stale = spawnSync(process.execPath, [bin, 'stale', cwd, '--project', project], {
-      cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true,
-    });
-    assert.equal(stale.status, 0, stale.stderr);
-    assert.deepEqual(JSON.parse(stale.stdout).docs.map((item: { key: string }) => item.key), ['OrderForm']);
+    assert.equal((await call('docs_list', withHashes())).docs[0].stale, true);
+    // A deleted cited file makes the doc stale; the agent reports it instead of a hash.
     unlinkSync(file);
-    assert.equal((await call('docs_list', tracked)).docs[0].stale, true);
+    const deleted = await call('docs_list', { ...tracked, hashes: [], missing: ['orders\\OrderForm.ts'] });
+    assert.deepEqual([deleted.docs[0].stale, deleted.unhashed], [true, undefined]);
     writeFileSync(file, sourceBytes);
-    assert.deepEqual((await call('docs_list', { ...tracked, status: '완료' })).docs, []);
-    assert.match((await call('docs_list', { ...tracked, stale: true })).error, /stale.*string/u);
+    assert.deepEqual((await call('docs_list', { ...withHashes(), status: '완료' })).docs, []);
+    assert.match((await call('docs_list', { ...tracked, stale: cwd })).error, /지원하지 않는 필드.*stale/u);
     const brief = await call('docs_brief', key);
     assert.equal(brief.version, 2);
     assert.doesNotMatch(brief.summary, /<!--|이력 #/u);
@@ -528,7 +669,7 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
       values: [{ value: 'P ', meaning: '대기', kind: 'observed' }] };
     const other = { table: column.table, column: 'QUANTITY', label: '수량', evidence: [columnEvidence] };
     const initial = { ...key, key: 'OrderDataView', content: summary.replace('OrderForm', 'OrderDataView'), initial: true };
-    const saveColumns = { ...initial, ledger: { scope: prepared.scope, findings: [], checklist: [], columns: [column, other] } };
+    const saveColumns = { ...initial, ledger: { scope: prepared.scope, findings: [], columns: [column, other] } };
     assert.match((await call('docs_save', { ...saveColumns, ledger: { ...saveColumns.ledger, columns: [{ ...column, label: ' ' }] } })).error,
       /ledger\.columns\.0\.label.*빈 값/u);
     assert.match((await call('docs_save', { ...saveColumns, ledger: { ...saveColumns.ledger, columns: [{ ...column, evidence: [
@@ -560,7 +701,7 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
 }));
 
 test('MCP stdio: 탭별 캡처·공통 도구 모음 검증', { timeout: 20_000 }, () => withMcp(async (call, cwd, env) => {
-    const empty = { scope: {}, findings: [], checklist: [] };
+    const empty = { scope: {}, findings: [] };
     const capture = { format: 'lore-capture/1', doc_key: 'OrderForm', view: 'main', image: 'capture.svg', size: [2, 2], regions: [] };
     const screenProject = 'shipping-demo';
     const screenRoot = join(cwd, 'shipping');
@@ -620,8 +761,7 @@ test('MCP stdio: 탭별 캡처·공통 도구 모음 검증', { timeout: 20_000 
     const evidence = { ...empty, findings: [{ id: 'F1', section: '개요', claim: '주문을 입력합니다.',
       kind: 'observed', evidence: [{ type: 'designer', ref: 'OrderForm.Designer.cs', where: 'InitializeComponent' }] },
     { id: 'F2', section: '개발 참고', claim: '공통 저장 경로를 사용합니다.', kind: 'observed',
-      evidence: [{ type: 'common_code', ref: 'BaseForm.cs', where: 'Save' }] }],
-    checklist: [{ section: '개요', status: 'answered' }] };
+      evidence: [{ type: 'common_code', ref: 'BaseForm.cs', where: 'Save' }] }] };
     const draftArgs = { ...screen, content, captures: [{ ...capture, view: 'form' }, second, first], ledger: evidence };
     const plan = await call('docs_check', draftArgs);
     assert.equal(plan.ok, true, JSON.stringify(plan.rules.filter((rule: { severity: string; pass: boolean }) => rule.severity === 'error' && !rule.pass)));
@@ -745,7 +885,7 @@ test('MCP docs_check: 내장 프로필의 문서 양식을 같은 프로필로 �
     }
   }));
 
-test('MCP docs_check: 문체 다섯 가지는 경고만 내고 구체적인 문장과 행에는 경고하지 않음', { timeout: 20_000 }, () =>
+test('MCP docs_check: 확인 불가 설명만 있는 문장은 경고만 내고 구체적인 문장에는 경고하지 않음', { timeout: 20_000 }, () =>
   withMcp(async call => {
     const content = summary
       .replace('주문 번호를 받습니다.', '주문 번호를 받습니다.\n\n| 항목 | 필수 | 설명 |\n| --- | --- | --- |\n'
@@ -765,13 +905,12 @@ test('MCP docs_check: 문체 다섯 가지는 경고만 내고 구체적인 문�
     const checked = await call('docs_check', { content });
     assert.equal(checked.ok, true, checked.error);
     const rules = [
-      ['cell_identifiers', '입력', ['| 주문 번호'], /식별자 세 개/u],
-      ['required_spelling', '입력', ['| 주문 번호'], /아니요/u],
-      ['sentence_parentheses', '동작', ['주문 내역(당일분)'], /괄호가 두 쌍/u],
       ['meta_sentence', '동작', ['제공된 자료', '현재 확인할 수', '실제 화면은'], /확인할 동작이나 설정/u],
-      ['runtime_only_result', '제한 및 오류', ['| 입력 없음', '| 형식 불일치'], /어떤 결과/u],
     ] as const;
     const lines = content.split('\n');
+    for (const removed of ['cell_identifiers', 'required_spelling', 'sentence_parentheses', 'runtime_only_result', 'object_density']) {
+      assert.equal(checked.rules.some((candidate: { rule: string }) => candidate.rule === removed), false, removed);
+    }
     for (const [name, section, prefixes, reason] of rules) {
       const rule = checked.rules.find((candidate: { rule: string }) => candidate.rule === name);
       assert.equal(rule.severity, 'warning', name);
@@ -788,7 +927,7 @@ test('MCP docs_check: 문체 다섯 가지는 경고만 내고 구체적인 문�
       open: '해당 조건에서 응답을 확인합니다.', evidence: [],
     }))];
     const saved = await call('docs_save', { project, type: 'component', key: 'OrderForm', initial: true, content,
-      ledger: { scope: {}, findings, checklist: [] } });
+      ledger: { scope: {}, findings } });
     assert.equal(saved.version, 1, saved.error);
     assert.equal(saved.open_count, 5);
   }));
@@ -798,7 +937,7 @@ test('MCP 소스 트리: 라이브러리 안의 객체는 라이브러리/객체
     mkdirSync(join(cwd, 'approval'));
     writeFileSync(join(cwd, 'approval', 'lib_one.pbl'), 'library');
     writeFileSync(join(cwd, 'approval', 'form_two.ts'), 'export {}');
-    const resolve = (file: string, member?: string) => call('docs_resolve_key', { cwd, file, member, type: 'component' });
+    const resolve = (file: string, member?: string) => call('docs_resolve_key', { project, file, member, type: 'component', paths: [] });
     assert.equal((await resolve('approval/lib_one.pbl', 'w_request')).key, 'w_request');
     const set = spawnSync(process.execPath, [bin, 'project', 'set', project, '--tree', 'source'],
       { cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true });
@@ -811,7 +950,7 @@ test('MCP 소스 트리: 라이브러리 안의 객체는 라이브러리/객체
     const columns = [{ db: 'Approvals', table: 'APPROVAL_HEAD', column: 'REQ_NO', label: '요청 번호',
       evidence: [{ type: 'source', ref: 'd_request.srd', where: 'column req_no', quote: 'dbname="APPROVAL_HEAD.REQ_NO"' }] }];
     const saved = await call('docs_save', { project, type: 'component', key: grouped.key, module: 'approval', initial: true, content,
-      ledger: { scope: {}, findings: [], checklist: [], columns, links: [
+      ledger: { scope: {}, findings: [], columns, links: [
         { from: { kind: 'field', name: '요청 번호', control: 'dw_head', binding: 'req_no' }, to: { kind: 'param', name: 'lib_one/w_request.req_no' }, evidence: [{ type: 'source', ref: 'lib_one.pbl', where: 'w_request.ue_save' }] },
         { from: { kind: 'param', name: 'lib_one/w_request.req_no' }, to: { kind: 'column', name: 'Approvals/APPROVAL_HEAD.REQ_NO' }, evidence: [{ type: 'source', ref: 'lib_one.pbl', where: 'w_request.ue_save' }] }] } });
     assert.equal(saved.key, 'lib_one/w_request', saved.error);
@@ -830,9 +969,9 @@ test('MCP 소스 트리: 라이브러리 안의 객체는 라이브러리/객체
     const root = join(cwd, 'wiki', project, 'approval');
     const doc = readFileSync(join(root, 'lib_one', 'w_request', 'w_request.md'), 'utf8');
     assert.match(doc, /data-href="\.\.\/\.\.\/approval\.md" href="\.\.\/\.\.\/approval\.md">approval<\/a> \/ \[lib_one\]\(\.\.\/lib_one\.md\)/u);
-    assert.match(readFileSync(join(root, 'approval.md'), 'utf8'), /^---\ntags: \["lore\/module"\]\n---[\s\S]*\| \[lib_one\]\(lib_one\/lib_one\.md\) \| 1 \|/u);
-    assert.match(readFileSync(join(root, 'lib_one', 'lib_one.md'), 'utf8'), /\[lib_one\/w_request\]\(w_request\/w_request\.md\)/u);
-    assert.equal(existsSync(join(root, 'lib_one', 'w_request', '_w_request-history.md')), true);
+    assert.match(readFileSync(join(root, 'approval.md'), 'utf8'), /^---\ntags: \["lore\/module"\]\nnode_size: 60\n---[\s\S]*\| <a class="internal-link" data-href="lib_one\/lib_one\.md" href="lib_one\/lib_one\.md">lib_one<\/a> \| 1 \|/u);
+    assert.match(readFileSync(join(root, 'lib_one', 'lib_one.md'), 'utf8'), /<a class="internal-link" data-href="w_request\/w_request\.md" href="w_request\/w_request\.md">lib_one\/w_request<\/a>/u);
+    assert.equal(existsSync(join(root, 'lib_one', 'w_request', '_w_request-history.md')), false);
     // Without an imported schema the save mapping still lists the column, as plain text.
     assert.match(doc, /\| 요청 번호 \| req_no \| Approvals\/APPROVAL_HEAD\.REQ_NO \|/u);
   }));
@@ -853,7 +992,7 @@ test('MCP docs_check: 코드식 상황, 반복 조치, 다른 문서와 같은 �
         .map((row, at) => ({ id: 'E' + at, section: '제한 및 오류', kind: 'observed', row, claim: row,
           evidence: [{ type: 'error', ref: name + '.ts', where: 'onSave' }] }));
       const saved = await call('docs_save', { project, type: 'component', key: name, initial: true, content: body(name),
-        ledger: { scope: {}, findings, checklist: [] } });
+        ledger: { scope: {}, findings } });
       assert.equal(saved.version, 1, saved.error);
     }
     const checked = await call('docs_check', { project, type: 'component', key: 'FormD', content: body('FormD') });
@@ -866,3 +1005,75 @@ test('MCP docs_check: 코드식 상황, 반복 조치, 다른 문서와 같은 �
     assert.equal(rule('shared_sentences').severity, 'warning');
     assert.ok(rule('shared_sentences').issues.some((issue: { reason: string }) => issue.reason.includes('다른 문서 3건')));
   }));
+
+test('MCP 검사: 실제 응답 셀과 코드 안 표기를 오탐하지 않고 반복 설명·문장 표기는 검사', { timeout: 20_000 }, () =>
+  withMcp(async call => {
+    const sharedProse = '구성요소마다 별도로 작성해야 하는데 그대로 반복되는 설명입니다.';
+    const sharedResponse = '인증 정보를 제공하지 않으면 공통 응답 본문을 돌려줍니다: `AUTH_REQUIRED`';
+    const response = (name: string) => '다른 경로로 안내하는 응답 본문은 다음과 같습니다: `' + name + '_NOT_FOUND`';
+    const label = '코드 값 A(확인)과 `B(확인 필요)`를 받습니다.';
+    const body = (name: string) => summary.replace('# OrderForm 주문', '# ' + name + ' 주문')
+      .replace('주문 번호를 받습니다.', label).replace('주문 내역을 보여준다.', sharedProse)
+      .replace('| --- | --- |', '| --- | --- |\n| 인증 누락 | ' + sharedResponse + ' |\n| 주문 없음 | ' + response(name) + ' |');
+    const findings = ['인증 누락', '주문 없음'].map((row, index) => ({ id: 'E' + index, section: '제한 및 오류', kind: 'observed',
+      row, claim: row, evidence: [{ type: 'error', ref: 'OrderRoutes.ts', where: row }] }));
+    for (const key of ['OrderA', 'OrderB', 'OrderC']) {
+      const saved = await call('docs_save', { project, key, type: 'component', initial: true,
+        content: body(key).replace(label, '주문 번호를 받습니다.'), ledger: { scope: {}, findings } });
+      assert.equal(saved.version, 1, saved.error);
+    }
+    const content = body('OrderD');
+    const draft = { project, key: 'OrderD', type: 'component', content, ledger: { scope: {}, findings } };
+    const checked = await call('docs_check', draft);
+    const issues = checked.rules.find((rule: { rule: string }) => rule.rule === 'shared_sentences').issues;
+    const warningLines = issues.map(({ line }: { line: number }) => content.split('\n')[line - 1]);
+    assert.ok(warningLines.includes(sharedProse));
+    assert.ok(!warningLines.some((line: string) => line.includes(sharedResponse) || line.includes(response('OrderD'))));
+    assert.equal(checked.ok, true, JSON.stringify(checked.rules.filter((rule: { pass: boolean }) => !rule.pass)));
+    const bad = await call('docs_check', { ...draft, content: content.replace(label, label + ' (확인)') });
+    assert.equal(bad.rules.find((rule: { rule: string }) => rule.rule === 'markers').pass, false);
+    const missing = await call('docs_check', { ...draft, content: content.replace(label, label + ' (확인 필요)') });
+    assert.equal(missing.rules.find((rule: { rule: string }) => rule.rule === 'ledger').pass, false);
+    const estimate = await call('docs_check', { ...draft, content: content.replace(label, '최대 30(추정)개를 받습니다.') });
+    assert.equal(estimate.rules.find((rule: { rule: string }) => rule.rule === 'ledger').pass, false);
+  }));
+
+test('MCP HTTP: 같은 도구를 토큰 확인 뒤에 열고, 토큰 없이 외부 주소로는 열지 않음', { timeout: 30_000 }, async () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-mcp-http-'));
+  const env = { ...process.env, LORE_HOME: join(temp.path, 'home'), LORE_CLAUDE_HOME: join(temp.path, 'claude') };
+  const refused = spawnSync(process.execPath, [bin, 'mcp', '--http', '--host', '0.0.0.0', '--port', '0'],
+    { env: { ...env, LORE_MCP_TOKEN: '' }, encoding: 'utf8', timeout: 20000, windowsHide: true });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /토큰이 필요합니다/u);
+
+  const child = spawn(process.execPath, [bin, 'mcp', '--http', '--port', '0'],
+    { env: { ...env, LORE_MCP_TOKEN: 'test-token' }, windowsHide: true });
+  try {
+    const url = await new Promise<string>((resolve, reject) => {
+      let text = '';
+      child.stderr.on('data', chunk => {
+        text += String(chunk);
+        const found = /http:\/\/\S+\/mcp/u.exec(text);
+        if (found) resolve(found[0]);
+      });
+      child.once('exit', code => reject(new Error(`server exited ${code}: ${text}`)));
+    });
+    const connect = async (token?: string) => {
+      const client = new Client({ name: 'lore-test', version: '0.1.0' });
+      await client.connect(new StreamableHTTPClientTransport(new URL(url),
+        token ? { requestInit: { headers: { Authorization: `Bearer ${token}` } } } : {}));
+      return client;
+    };
+    await assert.rejects(connect(), /401|Unauthorized/u);
+    await assert.rejects(connect('wrong-token'), /401|Unauthorized/u);
+    const client = await connect('test-token');
+    const tools = await client.listTools();
+    assert.ok(tools.tools.some(tool => tool.name === 'docs_save'));
+    const result = await client.callTool({ name: 'docs_check',
+      arguments: { profile: 'generic', type: 'component', content: summary } }) as { content: { text: string }[] };
+    assert.equal(typeof JSON.parse(result.content[0].text).ok, 'boolean');
+    await client.close();
+  } finally {
+    child.kill();
+  }
+});

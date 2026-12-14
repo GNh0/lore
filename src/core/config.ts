@@ -1,28 +1,45 @@
-import { globSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep, dirname } from 'node:path';
 import { z } from 'zod';
 import { missing, readJson, writeAtomic } from './files.js';
 import { guardSecrets } from './guard.js';
-import { conceptKey, conceptMapSchema, keyRule, LoreError, parse, sameId, segment, text, type Profile } from './model.js';
+import { conceptKey, conceptMapSchema, keyRule, LoreError, parse, relativePath, sameId, segment, suppliedFiles, text, type Profile } from './model.js';
 import { resolveKey } from './profile.js';
 import type { Project } from '../store/store.js';
 
 const configSchema = z.strictObject({
   store: z.literal('sqlite').default('sqlite'),
   worker: text.optional(), export_root: text.optional(), wiki_root: text.optional(),
-  folders: z.array(z.strictObject({ folder: text, project: segment })).default([]),
 });
 const markerSchema = z.strictObject({ project: segment, key_rules: z.array(keyRule).optional() });
 const projectKeyRulesSchema = z.array(keyRule);
-export const resolveKeySchema = z.strictObject({ cwd: text, file: text, member: text.optional(),
-  key: segment.optional(), type: segment.optional() }).refine(input => !(input.member !== undefined && input.key !== undefined),
-  { path: ['member'], message: 'member와 key 중 하나만 지정하세요.' });
+// The server reads no project file. An agent names the project by id (project) or by the contents
+// of the repository's .lore.json (marker), wherever the server runs.
+const placeShape = { project: segment.optional(), marker: text.optional() };
+const notBoth = (input: { project?: string; marker?: string }) => input.project === undefined || input.marker === undefined;
+const bothMessage = { path: ['project'], message: 'project와 marker 중 하나만 지정하세요.' };
+export const placeSchema = z.strictObject(placeShape).refine(notBoth, bothMessage);
+export const resolveKeySchema = z.strictObject({ ...placeShape, file: text, member: text.optional(),
+  key: segment.optional(), type: segment.optional(),
+  // The manifests in the file's folders and, for the collision check, the project's file list.
+  manifests: suppliedFiles.optional(), paths: z.array(relativePath).max(100_000).optional() })
+  .refine(input => !(input.member !== undefined && input.key !== undefined),
+    { path: ['member'], message: 'member와 key 중 하나만 지정하세요.' })
+  .refine(input => input.project !== undefined || input.marker !== undefined,
+    { path: ['project'], message: 'project 또는 marker를 지정하세요.' })
+  .refine(notBoth, bothMessage);
 export type ResolveKeyInput = z.infer<typeof resolveKeySchema>;
 export type Config = z.infer<typeof configSchema>;
 export const configPath = (home: string) => join(home, 'config.json');
 
+// `folders` held the folder links of the removed `lore map`; older config files still load.
+function withoutFolders(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const { folders: _retired, ...rest } = value as Record<string, unknown>;
+  return rest;
+}
+
 export function readConfig(home: string): Config {
-  try { return parse(configSchema, readJson(configPath(home))); }
+  try { return parse(configSchema, withoutFolders(readJson(configPath(home)))); }
   catch (error) {
     if (missing(error)) return parse(configSchema, {});
     throw error;
@@ -55,12 +72,11 @@ export function projectTree(project: Project) {
   return parse(z.strictObject({ tree: z.enum(['module', 'source']).optional() }), { tree: project.settings.tree }).tree ?? 'module';
 }
 
-export function projectSettings(project: Project, customer?: string, module?: string, overview?: string, concepts?: string[],
+export function projectSettings(project: Project, customer?: string, module?: string, concepts?: string[],
   modulePath?: string, rules?: unknown, terms?: string[], tree?: string) {
   const settings = { ...project.settings };
   if (customer !== undefined) settings.customer = parse(text, customer);
-  if (overview !== undefined) settings.overview = parse(text, overview);
-  if (modulePath !== undefined && module === undefined) throw new LoreError('[모듈] --module-path는 --module과 함께 지정하세요.');
+  if (modulePath !== undefined && module === undefined) throw new LoreError('[모듈] 모듈 경로(module_path)는 모듈(module)과 함께 지정하세요.');
   if (module !== undefined) {
     const { code, name } = projectModule(module);
     const modules = settings.modules && typeof settings.modules === 'object' && !Array.isArray(settings.modules)
@@ -69,7 +85,7 @@ export function projectSettings(project: Project, customer?: string, module?: st
     if (modulePath !== undefined) {
       const path = parse(text, modulePath).replace(/\\/gu, '/').replace(/^(?:\.\/)+|\/$/gu, '');
       if (code === '_' || !path.split('/').every(part => part !== '.' && segment.safeParse(part).success)) {
-        throw new LoreError('[모듈] --module-path에 프로젝트 기준 하위 폴더 경로를 지정하세요. 기본 모듈(_)에는 경로를 지정하지 않습니다.');
+        throw new LoreError('[모듈] 모듈 경로(module_path)에 프로젝트 기준 하위 폴더 경로를 지정하세요. 기본 모듈(_)에는 경로를 지정하지 않습니다.');
       }
       const paths = modulePaths(project).filter(([key]) => !sameId(code, key));
       if (paths.some(([, value]) => sameId(path, value))) throw new LoreError('[모듈] 이미 다른 모듈에 연결된 경로입니다.');
@@ -80,7 +96,7 @@ export function projectSettings(project: Project, customer?: string, module?: st
     const map = { ...projectConceptMap(project) };
     for (const concept of concepts) {
       const pair = /^([^=]+)=(.+)$/u.exec(concept);
-      if (!pair) throw new LoreError('[concept_map] --concept <키>=<값>으로 지정하세요.');
+      if (!pair) throw new LoreError('[concept_map] 개념은 <키>=<값>으로 지정하세요.');
       const input = parse(z.strictObject({ key: conceptKey, value: text }), { key: pair[1].trim(), value: pair[2] });
       map[input.key] = input.value === 'null' ? null : input.value;
     }
@@ -90,7 +106,7 @@ export function projectSettings(project: Project, customer?: string, module?: st
     const glossary = { ...projectTerms(project) };
     for (const term of terms) {
       const pair = /^([^=]+)=(.+)$/u.exec(term);
-      if (!pair) throw new LoreError('[terms] --term <원문>=<용어>로 지정하세요.');
+      if (!pair) throw new LoreError('[terms] 용어는 <원문>=<용어>로 지정하세요.');
       const input = parse(z.strictObject({ source: text, term: text }), { source: pair[1].trim(), term: pair[2].trim() });
       const existing = Object.keys(glossary).find(key => sameId(key, input.source));
       if (existing !== undefined) delete glossary[existing];
@@ -106,7 +122,7 @@ export function projectSettings(project: Project, customer?: string, module?: st
 
 export function projectModule(module: string) {
   const pair = /^([^=]+)=(.+)$/u.exec(module);
-  if (!pair) throw new LoreError('[모듈] --module <코드>=<이름>으로 지정하세요.');
+  if (!pair) throw new LoreError('[모듈] 모듈은 <코드>=<이름>으로 지정하세요.');
   return { code: wikiModuleCode(pair[1]), name: parse(text, pair[2]) };
 }
 
@@ -124,7 +140,8 @@ export function contains(root: string, target: string): boolean {
   return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
 }
 
-export function resolveProject(cwd: string, config: Config, projects: Project[]) {
+// The CLI runs where the source is: the nearest .lore.json at or above the working folder names the project.
+export function resolveProject(cwd: string, projects: Project[]) {
   const dir = resolve(cwd);
   const projectById = (id: string) => projects.find(project => sameId(project.id, id));
   const candidates = projects.map(project => project.id).join(', ') || '없음';
@@ -138,25 +155,21 @@ export function resolveProject(cwd: string, config: Config, projects: Project[])
     } catch (error) { if (!missing(error)) throw error; }
     if (root === dirname(root)) break;
   }
-  const maps = config.folders.filter(item => contains(resolve(item.folder), dir))
-    .sort((a, b) => resolve(b.folder).length - resolve(a.folder).length);
-  if (maps.length) {
-    const best = maps.filter(item => resolve(item.folder).length === resolve(maps[0].folder).length);
-    const ids = [...new Map(best.map(item => [item.project.toLowerCase(), item.project])).values()];
-    if (ids.length === 1) {
-      const project = projectById(ids[0]);
-      if (!project) throw new LoreError(dir + ': 폴더에 연결된 프로젝트가 등록되지 않았습니다. 등록하거나 폴더 연결을 수정하세요: ' + ids[0]);
-      return { project, root: resolve(maps[0].folder), key_rules: projectKeyRules(project), source: 'folder_map' };
-    }
-    throw new LoreError(`${dir}: 폴더 연결이 중복되어 프로젝트를 결정할 수 없습니다. 후보: ${ids.join(', ')} (등록: ${candidates})`);
-  }
-  throw new LoreError(`${dir}: 프로젝트를 결정할 수 없습니다. 후보: ${candidates}`);
+  throw new LoreError(`${dir}: 이 폴더와 상위 폴더에 .lore.json이 없습니다. 프로젝트 ID를 지정하세요. 후보: ${candidates}`);
 }
 
-export function relativeSource(root: string, cwd: string, file: string): string {
-  const absolute = resolve(cwd, file);
-  if (!contains(root, absolute)) throw new LoreError(`파일이 프로젝트 폴더 밖에 있습니다: ${file}`);
-  return relative(root, absolute).split(sep).join('/');
+// The project an agent names: no file on this machine is read.
+export function namedProject({ project: id, marker }: { project?: string; marker?: string }, projects: Project[]) {
+  const candidates = projects.map(project => project.id).join(', ') || '없음';
+  let value: z.infer<typeof markerSchema> | undefined;
+  if (marker !== undefined) {
+    try { value = parse(markerSchema, JSON.parse(marker.replace(/^\uFEFF/u, ''))); }
+    catch (error) { if (error instanceof SyntaxError) throw new LoreError('[marker] .lore.json 내용이 JSON 형식이 아닙니다.'); throw error; }
+  }
+  const name = value?.project ?? id!;
+  const project = projects.find(item => sameId(item.id, name));
+  if (!project) throw new LoreError(`등록되지 않은 프로젝트 '${name}'입니다. 후보: ${candidates}`);
+  return { project, root: undefined, key_rules: value?.key_rules ?? projectKeyRules(project), source: value ? '.lore.json' : 'project' };
 }
 
 function tomlName(content: string, section: string) {
@@ -167,17 +180,28 @@ function tomlName(content: string, section: string) {
   return name?.[1] ?? name?.[2];
 }
 
-function packageModule(root: string, path: string) {
-  const folders: string[] = [];
-  let folder = root;
-  for (const part of path.split('/').slice(0, -1)) {
-    folder = join(folder, part);
-    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) break;
-    folders.push(folder);
+interface FolderFiles { files: Set<string>; read: (name: string) => string }
+type FolderReader = (folder: string) => FolderFiles | undefined;
+
+function suppliedFolders(manifests: { path: string; content: string }[]): FolderReader {
+  return rel => {
+    const inFolder = new Map(manifests.filter(item => dirname(item.path) === (rel || '.')).map(item => [basename(item.path), item.content]));
+    return { files: new Set(inFolder.keys()), read: name => inFolder.get(name) ?? '' };
+  };
+}
+
+// The nearest manifest folder above the file names its module. The project root itself never does.
+function packageModule(folders: FolderReader, path: string) {
+  const found: [string, FolderFiles][] = [];
+  const parts = path.split('/').slice(0, -1);
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const rel = parts.slice(0, depth).join('/');
+    const content = folders(rel);
+    if (!content) break;
+    found.push([rel, content]);
   }
-  for (const folder of folders.reverse()) {
-    const files = new Set(readdirSync(folder, { withFileTypes: true }).filter(item => item.isFile()).map(item => item.name));
-    const read = (name: string) => files.has(name) ? readFileSync(join(folder, name), 'utf8').replace(/^\uFEFF/u, '') : '';
+  for (const [folder, { files, read: raw }] of found.reverse()) {
+    const read = (name: string) => raw(name).replace(/^\uFEFF/u, '');
     const npmName = () => {
       try {
         const name = JSON.parse(read('package.json'))?.name;
@@ -198,7 +222,7 @@ function packageModule(root: string, path: string) {
       () => /^[ \t]*module[ \t]+["`]?([^\s"`]+)/mu.exec(read('go.mod'))?.[1].split('/').at(-1),
       () => [...files].sort().find(name => /\.(?:cs|vb)proj$/iu.test(name))?.replace(/\.(?:cs|vb)proj$/iu, ''),
       mavenName,
-      () => files.has('build.gradle') || files.has('build.gradle.kts') ? basename(folder) : undefined,
+      () => files.has('build.gradle') || files.has('build.gradle.kts') ? folder.split('/').at(-1) : undefined,
     ];
     for (const name of names) {
       const module = name()?.replace(/[^\p{L}\p{N}_.-]/gu, '');
@@ -207,10 +231,13 @@ function packageModule(root: string, path: string) {
   }
 }
 
-export function resolveSourceKey(root: string, project: Project, profile: Profile, rules: Profile['key_rules'],
-  { cwd, file, member, key, type }: ResolveKeyInput, resolvedFiles: Map<string, string>) {
-  guardSecrets('', { cwd, file, member, key, type });
-  const path = relativeSource(root, cwd, file);
+// `place` is what the agent read on its own machine: the manifests in the file's folders and the project's file list.
+export function resolveSourceKey(place: { manifests?: { path: string; content: string }[]; paths?: string[] },
+  project: Project, profile: Profile, rules: Profile['key_rules'],
+  { file, member, key, type }: Pick<ResolveKeyInput, 'file' | 'member' | 'key' | 'type'>) {
+  guardSecrets('', { file, member, key, type });
+  const path = parse(z.strictObject({ file: relativePath }), { file }).file;
+  const folders = suppliedFolders(place.manifests ?? []);
   const registered = project.settings.modules;
   const modules = new Map(registered && typeof registered === 'object' && !Array.isArray(registered)
     ? Object.keys(registered).map(code => [code.toLowerCase(), code]) : []);
@@ -222,7 +249,7 @@ export function resolveSourceKey(root: string, project: Project, profile: Profil
     if (match) return { module: modules.get(match[0].toLowerCase()) ?? match[0], module_source: 'settings' } as const;
     if (inferred?.module_source === 'rule') return { module: inferred.module, module_source: 'rule' } as const;
     const folder = dirname(path);
-    if (!modulesByFolder.has(folder)) modulesByFolder.set(folder, packageModule(root, path));
+    if (!modulesByFolder.has(folder)) modulesByFolder.set(folder, packageModule(folders, path));
     const module = modulesByFolder.get(folder);
     return module ? { module, module_source: 'manifest' } as const : { module: '_', module_source: 'none' } as const;
   };
@@ -250,33 +277,24 @@ export function resolveSourceKey(root: string, project: Project, profile: Profil
   const target = { type: type ?? inferred!.type, key: override ?? inferred!.key, ...moduleFor(path, inferred) };
   guardSecrets('', target);
   const casePath = (value: string) => process.platform === 'win32' ? value.toLowerCase() : value;
-  // The wiki path is shared by doc types with the same project, module and key.
-  const identity = JSON.stringify([project.id.toLowerCase(), target.module.toLowerCase(), target.key.toLowerCase()]);
   const collision = (other: string) => {
     guardSecrets('', other);
     throw new LoreError(`[file] ${path}와 ${other}가 같은 문서 키를 사용합니다. member 또는 key로 구분하세요.`);
   };
-  const absolute = resolve(root, path);
-  const previous = resolvedFiles.get(identity);
-  if (previous !== undefined && casePath(previous) !== casePath(absolute)) {
-    collision(contains(root, previous) ? relativeSource(root, root, previous) : previous);
-  }
+  const sameTarget = (other: string) => {
+    if (casePath(other) === casePath(path)) return;
+    let match;
+    try { match = resolveKey(other, rules); }
+    catch (error) { if (error instanceof LoreError) return; throw error; }
+    if (sameId(match.key, target.key) && sameId(moduleFor(other, match).module, target.module)) collision(other);
+  };
   // Only inspect candidate file names, not their contents. Declarative file rules cannot discover member selectors.
   const literal = (value: string) => value.replace(/[[\]{}()?*+!@]/gu, ch => '\\' + ch);
   const patterns = rules.map(rule => rule.file.replace(/\\/gu, '/'))
     .filter(pattern => !isAbsolute(pattern) && !/^[a-z]:/iu.test(pattern) && !pattern.split('/').includes('..'))
     .map(pattern => pattern.replace(/\{(?:module|key)\}|[\[\]{}()+!@]/gu, token =>
       token === '{module}' ? '*' : token === '{key}' ? literal(target.key) : literal(token)));
-  for (const item of globSync(patterns, { cwd: root, withFileTypes: true,
-    exclude: entry => entry.isSymbolicLink() || entry.isDirectory() && ['.git', '.svn', 'node_modules'].includes(entry.name) })) {
-    if (!item.isFile()) continue;
-    const other = relativeSource(root, item.parentPath, item.name);
-    if (casePath(other) === casePath(path)) continue;
-    let match;
-    try { match = resolveKey(other, rules); }
-    catch (error) { if (error instanceof LoreError) continue; throw error; }
-    if (sameId(match.key, target.key) && sameId(moduleFor(other, match).module, target.module)) collision(other);
-  }
-  resolvedFiles.set(identity, absolute);
-  return target;
+  for (const other of place.paths ?? []) sameTarget(other);
+  // Without paths the agent lists the files matching these patterns on its machine and resolves again with them.
+  return place.paths ? target : { ...target, collisions: 'not_checked' as const, collision_globs: patterns };
 }

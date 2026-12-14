@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hash } from '../src/core/files.js';
@@ -52,7 +52,7 @@ test('CLI 스모크: init / import / brief / history / export', () => {
   const concepts = { entry: '라우터 선언의 등록 함수', view: 'none' };
   assert.deepEqual(JSON.parse(run('project', 'set', project, '--concept', 'entry=' + concepts.entry,
     '--concept', 'view=' + concepts.view)).settings.concept_map, concepts);
-  for (const [value, error] of [['entry', /--concept.*<키>=<값>/u], ['screen=legacy', /key.*허용 값/u],
+  for (const [value, error] of [['entry', /개념.*<키>=<값>/u], ['screen=legacy', /key.*허용 값/u],
     ['entry=pwd=synthetic-sample', /concept_map\.entry.*비밀값/u]] as const) {
     const rejected = spawnSync(process.execPath, [bin, 'project', 'set', project, '--concept', 'action=임시 값', '--concept', value], {
       cwd, env, encoding: 'utf8', timeout: 60000, windowsHide: true,
@@ -115,7 +115,7 @@ test('CLI 품질 검사와 이미지 등록·버전별 조회', () => {
   }));
   const capture = JSON.parse(readFileSync(join(temp.path, 'capture.json'), 'utf8'));
   writeFileSync(join(temp.path, 'captures.json'), JSON.stringify([capture]));
-  writeFileSync(join(temp.path, 'ledger.json'), JSON.stringify({ scope: {}, findings: [], checklist: [] }));
+  writeFileSync(join(temp.path, 'ledger.json'), JSON.stringify({ scope: {}, findings: [] }));
   const run = (status: number, ...args: string[]) => {
     const result = spawnSync(process.execPath, [bin, ...args], { cwd: temp.path, env, encoding: 'utf8', timeout: 60000, windowsHide: true });
     assert.equal(result.status, status, result.stderr || result.stdout || result.error?.message);
@@ -132,7 +132,7 @@ test('CLI 품질 검사와 이미지 등록·버전별 조회', () => {
   const missingRow = run(1, 'check', 'errors.md', '--ledger', 'ledger.json').rules
     .find((item: { rule: string }) => item.rule === 'ledger');
   assert.match(missingRow.issues[0].reason, /row='saveOrder에 null 전달'/u);
-  writeFileSync(join(temp.path, 'ledger.json'), JSON.stringify({ scope: {}, checklist: [], findings: [
+  writeFileSync(join(temp.path, 'ledger.json'), JSON.stringify({ scope: {}, findings: [
     { id: 'F1', section: '제한 및 오류', row: 'saveOrder에 null 전달', claim: '요청을 멈춥니다.', kind: 'observed',
       evidence: [{ type: 'error', ref: 'OrderForm.ts', where: 'saveOrder' }] },
   ] }));

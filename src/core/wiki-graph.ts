@@ -6,16 +6,24 @@ type LedgerLink = NonNullable<Ledger['links']>[number];
 type Node = LedgerLink['from'];
 type Edge = { doc: DocRecord; link: LedgerLink; from: string; to: string };
 type ColumnDetails = { caption?: string; docs: Set<number>; groups: Map<string, Set<number>> };
-type Mapping = { kind: 'param' | 'result'; routine: string; member: string; field?: Node; column: string; via?: string };
+type Mapping = { routine: string; member: string; via?: string } & (
+  { kind: 'write' | 'read' | 'argument'; column: string; field?: Node }
+  | { kind: 'input' | 'output'; field: Node });
 const isMember = (node: Node) => node.kind === 'param' || node.kind === 'result';
-export function wikiMember(node: Node, keys: ReadonlyMap<string, DocRecord | undefined>) {
+export function wikiMember(node: Node, keys: ReadonlyMap<string, DocRecord | undefined>, keepUnresolvedOwner = false) {
   if (!isMember(node)) return undefined;
   const name = node.name;
   if (keys.has(name.toLowerCase())) return [name, ''] as const;
   for (let dot = name.lastIndexOf('.'); dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
     const owner = name.slice(0, dot);
-    if (dot < name.length - 1 && keys.has(owner.toLowerCase())) return [owner, name.slice(dot + 1)] as const;
+    const key = owner.toLowerCase();
+    if (dot === name.length - 1 || !keys.has(key)) continue;
+    // For an explicit operation owner, a shorter page key alone does not establish that the suffix is a member.
+    if (keepUnresolvedOwner && !keys.get(key)?.ledger?.links?.some(({ from, to }) => [from, to]
+      .some(member => member.kind === node.kind && member.name.toLowerCase() === name.toLowerCase()))) continue;
+    return [owner, name.slice(dot + 1)] as const;
   }
+  if (keepUnresolvedOwner) return [name, ''] as const;
   const dot = name.lastIndexOf('.');
   return dot > 0 && dot < name.length - 1 ? [name.slice(0, dot), name.slice(dot + 1)] as const
     : node.kind === 'param' ? [name, ''] as const : undefined;
@@ -44,7 +52,6 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
   const columns = new Map<string, ColumnDetails>();
   const byDoc = new Map<number, Edge[]>();
   const byNode = new Map<string, Edge[]>();
-  const members = new Map<string, Edge[]>();
   const edges: Edge[] = [];
   const canonicalFields = new Map<string, Node>();
   const related = new Map<number, Set<DocRecord>>();
@@ -103,10 +110,9 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
         const member = routineMember(node);
         const target = member && keys.get(member[0].toLowerCase());
         if (!target || target.id === doc.id) continue;
+        // Directed: the doc whose links name the member owns the relation.
         if (!related.has(doc.id)) related.set(doc.id, new Set());
-        if (!related.has(target.id)) related.set(target.id, new Set());
         related.get(doc.id)!.add(target);
-        related.get(target.id)!.add(doc);
       }
       const from = key(link.from);
       const to = key(link.to);
@@ -116,11 +122,6 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
       add(byDoc, doc.id, edge);
       add(byNode, from, edge);
       if (to !== from) add(byNode, to, edge);
-      for (const node of [link.from, link.to]) {
-        if (!isMember(node) || ![link.from, link.to].some(node => node.kind === 'column')) continue;
-        const routine = routineMember(node)?.[0].toLowerCase();
-        if (routine) add(members, routine, edge);
-      }
     }
   }
   const neighbors = (id: string) => (byNode.get(id) ?? []).map(edge => ({ ...incident(edge, id), edge }));
@@ -151,8 +152,9 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
       if (field.kind !== 'field' || knownFields.has(fieldId)) continue;
       knownFields.add(fieldId);
       const adjacent = neighbors(fieldId);
-      const targets = [...adjacent, ...adjacent.filter(({ node }) => isMember(node))
-        .flatMap(({ id }) => neighbors(id).filter(target => connectsAcrossDocs(edge.doc, target.edge, id)))].filter(({ node }) => node.kind === 'column');
+      const targets = [...adjacent, ...adjacent.filter(({ node }) => isMember(node)).flatMap(({ id, edge: handoff }) =>
+        neighbors(id).filter(target => (handoff.to === id ? target.edge.from : target.edge.to) === id
+          && connectsAcrossDocs(edge.doc, target.edge, id)))].filter(({ node }) => node.kind === 'column');
       for (const { id } of targets) {
         const column = detail(id);
         if (edge.doc.id < (bestCaption.get(id) ?? Infinity)) {
@@ -172,44 +174,47 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
     }
   }
 
-  function mappings(doc: DocRecord, referencedRoutines: string[]): Mapping[] {
+  function mappings(doc: DocRecord): Mapping[] {
     const local = byDoc.get(doc.id) ?? [];
-    const routines = new Set(referencedRoutines.map(name => name.toLowerCase()));
     const rows: Mapping[] = [];
-    const covered = new Set<string>();
+    const bound = new Set<Edge>();
     const seen = new Set<string>();
-    const connects = (edge: Edge, id: string, fieldId?: string, fieldVia?: string) => {
-      const { node: column, id: columnId } = incident(edge, id);
-      const member = edge.from === id ? edge.link.from : edge.link.to;
-      if (column.kind !== 'column' || (member.kind !== 'param' && member.kind !== 'result')) return;
-      const parts = routineMember(member);
-      if (!parts) return;
-      if (!connectsAcrossDocs(doc, edge, id)) return;
-      const pair = JSON.stringify([id, columnId, edge.link.via]);
-      if (!fieldId && covered.has(pair)) return;
-      const via = edge.link.via ?? fieldVia;
-      const row = JSON.stringify([fieldId, pair, via]);
-      if (seen.has(row)) return;
-      seen.add(row);
-      if (fieldId) covered.add(pair);
-      rows.push({ kind: member.kind, routine: parts[0], member: parts[1], field: fieldId ? canonicalFields.get(fieldId) : undefined,
-        column: columnId.slice('column:'.length), via });
+    const addRow = (row: Mapping, fieldId?: string) => {
+      const key = JSON.stringify([row.kind, row.routine, row.member, fieldId, 'column' in row ? row.column : undefined, row.via]);
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push(row);
     };
-    for (const edge of local) {
-      for (const id of [edge.from, edge.to]) {
-        const { node: field, id: fieldId } = incident(edge, id);
-        const member = edge.from === id ? edge.link.from : edge.link.to;
-        if (!isMember(member)) continue;
-        const routine = routineMember(member)?.[0].toLowerCase();
-        if (routine) routines.add(routine);
-        if (field.kind !== 'field') continue;
-        for (const { edge: target } of neighbors(id)) connects(target, id, fieldId, edge.link.via);
+    for (const { link, from, to } of local) {
+      const input = link.from.kind === 'field' && isMember(link.to);
+      if (!input && !(isMember(link.from) && link.to.kind === 'field')) continue;
+      const parts = routineMember(input ? link.to : link.from);
+      if (!parts) continue;
+      const [routine, member] = parts;
+      const [fieldId, memberId] = input ? [from, to] : [to, from];
+      const field = canonicalFields.get(fieldId)!;
+      // Only compose edges that continue in the same direction and belong to this doc.
+      const targets = neighbors(memberId).filter(({ node, edge }) => edge.doc.id === doc.id && node.kind === 'column'
+        && (input ? edge.from : edge.to) === memberId);
+      if (!targets.length) addRow({ kind: input ? 'input' : 'output', routine, member, field, via: link.via }, fieldId);
+      for (const { id, edge } of targets) {
+        bound.add(edge);
+        const kind = input ? 'write' : edge.link.to.kind === 'param' ? 'argument' : 'read';
+        const via = [...new Set([link.via, edge.link.via].filter(Boolean))].join(' / ') || undefined;
+        addRow({ kind, routine, member, field, column: id.slice('column:'.length), via }, fieldId);
       }
     }
-    for (const routine of routines) {
-      for (const edge of members.get(routine) ?? []) {
-        connects(edge, isMember(edge.link.from) ? edge.from : edge.to);
-      }
+    for (const edge of local) {
+      if (bound.has(edge)) continue;
+      const write = edge.link.to.kind === 'column';
+      if (!write && edge.link.from.kind !== 'column') continue;
+      const member = write ? edge.link.from : edge.link.to;
+      const parts = routineMember(member);
+      const fieldId = member.kind === 'field' ? (write ? edge.from : edge.to) : undefined;
+      if (!parts && !fieldId) continue;
+      const kind = write ? 'write' : member.kind === 'param' ? 'argument' : 'read';
+      addRow({ kind, routine: parts?.[0] ?? doc.key, member: parts?.[1] ?? '', column: (write ? edge.to : edge.from).slice('column:'.length),
+        field: fieldId ? canonicalFields.get(fieldId) : undefined, via: edge.link.via }, fieldId);
     }
     if (rows.length < 2) return rows;
     const order = fieldOrder(doc.content);

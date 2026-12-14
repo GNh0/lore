@@ -9,7 +9,7 @@ import { hash } from '../src/core/files.js';
 import { install } from '../src/setup/install.js';
 import { testTempDir } from './temp-dir.js';
 
-const config = { store: 'sqlite' as const, folders: [], worker: '기록 작업자' };
+const config = { store: 'sqlite' as const, worker: '기록 작업자' };
 
 test('설치·제거: 임시 홈, 미리보기, 적용, manifest, 모의 Claude', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-install-'));
@@ -88,6 +88,8 @@ test('CLI 설치·제거: PATH의 모의 실행 파일만 호출', () => {
   mkdirSync(root);
   const script = windows ? [
     '@echo off',
+    // echo writes in the console code page; UTF-8 keeps a non-ASCII checkout path intact.
+    '"%SystemRoot%\\System32\\chcp.com" 65001 >nul',
     'if "%~2"=="get" (',
     '  if not exist "%LORE_CLAUDE_HOME%\\mock-entry.txt" exit /b 1',
     '  type "%LORE_CLAUDE_HOME%\\mock-entry.txt"',
@@ -197,7 +199,8 @@ test('기존 config.json에 --worker/--export-root 병합, 기존 MCP 덮어쓰�
   const updatedCfg = JSON.parse(readFileSync(join(home, 'config.json'), 'utf8'));
   assert.equal(updatedCfg.worker, '홍길동');
   assert.equal(updatedCfg.export_root, exportDir);
-  assert.deepEqual(updatedCfg.folders, [{ folder: temp.path, project: 'shop' }]);
+  // The folder links of the removed `lore map` load and are dropped on the next write.
+  assert.equal(updatedCfg.folders, undefined);
 
   // 2) claude mcp get 출력이 슬래시/대소문자 변형되어도 uninstall 정상 통과
   const owner = JSON.parse(readFileSync(join(home, 'install-manifest.json'), 'utf8')).mcp_owner;

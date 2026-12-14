@@ -42,7 +42,6 @@ export interface Store {
   getProject(id: string): Project | undefined;
   addProject(project: Project): void;
   setProjectSettings(id: string, settings: Record<string, unknown>): void;
-  addWorker(name: string): void;
   findDocs(locator: Locator): DocHead[];
   listDocs(project?: string): DocHead[];
   listDocSummaries(filters: DocFilters, includeScopeFiles: boolean): DocSummary[];
@@ -63,5 +62,4 @@ export interface Store {
   writeSchemaSnapshot(project: string, db: string | undefined, importedAt: string, worker: string, snapshot: SchemaSnapshot): number;
   latestCodes(project: string): CodesSnapshot | undefined;
   writeCodesSnapshot(project: string, importedAt: string, worker: string, snapshot: CodesSnapshot): number;
-  markExport(doc: DocHead, pc: string, error?: string): void;
 }

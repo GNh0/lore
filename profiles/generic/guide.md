@@ -22,7 +22,7 @@ Split the overview table by language, package, or entry point when the construct
 ## Component and routine docs
 
 1. Choose `component` for work started by a person, a schedule, an event subscription, a network request, or a public API. Use a source identifier for the key and put an endpoint's method and path in **개요**.
-2. Document each exported public method as a separate `component`. Choose `routine` for a named execution unit with named inputs and outputs that multiple documented components call, or whose body is supplied in `scope.inputs`. Describe other internal calls under the caller's **동작**.
+2. Document each exported public method as a separate `component`. Choose `routine` only as rule 3 of the skill's doc units says. Describe other internal calls under the caller's **동작**.
 3. Follow input through the declaration and processing paths to the visible result. Record missing evidence with a marker in the affected section and in the ledger. Record an observed negative finding only after checking the full applicable scope. Match each **상황** table row to the ledger's `row`.
 4. Name routine members `<routine>.<member>` as written in the source. Use `/` within a nested member such as `items/qty`.
 
@@ -46,15 +46,7 @@ Use `view_names` in `docs_checklist` when the checklist supports views and a com
 | Library call | Public entry and callers | Arguments | Processing rules | Returned values and side effects | Exceptions |
 | App view | Opening action | Accepted items | Events | Display and writes | Error messages |
 
-Prefer the example for the kind you are tracing. These paths are relative to the LORE checkout or package root. Each body has a matching ledger.
-
-| Kind | Doc type | Body | Ledger |
-| --- | --- | --- | --- |
-| API endpoint | `component` | `profiles/generic/example.md` | `profiles/generic/example.ledger.json` |
-| CLI command | `component` | `profiles/generic/cli-example.md` | `profiles/generic/cli-example.ledger.json` |
-| Shared library function | `routine` | `profiles/generic/routine-example.md` | `profiles/generic/routine-example.ledger.json` |
-
-Use the template returned by `docs_checklist` when none of these examples matches the target kind.
+`docs_checklist` with `include: ["example"]` returns an API endpoint example for `component` and a shared library function for `routine`, each with its ledger. Take the form of an example only when its kind matches the target; otherwise follow the template alone.
 
 ## Overview and shared doc types
 
@@ -63,11 +55,10 @@ Use the template returned by `docs_checklist` when none of these examples matche
 3. Use `docs_checklist({project, type: "columns", key: "<db>/common-columns", module: "_"})` for columns with the same meaning across tables in one database.
 4. Use `docs_checklist({project, type: "connection", key: "<kind>/<name>", module: "_"})` for a connection.
 5. Record setting names or source identifiers instead of addresses, connection values, or credentials.
-6. Name each connection operation with a plain Korean phrase such as `승인 요청 보내기`. Use it unchanged in every table and after `#` in `ledger.links`, for example `api/approval#승인 요청 보내기`. Put source identifiers in evidence, not in the operation name.
-7. Keep only the opening sentence under **사용처**. Wiki export fills the list from links.
-8. Link fields or columns to `code_group` nodes by group ID after recording the code master with `docs_codes_put({project, content})`.
-9. Replace `{name}` with a human-readable title that does not repeat `{key}`. Use `프로젝트 개요` for the overview when the display name duplicates the project ID. Set `--customer` only when the source identifies an actual customer, not from a product or folder name.
-10. Record the build and deployment definitions separately in **빌드·배포**. When checking the relevant definitions finds no deployment setup, record a negative finding with the searched scope. Leave deployment unconfirmed when the necessary files are outside that scope.
+6. Name connection operations and fill **사용처** as the skill's connection docs say.
+7. Link fields or columns to `code_group` nodes by group ID after recording the code master with `docs_codes_put({project, content})`.
+8. Replace `{name}` with a human-readable title that does not repeat `{key}`. Use `프로젝트 개요` for the overview when the display name duplicates the project ID. Store a customer only as the skill's project settings say.
+9. Record the build and deployment definitions separately in **빌드·배포**. When checking the relevant definitions finds no deployment setup, record a negative finding with the searched scope. Leave deployment unconfirmed when the necessary files are outside that scope.
 
 ## Evidence types
 

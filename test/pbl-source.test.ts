@@ -88,7 +88,7 @@ test('PBL 소스: 목록에서 컴파일 객체를 빼고 여러 블록의 원�
   assert.match(emptyExport.stdout, /Exported 0 source files/u);
   assert.deepEqual(readdirSync(missing), []);
 
-  writeFileSync(invalid, 'HDR*PowerBuilder\0\0' + '0600');
+  writeFileSync(invalid, 'HDR*PowerBuilder\0\0' + '0500');
   const unsupported = run('list', invalid);
   assert.equal(unsupported.status, 1);
   assert.match(unsupported.stderr, /Unsupported PBL header/u);
@@ -146,4 +146,60 @@ test('PBL 소스: 깨진 UTF-16 문자가 든 객체도 내보내고 경고로 �
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /U\+FFFD in w_order\.srw/u);
   assert.match(readFileSync(join(temp.path, 'export', object), 'utf8'), /주문�창/u);
+});
+
+// An ANSI library (PowerBuilder 9 and earlier): one header block less, a 24-byte entry header, code page text.
+function ansiLibrary() {
+  const cp949 = (hex: string) => Buffer.from(hex.replace(/ /gu, ''), 'hex');
+  const korean = cp949('c1 d6 b9 ae 20 c3 a2 20 8b 9a 20 a2 e6'); // 주문 창 떄 € (KS X 1001, extended Hangul, added symbol)
+  const text = Buffer.concat([Buffer.from('forward\r\n// '), korean, Buffer.from('\r\n' + '// a long source line\r\n'.repeat(25) + 'end forward\r\n')]);
+  const comment = cp949('c3 a2 20 bc b3 b8 ed'); // 창 설명
+  const payload = Buffer.concat([comment, text, Buffer.from([0])]);
+  const library = Buffer.alloc(4608);
+  library.write('HDR*');
+  library.write('PowerBuilder\0\0' + '0600', 4, 'latin1');
+  library.write('NOD*', 1024);
+  library.writeUInt16LE(2, 1024 + 20);
+  let entry = 1024 + 32;
+  for (const name of [object, 'w_order.win']) {
+    const filename = Buffer.from(name + '\0', 'latin1');
+    library.write('ENT*', entry);
+    library.write('0600', entry + 4, 'latin1');
+    library.writeUInt32LE(3072, entry + 8);
+    library.writeUInt32LE(payload.length, entry + 12);
+    library.writeUInt16LE(comment.length, entry + 20);
+    library.writeUInt16LE(filename.length, entry + 22);
+    filename.copy(library, entry + 24);
+    entry += 24 + filename.length;
+  }
+  for (const [start, next, contents] of [[3072, 3584, payload.subarray(0, 502)], [3584, 0, payload.subarray(502)]] as const) {
+    library.write('DAT*', start);
+    library.writeUInt32LE(next, start + 4);
+    library.writeUInt16LE(contents.length, start + 8);
+    contents.copy(library, start + 10);
+  }
+  return { library, expected: 'forward\r\n// 주문 창 떄 €\r\n' + '// a long source line\r\n'.repeat(25) + 'end forward\r\n' };
+}
+
+test('PBL 소스: PB 9 이하의 ANSI 라이브러리를 코드 페이지 949로 읽고, 모르는 형식은 내보낼 방법을 알려 줍니다', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-pbl-ansi-'));
+  const run = (...args: string[]) => spawnSync(process.execPath, [reader, ...args], { encoding: 'utf8', timeout: 10000, windowsHide: true });
+  const { library, expected } = ansiLibrary();
+  const input = join(temp.path, 'order.pbl');
+  writeFileSync(input, library);
+  const list = run('list', input);
+  assert.equal(list.status, 0, list.stderr);
+  assert.equal(list.stdout.trim(), object);
+  const output = join(temp.path, 'export');
+  const exported = run('export', input, output);
+  assert.equal(exported.status, 0, exported.stderr);
+  assert.equal(readFileSync(join(output, object), 'utf8'), expected);
+
+  const unknown = join(temp.path, 'unknown.pbl');
+  const other = Buffer.from(library);
+  other.write('0500', 4 + 14, 'latin1');
+  writeFileSync(unknown, other);
+  const refused = run('list', unknown);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /export this library with the IDE or ORCA/u);
 });

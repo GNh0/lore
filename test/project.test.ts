@@ -189,16 +189,16 @@ test('CLI 프로젝트 개요: 매니페스트 스냅샷·버전 이력·위키 
   const wikiBody = readFileSync(wiki, 'utf8');
   assert.match(wikiBody, /^sample-order \/ 프로젝트 개요$/mu);
   assert.match(wikiBody, /^\| 모듈 \| 이름 \| 화면 수 \| 문서 \| 설명 \|$/mu);
-  assert.match(wikiBody, /\| \[OR\]\(OR\/OR\.md\) \| 주문 전표 \| 4 \| 1 \| 견적과 주문을 접수합니다\./u);
-  assert.match(wikiBody, /\| \[SH\]\(SH\/SH\.md\) \| 출고 \| 2 \| 0 \|/u);
-  assert.match(wikiBody, /\| \[QC\]\(QC\/QC\.md\) \| 검수 \| 3 \| 0 \| 출고 전 요청을 확인합니다\./u);
+  assert.match(wikiBody, /\| <a class="internal-link" data-href="OR\/OR\.md" href="OR\/OR\.md">OR<\/a> \| 주문 전표 \| 4 \| 1 \| 견적과 주문을 접수합니다\./u);
+  assert.match(wikiBody, /\| <a class="internal-link" data-href="SH\/SH\.md" href="SH\/SH\.md">SH<\/a> \| 출고 \| 2 \| 0 \|/u);
+  assert.match(wikiBody, /\| <a class="internal-link" data-href="QC\/QC\.md" href="QC\/QC\.md">QC<\/a> \| 검수 \| 3 \| 0 \| 출고 전 요청을 확인합니다\./u);
   assert.match(wikiBody, />프로젝트 이력<\/a>/u);
   assert.match(wikiBody, /## 코드 규칙\n\n화면은[^\n]+\n\n- .*tbl_CodeLabel.*\n- .*CodeLoader\.Load.*\n- .*_STATUS/u);
   assert.match(wikiBody, /example-core \| 1\.2\.0/u);
   const wikiRoot = join(cwd, 'wiki', project);
-  assert.match(readFileSync(join(wikiRoot, 'OR', 'OR.md'), 'utf8'), /^---\ntags: \["lore\/module"\]\n---\n\n# 주문 전표 \(OR\)/u);
+  assert.match(readFileSync(join(wikiRoot, 'OR', 'OR.md'), 'utf8'), /^---\ntags: \["lore\/module"\]\nnode_size: 60\n---\n\n# 주문 전표 \(OR\)/u);
   assert.match(readFileSync(join(wikiRoot, 'QC', 'QC.md'), 'utf8'), /등록된 문서가 없습니다/u);
-  assert.match(readFileSync(join(wikiRoot, '_sidebar.md'), 'utf8'), /data-href="SH\/SH\.md" href="SH\/SH\.md">SH<\/a>/u);
+  assert.equal(existsSync(join(wikiRoot, '_sidebar.md')), false);
   assert.match(readFileSync(join(wikiRoot, '_' + project + '-history.md'), 'utf8'), /이력 #1 · 수정[\s\S]*외부 라이브러리/u);
 });
 
@@ -279,9 +279,9 @@ test('CLI 위키: 기존 4열 모듈 표의 화면 수와 설명을 보존하고
   assert.match(run(1, 'project', 'set', project, '--module', 'RV=검토'), /모듈\/RV.*먼저 해당 모듈의 문서를 저장/u);
   const wiki = run(0, 'export', '--wiki', 'wiki', '--project', project).wiki.projects[0].path;
   const body = readFileSync(wiki, 'utf8');
-  assert.match(body, /^\| \[AR\]\(AR\/AR\.md\) \| 보관 \| 8 \| 0 \| 요청을 보관합니다\. \|$/mu);
-  assert.match(body, /^\| \[&#95;\]\(_\/_\.md\) \| 기본 \|  \| 1 \|  \|$/mu);
+  assert.match(body, /^\| <a class="internal-link" data-href="AR\/AR\.md" href="AR\/AR\.md">AR<\/a> \| 보관 \| 8 \| 0 \| 요청을 보관합니다\. \|$/mu);
+  assert.match(body, /^\| <a class="internal-link" data-href="_\/_\.md" href="_\/_\.md">_<\/a> \| 기본 \|  \| 1 \|  \|$/mu);
   assert.equal(existsSync(join(temp.path, 'wiki', project, 'RV', 'RV.md')), false);
-  assert.match(readFileSync(join(temp.path, 'wiki', project, '_', '_.md'), 'utf8'), /^---\ntags: \["lore\/module"\]\n---\n\n# 기본 \(&#95;\)/u);
+  assert.match(readFileSync(join(temp.path, 'wiki', project, '_', '_.md'), 'utf8'), /^---\ntags: \["lore\/module"\]\nnode_size: 60\n---\n\n# 기본 \(&#95;\)/u);
   assert.match(readFileSync(join(temp.path, 'wiki', project, 'AR', 'AR.md'), 'utf8'), /등록된 문서가 없습니다/u);
 });

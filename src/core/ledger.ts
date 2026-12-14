@@ -1,5 +1,3 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { hash, normalize } from './files.js';
 import { canonicalHeading } from './markdown.js';
 import { LoreError, type Completeness, type Evidence, type Finding, type Ledger, type LedgerPatch, type Section, type SectionState } from './model.js';
@@ -14,7 +12,7 @@ export function ledgerSectionAliases(ledger: Ledger | null | undefined, sections
     const section = aliases.get(canonicalHeading(item.section));
     return section ? { ...item, section } : item;
   };
-  return { ...ledger, findings: ledger.findings.map(rename), checklist: ledger.checklist.map(rename) };
+  return { ...ledger, findings: ledger.findings.map(rename) };
 }
 
 export function normPath(value: string): string {
@@ -39,7 +37,7 @@ export function mergeLedger(previous: Ledger | null, patch: LedgerPatch): Ledger
   if (!previous) throw new LoreError('[ledger_patch]: 이전 장부가 없습니다. 전체 ledger를 보내세요.');
   const sections = new Set(patch.sections);
   if (sections.size !== patch.sections.length) throw new LoreError('[ledger_patch]: patch.sections에 섹션이 중복됩니다.');
-  for (const item of [...patch.findings, ...patch.checklist]) {
+  for (const item of patch.findings) {
     if (!sections.has(item.section)) throw new LoreError(`[${item.section}]: ledger_patch.sections에 없는 섹션입니다.`);
   }
   function mergeScope<T extends { hash: string }>(old: T[], fresh: T[], key: (item: T) => string) {
@@ -84,7 +82,6 @@ export function mergeLedger(previous: Ledger | null, patch: LedgerPatch): Ledger
   return {
     scope: nextScope,
     findings: [...previous.findings.filter(item => !sections.has(item.section)).map(untouched), ...patch.findings.map(patched)],
-    checklist: [...previous.checklist.filter(item => !sections.has(item.section)), ...patch.checklist],
     ...(previous.columns || patch.columns ? { columns: [
       ...(previous.columns ?? []).filter(item => !columns.has(columnKey(item))).map(item => patch.scope ? untouched(item) : item),
       ...columns.values(),
@@ -104,8 +101,7 @@ export function state(questions: Section[], ledger: Ledger | null) {
   const section_issues: Issue[] = [];
   const sections: SectionState[] = questions.map(section => {
     const findings = ledger?.findings.filter(item => item.section === section.title) ?? [];
-    const check = ledger?.checklist.find(item => item.section === section.title);
-    const open = new Set([...findings.filter(isOpen).map(item => item.id), ...(check?.open ?? [])]);
+    const open = new Set(findings.filter(isOpen).map(item => item.id));
     const answered = findings.filter(item => item.kind === 'observed' && !isOpen(item));
     const hasObservation = answered.some(item => !item.negative || (!!item.searched && item.evidence.length > 0));
     const metNeeds = new Set<string>();
@@ -124,12 +120,10 @@ export function state(questions: Section[], ledger: Ledger | null) {
     let status: SectionState['status'] = 'unresolved';
     if (ledger && !needsFinding && !missing.length && !open.size) status = 'answered';
     else if (findings.some(item => item.kind === 'observed' || item.kind === 'inferred')) status = 'partial';
-    if (check?.status === 'unresolved' || (check?.status === 'partial' && status === 'answered')) status = check.status;
-    if (ledger && status !== 'answered' && (check?.status === 'answered' || !open.size)) {
+    if (ledger && status !== 'answered' && !open.size) {
       const reasons = [
         ...(missing.length ? [`필요한 근거 유형: ${missing.join(', ')}`] : []),
         ...(needsFinding ? ['관찰 결론을 기록하세요(부정 관찰에는 확인 범위와 근거가 필요합니다).'] : []),
-        ...(check?.status === 'answered' && open.size ? [`미확인 결론: ${open.size}건`] : []),
       ];
       if (reasons.length) section_issues.push({ section: section.title, reason: reasons.join(' / ') });
     }
@@ -141,27 +135,6 @@ export function state(questions: Section[], ledger: Ledger | null) {
   return { sections, completeness, open_count: sections.reduce((sum, item) => sum + item.open_count, 0), section_issues };
 }
 
-export function fileHashes(root: string, files: string[], skipOutside = false) {
-  const current = new Map<string, string>();
-  let canonicalRoot: string | undefined;
-  for (const file of new Set(files)) {
-    const path = resolve(root, file);
-    const rel = relative(root, path);
-    if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
-      if (skipOutside) continue;
-      throw new LoreError(`[ledger] 근거 파일이 프로젝트 폴더 밖에 있습니다: ${file}`);
-    }
-    try {
-      const real = realpathSync(path);
-      const inside = relative(canonicalRoot ??= realpathSync(root), real);
-      if (inside === '..' || inside.startsWith('..' + sep) || isAbsolute(inside) || !statSync(real).isFile()) continue;
-      current.set(file, hash(readFileSync(real)));
-    }
-    catch { /* unreadable files are treated as non-reusable */ }
-  }
-  return current;
-}
-
 function hashInputs(inputs: { name: string; content: string }[]) {
   if (new Set(inputs.map(input => input.name)).size !== inputs.length) {
     throw new LoreError('[장부] inputs의 이름을 중복 없이 지정하세요.');
@@ -169,23 +142,21 @@ function hashInputs(inputs: { name: string; content: string }[]) {
   return new Map(inputs.map(input => [input.name, hash(normalize(input.content))]));
 }
 
-export function ledgerScope(root: string, files: string[], inputs: { name: string; content: string }[]) {
-  const current = fileHashes(root, files.map(normPath));
-  const missingFiles = [...new Set(files.map(normPath))].filter(file => !current.has(file));
-  const scope: Ledger['scope'] = {
-    files: [...current].map(([path, hash]) => ({ path, hash })),
+// File hashes come from where the source is (`supplied`); inputs are hashed here after normalize().
+export function ledgerScope(supplied: Map<string, string>, inputs: { name: string; content: string }[]): Ledger['scope'] {
+  return {
+    files: [...supplied].map(([path, hash]) => ({ path, hash })),
     inputs: [...hashInputs(inputs)].map(([name, hash]) => ({ name, hash })),
-    not_read: missingFiles,
+    not_read: [],
   };
-  return scope;
 }
 
-export function ledgerReuse(ledger: Ledger, root: string, files: string[], inputs: { name: string; content: string }[]) {
+export function ledgerReuse(ledger: Ledger, supplied: Map<string, string>, inputs: { name: string; content: string }[]) {
   const knownFiles = new Set([
     ...ledger.scope.files.map(item => normPath(item.path)),
     ...ledger.findings.flatMap(finding => finding.evidence.filter(item => typeof item.hash === 'string').map(item => normPath(item.ref))),
   ]);
-  const current = fileHashes(root, files.map(normPath).filter(file => knownFiles.has(file)));
+  const current = new Map([...supplied].filter(([file]) => knownFiles.has(normPath(file))).map(([file, hash]) => [normPath(file), hash]));
   const inputHashes = hashInputs(inputs);
   return {
     ...ledger,
@@ -210,6 +181,6 @@ export function ledgerReuse(ledger: Ledger, root: string, files: string[], input
       });
       return { ...finding, reusable };
     }),
-    open: [...new Set([...ledger.findings.filter(isOpen).map(item => item.id), ...ledger.checklist.flatMap(item => item.open)])],
+    open: ledger.findings.filter(isOpen).map(item => item.id),
   };
 }

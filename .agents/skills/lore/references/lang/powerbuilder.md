@@ -4,23 +4,26 @@ What to read first, what counts as confirmed and what stays a candidate in Power
 
 ## Getting the source
 
-A PBL stores the source of every object as text, next to the compiled code. Read existing text exports first. When only PBLs exist, use the [source reader](../../scripts/pbl-source.mjs). It needs only Node.js, no PowerBuilder runtime, and it never changes the PBL.
+A PBL stores the source of every object as text, next to the compiled code. Read existing text exports first (`.sr*` files, or a solution folder that keeps each object as a text file). When only PBLs exist, use the [source reader](../../scripts/pbl-source.mjs). It needs only Node.js, no PowerBuilder runtime or ORCA, and it never changes the PBL. Save it to a new temporary folder and run that copy (`<tmp>` below).
 
 ```text
-node <skill>/scripts/pbl-source.mjs target <target.pbt>                 application object and ordered LibList
-node <skill>/scripts/pbl-source.mjs list <library.pbl>                  source object names
-node <skill>/scripts/pbl-source.mjs export <library.pbl> <new-folder>   every source object as UTF-8 text
-node <skill>/scripts/pbl-source.mjs datawindow <exported.srd>           columns, database columns, keys, update table, retrieve SQL and arguments as JSON
+node <tmp>/pbl-source.mjs target <target.pbt>                 application object and ordered LibList
+node <tmp>/pbl-source.mjs list <library.pbl>                  source object names
+node <tmp>/pbl-source.mjs export <library.pbl> <new-folder>   every source object as UTF-8 text
+node <tmp>/pbl-source.mjs datawindow <exported.srd>           columns, database columns, keys, update table, retrieve SQL and arguments as JSON
 ```
 
 - Export into a new folder outside the project. The parent folder must exist.
-- The reader takes the UTF-16 `0600` layout. For another layout, use text exports from the IDE or ORCA and follow the `no_source` route for any object still unread.
+- The reader takes both library layouts: UTF-16 (PowerBuilder 10 and later) and ANSI (9 and earlier). ANSI text is read as Korean code page 949; add `--codepage <name>` for another code page, such as `windows-1252` or `shift_jis`.
+- `Unsupported PBL header` means a layout the reader does not know. Use a text export from the IDE or ORCA of that PowerBuilder version, and follow the `no_source` route for any object still unread.
+- A warning about U+FFFD names objects whose stored text has bytes that no code page maps. The rest of the object is intact; never quote the replaced characters.
+- `(no compiled object)` in `list`, or the matching export warning, marks source the built application does not contain. Treat it like code nothing reaches: never document it as part of the program.
 - A target's `LibList` order decides which library's object wins when two libraries hold the same name.
 
 ## Keys and the tree
 
-- Before the first doc, run `lore project set <id> --tree source`. A member of a library then keeps its library in the key, and the wiki follows module → library → object.
-- Resolve with the original PBL as `file` and the object name as `member`: `docs_resolve_key({cwd, file: "approval/lib_001.pbl", member: "w_request"})` gives `lib_001/w_request`. Use the returned key as is.
+- Before the first doc, call `docs_project_set({project, tree: "source"})`. A member of a library then keeps its library in the key, and the wiki follows module → library → object.
+- Resolve with the original PBL as `file` and the object name as `member`: `docs_resolve_key({marker, file: "approval/lib_001.pbl", member: "w_request", manifests})` gives `lib_001/w_request`. Use the returned key as is.
 - Only an object stored in a PBL is resolved with the PBL. A database procedure the code calls is a `routine` with `key` set to the procedure name and no `file`, so it never lands under a library.
 - Register module folders as [project settings](../project.md#project-settings) says.
 - Cite the PBL in ledger `files`, and the object file name with its event or function in `where`. A text export is not a project file.

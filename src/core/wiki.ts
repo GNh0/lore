@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { hash, missing, readJson, writeAtomic } from './files.js';
 import { LoreError, parse, sameId, segment, sha256 } from './model.js';
 import { planWiki, projectFolder } from './wiki-plan.js';
-import { link, navPage, page, projectHomeFile } from './wiki-render.js';
+import { link, navPage, projectHomeFile } from './wiki-render.js';
 import type { Store } from '../store/store.js';
 
 const manifestName = '.lore-wiki.json';

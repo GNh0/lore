@@ -5,6 +5,32 @@ versions refer to the package, not the internal development milestones.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+### Changed
+
+- README FAQ: doc accuracy depends on the model; write docs with the strongest model you have.
+- **Benchmark audit fixes (skill 3.1.0).** A connection page lists as users only the units with an explicit link to its operation, and keeps an unresolved owner name whole. A unit page shows its own read, write and argument mappings with their direction; a caller shows its handoff and a link instead of the callee's table. A chosen connection or database name keeps its trailing words (only a file extension is dropped); older stored spellings are still found. A sent `title` replaces the wiki title. Identical shared response cells no longer count as repeated sentences, and a code label like `A(확인)` is not a marker. A ledger code value may be an explicit empty string.
+- The skill now traces each error row to its first failing step, names the unit that runs each operation, records code meanings per unit, keeps test-only options out of inputs and connections, imports only production schema declarations, and states what a confidence marker still lacks. The web-app profile (version 3) types a manifest-declared command as `server-action`. A route that a schedule calls over the network stays a route, so it no longer pushes a web project to `generic`. An error held in a named value is written with its text, not its name. A caller no longer records the operation of an undocumented routine it calls, so it is not listed as a user of that connection. A receiver on an in-process channel that does its own work per message gets its own consumer doc; only a loop that hands items on stays inside its owner. A unit an entry point registers or starts is named by its source identifier, not only its registered name. A database named only through an environment variable takes the name a sample settings file gives it. Stored values are written whole, and counts and limits follow the comparison the code makes. Whether a caller records an operation follows the doc-unit rule: a one-caller helper or a client wrapper is part of its caller. A message gateway reached over HTTP is an `api` connection. A page calling its own app's route links that route's doc, never a connection. A unit described inside its caller's doc brings its whole contract, one subsection per dispatched unit.
+- **One MCP contract for every deployment.** Tools never read files on the server PC, so a local stdio server and a remote HTTP server behave the same. The agent sends the project (`marker`, the contents of `.lore.json`, or `project`), project-relative `paths`, raw-byte SHA-256 `hashes`, `manifests`, routine bodies (`inputs`) and deleted files (`missing`).
+  - `docs_resolve_project` is now `docs_project_get`; `docs_libs_scan({folder})` is now `docs_libs_put({manifests})`; `docs_list` takes `hashes` and `missing` instead of a `stale` folder and lists `unhashed` files.
+  - `docs_resolve_key` checks key collisions only when `paths` are sent, and says `collisions: "not_checked"` otherwise.
+  - `docs_project_set` records `schema_unavailable`. The HTTP body limit is 48 MiB.
+- One profile inheritance rule: every profile but `generic`, built-in or added, inherits `project`, `connection`, `columns` and `routine` from `generic` when it does not define them.
+- The wiki draws each relation once, by its owner: a child page links its parent and a doc links what it uses. Lists of children and of users are navigation links that graph views skip. Calls between docs are directed.
+- The wiki connection page holds its table list and the common columns.
+- Skill 3.0.0: a **Source** section says what to send to each tool. Rules that were stated twice now live in one place. A new test fails when agent-facing text names a tool, parameter, command, link or heading that does not exist.
+- `local_links` is an error.
+
+### Removed
+
+- `lore map`, `lore stale`, `lore worker add`, the `folders` config (dropped on read) and the `--overview` project setting.
+- The ledger `checklist`: new writes reject it and stored ledgers drop it on read.
+- Warnings that flagged correct text (parenthesis pairs, identifier lists, object density, spelling, runtime-only results) and the `object_code_spans` quality key.
+- Profile `capture` and `prompt_regex` (never read; older profiles still load).
+- Wiki pages: per-doc history, routine object pages, the table index page and `_sidebar.md`.
+- `benchmarks/`: the answer-keyed benchmarks moved to their own repository, so their answer keys never sit next to the skill under test. They were never part of the package.
+
 ## [0.3.1] - 2026-12-03
 
 ### Added

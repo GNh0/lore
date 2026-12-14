@@ -2,7 +2,7 @@
 
 Read this guide to trace a WinForms ERP screen or routine and place its findings in the matching doc sections.
 
-1. Resolve a screen from its `{key}.Designer.cs` file with `docs_resolve_key({cwd, file})`.
+1. Resolve a screen from its `{key}.Designer.cs` file with `docs_resolve_key`.
 2. Trace the Designer's event wiring and field bindings through the handler to the routine branch, then to the tables and columns it reads or writes.
 3. Use the single-screen template for one view.
 4. Keep `### 화면 구성` under **개요** even without an image. Put the **주의 사항** block and the `데이터:` line before it.
@@ -18,7 +18,7 @@ Read this guide to trace a WinForms ERP screen or routine and place its findings
 
 ## Routine docs and links
 
-1. Resolve a source file named `{key}.sql` with `docs_resolve_key({cwd, file})` only after checking that it defines the matching routine.
+1. Resolve a source file named `{key}.sql` with `docs_resolve_key` only after checking that it defines the matching routine.
 2. Use `type: "routine"` and the exact called routine name as `key` for `docs_checklist({project, type, key, module})`.
 3. Use the resolved module for a file-backed routine or `"_"` for a routine without a source path.
 4. For a supplied routine body, call `docs_ledger_get({project, type, key, module, scope_only: true, inputs: [{name: key, content: body}]})`.

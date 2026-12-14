@@ -65,42 +65,5 @@
         { "type": "source", "ref": "lib/chooseShade.ts", "where": "Strict priority comparison" }
       ]
     }
-  ],
-  "checklist": [
-    {
-      "section": "개요",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "입력",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "동작",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "결과",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "제한 및 오류",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "개발 참고",
-      "status": "answered",
-      "open": []
-    },
-    {
-      "section": "변경 이력",
-      "status": "answered",
-      "open": []
-    }
   ]
 }

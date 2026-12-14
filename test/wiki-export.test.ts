@@ -26,7 +26,7 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
   const open = () => new SQLiteStore(home);
   const order = { project, type: 'component', key: 'OrderForm', module: 'orders' };
   const shipping = { project, type: 'component', key: 'ShippingForm', module: '출고 준비' };
-  const config = { store: 'sqlite' as const, folders: [] };
+  const config = { store: 'sqlite' as const };
   const codeColumn = { table: 'tbl_Order', column: 'ORDER_STATUS', label: '주문 상태',
     evidence: [{ type: 'source', ref: 'OrderForm.ts', where: 'FilterOrder', quote: 'orderStatus === value' }] };
   const asset = withStore(open, store => {
@@ -48,7 +48,7 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
         id: 'F1', section: '동작', kind: 'observed', claim: '주문 요청을 보관합니다.',
         evidence: [{ type: 'data_flow', ref: 'usp_ORDER_SAVE', where: '저장 분기' },
           { type: 'data_flow', ref: 'ReadOrder', where: '조회 분기' }, { type: 'popup', ref: 'ItemLookupPopup', where: '조회 분기' }],
-      }], checklist: [], columns: [
+      }], columns: [
         { ...codeColumn, values: [{ value: 'A', meaning: '접수', kind: 'observed' },
           { value: 'W', meaning: '대기', kind: 'observed' }, { value: 'P', meaning: '준비', kind: 'observed' }] },
         { table: 'tbl_Order', column: 'ORDER_NO', label: '주문 번호', evidence: codeColumn.evidence },
@@ -64,7 +64,7 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
         kind: 'observed', claim: '출고 요청을 표시합니다.', evidence: [
           { type: 'data_flow', ref: 'usp_ORDER_SAVE', where: '저장 분기' }, { type: 'popup', ref: 'ItemLookupPopup', where: '조회 분기' },
         ] }, { id: 'F2', section: '개요', kind: 'unknown', claim: '출고 마감 조건을 확인합니다.', evidence: [],
-          open: '마감 분기를 확인하세요.' }], checklist: [], columns: [
+          open: '마감 분기를 확인하세요.' }], columns: [
         { ...codeColumn, table: 'tbl_order', column: 'order_status',
           evidence: [{ type: 'source', ref: 'ShippingForm.ts', where: 'FilterShipping' }],
           values: [{ value: 'A', meaning: '출고', kind: 'inferred' }, { value: 'W', meaning: '대기', kind: 'observed' },
@@ -89,19 +89,18 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
   assert.equal(existsSync(join(root, 'tables.md')), false);
   assert.equal(existsSync(join(root, '.lore-wiki.json')), false);
   assert.equal(readdirSync(join(home, 'wiki')).length, 1);
-  const paths = [project + '.md', '_sidebar.md', '_' + project + '-history.md', '_' + project + '-unknowns.md', 'orders/orders.md', 'orders/OrderForm/OrderForm.md',
-    'orders/OrderForm/_OrderForm-history.md', '출고 준비/출고 준비.md', '출고 준비/ShippingForm/ShippingForm.md', '출고 준비/ShippingForm/_ShippingForm-history.md',
-    'orders/ReadOrder/ReadOrder.md', '_objects/routine/usp_ORDER_SAVE.md'];
+  const paths = [project + '.md', '_' + project + '-history.md', '_' + project + '-unknowns.md', 'orders/orders.md', 'orders/OrderForm/OrderForm.md',
+    '출고 준비/출고 준비.md', '출고 준비/ShippingForm/ShippingForm.md', 'orders/ReadOrder/ReadOrder.md'];
+  // No sidebar, per-doc history or routine pages: the home, the module pages and each doc's 관련 carry navigation.
+  for (const gone of ['_sidebar.md', 'orders/OrderForm/_OrderForm-history.md', '_objects/routine']) assert.equal(existsSync(join(root, gone)), false, gone);
   const content = new Map(paths.map(name => [name, readFileSync(join(root, name), 'utf8')]));
   assert.match(content.get(project + '.md')!, /프로젝트 개요가 아직 작성되지 않았습니다\.[\s\S]*docs_checklist[\s\S]*"project"/u);
   assert.doesNotMatch(content.get(project + '.md')!, /ExampleWidgets|주문과 출고 요청을 관리합니다/u);
-  assert.match(content.get(project + '.md')!, /^---\ntags: \["lore\/home"\]\n---\n\n# 주문 업무_Wiki\n/u);
-  assert.match(content.get('orders/OrderForm/OrderForm.md')!, /^---\ntype: "[^"]+"\nkey: "OrderForm"\nmodule: "orders"\nproject: "[^"]+"\n(?:aliases: \[[^\]\n]+\]\n)?tags: \["lore\/[^"]+", "module\/orders"\]\n---\n\n/u);
-  assert.match(content.get('_objects/routine/usp_ORDER_SAVE.md')!, /^---\ntype: "routine"\nkey: "usp_ORDER_SAVE"\n/u);
+  assert.match(content.get(project + '.md')!, /^---\ntags: \["lore\/home"\]\nnode_size: 100\n---\n\n# 주문 업무_Wiki\n/u);
+  assert.match(content.get('orders/OrderForm/OrderForm.md')!, /^---\ntype: "[^"]+"\nkey: "OrderForm"\nmodule: "orders"\nproject: "[^"]+"\n(?:aliases: \[[^\]\n]+\]\n)?tags: \["lore\/[^"]+", "module\/orders"\]\nnode_size: 25\n---\n\n/u);
   assert.equal(run(0, 'project', 'set', project, '--customer', '가나상사').settings.customer, '가나상사');
   run(0, 'export', '--project', project, '--wiki', 'wiki');
-  assert.match(readFileSync(join(root, project + '.md'), 'utf8'), /^---\ntags: \["lore\/home"\]\n---\n\n# 주문 업무_가나상사_Wiki/u);
-  assert.match(readFileSync(join(root, '_sidebar.md'), 'utf8'), /주문 업무_가나상사_Wiki/u);
+  assert.match(readFileSync(join(root, project + '.md'), 'utf8'), /^---\ntags: \["lore\/home"\]\nnode_size: 100\n---\n\n# 주문 업무_가나상사_Wiki/u);
   const missing = spawnSync(process.execPath, [bin, 'project', 'set', project], { cwd: temp.path, env, encoding: 'utf8', timeout: 60000, windowsHide: true });
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /--customer/u);
@@ -109,19 +108,17 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
   assert.match(content.get(project + '.md')!, /\| 문서 \| 상태 \| 확인 필요 \|/u);
   assert.match(content.get('_' + project + '-unknowns.md')!, /ShippingForm\/ShippingForm\.md.*마감 조건.*\(확인 필요\).*마감 분기/u);
   assert.equal(existsSync(join(temp.path, 'wiki', 'index.md')), false);
-  // Two screens that only share a routine meet on the routine page, not on each other's 관련.
+  // Two screens that only share a routine are not linked to each other.
   assert.doesNotMatch(content.get('orders/OrderForm/OrderForm.md')!.split('## 관련')[1], /ShippingForm\/ShippingForm\.md/u);
   assert.match(content.get('orders/OrderForm/OrderForm.md')!, /## 관련[\s\S]*ReadOrder\/ReadOrder\.md/u);
-  assert.match(content.get('_objects/routine/usp_ORDER_SAVE.md')!, /## 사용처[\s\S]*OrderForm\/OrderForm\.md[\s\S]*ShippingForm\/ShippingForm\.md/u);
   assert.equal(existsSync(join(root, '_objects', 'popup')), false);
   assert.doesNotMatch(content.get('orders/OrderForm/OrderForm.md')!, /\[테이블 · /u);
   assert.equal(existsSync(join(root, '_objects', 'table')), false);
   assert.equal(existsSync(join(root, '_objects', 'connections')), false);
   assert.match(content.get('_' + project + '-history.md')!, /이력 #1[\s\S]*출고 수량/u);
-  assert.match(content.get('출고 준비/ShippingForm/_ShippingForm-history.md')!, /이력 #1/u);
-  assert.doesNotMatch(content.get('orders/OrderForm/_OrderForm-history.md')!, /이력 #1/u);
   for (const [name, md] of content) {
-    for (const match of md.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/gu)) {
+    for (const match of md.matchAll(/\[[^\]]*\]\(([^)\s]+)\)|data-href="([^"]+)"/gu)) {
+      match[1] ??= match[2].replace(/&amp;/gu, '&');
       if (match[1].startsWith('#')) assert.ok(md.includes(`id="${match[1].slice(1)}"`), name + ': ' + match[1]);
       else assert.ok(existsSync(resolve(dirname(join(root, name)), decodeURIComponent(match[1]))), name + ': ' + match[1]);
     }
@@ -131,7 +128,7 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
   const automatic = run(0, 'export');
   assert.equal(automatic.copies.length, 3);
   assert.equal(automatic.wiki.status, '완료');
-  assert.ok(existsSync(join(home, 'configured', project, '_sidebar.md')));
+  assert.ok(existsSync(join(home, 'configured', project, project + '.md')));
   writeFileSync(join(home, 'config.json'), JSON.stringify({ wiki_root: 'export' }));
   const pending = run(1, 'export');
   assert.equal(pending.wiki.status, '대기');
@@ -159,9 +156,9 @@ test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함
   const evidence = [{ type: 'source', ref: 'OrderForm.ts', where: 'FilterOrder' }];
   const ledgerColumn = { table: 'tbl_order', column: 'status', label: '주문 상태', evidence };
   withStore(() => new SQLiteStore(home), store => {
-    const lore = new Lore(store, home, { store: 'sqlite', folders: [] });
+    const lore = new Lore(store, home, { store: 'sqlite' });
     const template = readFileSync(new URL('../../profiles/generic/templates/project.md', import.meta.url), 'utf8');
-    const projectLedger = { scope: { files: [], inputs: [], not_read: [] }, checklist: [], findings: [] };
+    const projectLedger = { scope: { files: [], inputs: [], not_read: [] }, findings: [] };
     lore.save({ project, key: project, type: 'project', initial: true, content: template
       .replace('{key}', project).replace('{name}', '주문 관리')
       .replace('## 모듈', '## 공통 컬럼\n\n이전 개요의 공통 컬럼입니다.\n\n| 컬럼 | 설명 |\n| --- | --- |\n| CREATED_BY | 옛 설명 |\n\n## 모듈'),
@@ -180,7 +177,7 @@ test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함
     lore.save({ ...order, initial: true, content: orderBody,
       ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [{ id: 'F1', section: '동작', kind: 'observed',
         claim: '주문 요청을 보관합니다.', evidence: [{ type: 'data_flow', ref: 'OrderAudit', where: '저장 분기' }],
-      }], checklist: [], columns: [
+      }], columns: [
         { ...ledgerColumn, values: [{ value: 'A', meaning: '접수', kind: 'observed' }] },
         { ...ledgerColumn, column: 'ORDER_ID', label: '화면 식별값' },
         { ...ledgerColumn, column: '*', label: '주문 장부 라벨' },
@@ -230,14 +227,14 @@ test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함
   const wiki = (path: string) => readWiki(root, path);
   assert.match(wiki(project + '.md'), /## 외부 연결/u);
   assert.doesNotMatch(wiki(project + '.md'), /공통 컬럼|옛 설명/u);
-  assert.ok(wiki('_sidebar.md').includes(`href="${dbHref}/_db-${encodeURIComponent(project)}-tables.md">테이블</a>`));
-  assert.match(wiki(`${dbDir}/db-${project}.md`), new RegExp('href="_db-' + encodeURIComponent(project) + '-tables\\.md">테이블 목록</a>', 'u'));
-  assert.match(wiki(`${dbDir}/_db-${project}-tables.md`), /## 공통 컬럼[\s\S]*created_by.*등록자/u);
-  assert.match(wiki(`${dbDir}/_db-${project}-tables.md`), /\| 테이블 \| 설명 \| 컬럼 수 \| 문서 \|/u);
-  assert.match(wiki(`${dbDir}/_db-${project}-tables.md`), /^\| tbl_Order \| 주문 기본 &#124; 항목 \| 4 \| <a class="internal-link" data-href="tables\/tbl_Order\.md" href="tables\/tbl_Order\.md">보기<\/a> \|$/mu);
-  assert.match(wiki(`${dbDir}/_db-${project}-tables.md`), /^\| OrderSettings \| 주문 설정 \| 2 \| <a class="internal-link" data-href="tables\/OrderSettings\.md" href="tables\/OrderSettings\.md">보기<\/a> \|$/mu);
-  assert.match(wiki(`${dbDir}/_db-${project}-tables.md`), /^\| sales\.OrderLog \|  \| 1 \|/mu);
-  assert.doesNotMatch(wiki(`${dbDir}/_db-${project}-tables.md`), /Warehouse/u);
+  const dbPage = `${dbDir}/db-${project}.md`;
+  assert.equal(existsSync(join(root, dbDir, `_db-${project}-tables.md`)), false);
+  assert.match(wiki(dbPage), /## 공통 컬럼[\s\S]*created_by.*등록자/u);
+  assert.match(wiki(dbPage), /\| 테이블 \| 설명 \| 컬럼 수 \|/u);
+  assert.match(wiki(dbPage), /^\| <a class="internal-link" data-href="tables\/tbl_Order\.md" href="tables\/tbl_Order\.md">tbl_Order<\/a> \| 주문 기본 &#124; 항목 \| 4 \|$/mu);
+  assert.match(wiki(dbPage), /^\| <a class="internal-link" data-href="tables\/OrderSettings\.md" href="tables\/OrderSettings\.md">OrderSettings<\/a> \| 주문 설정 \| 2 \|$/mu);
+  assert.match(wiki(dbPage), /^\| <a [^>]+>sales\.OrderLog<\/a> \|  \| 1 \|/mu);
+  assert.doesNotMatch(wiki(dbPage), /Warehouse/u);
   assert.equal(existsSync(join(root, `${dbDir}/tables/Warehouse.md`)), false);
   const orderPage = wiki(`${dbDir}/tables/tbl_Order.md`);
   assert.match(orderPage, /\n\n주문 기본 &#124; 항목\n\n## 컬럼/u);
@@ -261,7 +258,7 @@ test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함
   assert.ok(wiki('orders/OrderForm/OrderForm.md').includes(`[테이블 · OrderSettings](../../${dbHref}/tables/OrderSettings.md)`));
   assert.ok(wiki('orders/OrderForm/OrderForm.md').includes(`[테이블 · tbl_Order](../../${dbHref}/tables/tbl_Order.md)`));
   for (const name of ['OrderAudit', 'sales.OrderLog']) {
-    assert.ok(wiki(`${dbDir}/_db-${project}-tables.md`).includes(`| ${name} |`));
+    assert.ok(wiki(dbPage).includes(`>${name}</a> |`));
     assert.ok(wiki('orders/OrderForm/OrderForm.md').includes(`../../${dbHref}/tables/${name}.md`));
     assert.match(wiki(`${dbDir}/tables/${name}.md`), /## 연결[\s\S]*OrderForm\/OrderForm\.md/u);
   }
@@ -269,18 +266,18 @@ test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함
   assert.equal(existsSync(join(temp.path, 'wiki', 'other-project', 'tables.md')), false);
 
   withStore(() => new SQLiteStore(home), store => {
-    const lore = new Lore(store, home, { store: 'sqlite', folders: [] });
+    const lore = new Lore(store, home, { store: 'sqlite' });
     lore.save({ ...shipping, initial: true, content: summary.replace('# OrderForm 주문', '# ShippingForm 출고')
       .replace('주문 내역을 보여준다.', '출고 내역을 보여줍니다.\n\n데이터: Warehouse.'),
-      ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [], checklist: [], columns: [
+      ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [], columns: [
         { ...ledgerColumn, label: '출고 상태', values: [{ value: 'A', meaning: '출고', kind: 'inferred' }] },
         { ...ledgerColumn, column: 'UNSEEN', label: '출고 수량' },
         { ...ledgerColumn, table: 'OrderSettings', column: '*', label: '주문 환경 설정' },
       ] } });
   });
   assert.equal(run(0, 'export', '--wiki', 'wiki').wiki.status, '완료');
-  assert.match(wiki(`${dbDir}/_db-${project}-tables.md`), /^\| Warehouse \| 창고 \| 1 \| <a class="internal-link" data-href="tables\/Warehouse\.md" href="tables\/Warehouse\.md">보기<\/a> \|$/mu);
-  assert.match(wiki(`${dbDir}/_db-${project}-tables.md`), /^\| OrderSettings \| 주문 환경 설정 \| 2 \| <a class="internal-link" data-href="tables\/OrderSettings\.md" href="tables\/OrderSettings\.md">보기<\/a> \|$/mu);
+  assert.match(wiki(dbPage), /^\| <a class="internal-link" data-href="tables\/Warehouse\.md" href="tables\/Warehouse\.md">Warehouse<\/a> \| 창고 \| 1 \|$/mu);
+  assert.match(wiki(dbPage), /^\| <a class="internal-link" data-href="tables\/OrderSettings\.md" href="tables\/OrderSettings\.md">OrderSettings<\/a> \| 주문 환경 설정 \| 2 \|$/mu);
   assert.match(wiki(`${dbDir}/tables/OrderSettings.md`), /\n\n주문 환경 설정\n\n## 컬럼/u);
   assert.match(wiki(`${dbDir}/tables/Warehouse.md`), /## 연결[\s\S]*ShippingForm\/ShippingForm\.md/u);
   const refreshed = wiki(`${dbDir}/tables/tbl_Order.md`);
@@ -315,11 +312,11 @@ test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함
   assert.equal(run(0, ...schemaArgs).changed_tables, 0);
   assert.deepEqual(run(0, 'history', '--project', project, '--type', 'table').history, history);
   assert.equal(run(0, 'export', '--wiki', 'wiki').wiki.status, '완료');
-  assert.doesNotMatch(wiki(`${dbDir}/_db-${project}-tables.md`), /Warehouse/u);
+  assert.doesNotMatch(wiki(dbPage), /Warehouse/u);
   assert.doesNotMatch(wiki('dispatch/ShippingForm/ShippingForm.md'), /tables\/Warehouse\.md/u);
   assert.equal(run(0, 'export', '--wiki', 'latest').wiki.status, '완료');
   const latest = join(temp.path, 'latest', project);
-  assert.doesNotMatch(readWiki(latest, `${dbDir}/_db-${project}-tables.md`), /Warehouse/u);
+  assert.doesNotMatch(readWiki(latest, dbPage), /Warehouse/u);
   assert.equal(existsSync(join(latest, `${dbDir}/tables/Warehouse.md`)), false);
   assert.match(readWiki(latest, `${dbDir}/tables/tbl_Order.md`), /STATUS \| varchar\(4\)/u);
   assert.match(readWiki(latest, `${dbDir}/tables/tbl_Order.md`), /CREATED_ON \| date \|  \| 아니요 \| 등록일시 \(확인 필요\) \|  \|/u);
