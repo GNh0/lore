@@ -28,6 +28,35 @@ export function wikiMember(node: Node, keys: ReadonlyMap<string, DocRecord | und
   return dot > 0 && dot < name.length - 1 ? [name.slice(0, dot), name.slice(dot + 1)] as const
     : node.kind === 'param' ? [name, ''] as const : undefined;
 }
+// A shared page states a label only when every doc that names the item uses the same one (spacing aside).
+// Docs that name it differently each describe their own use, and the wiki keeps those apart rather than pick one.
+export function agreedLabel(labels: Iterable<string | undefined>, ignore?: string) {
+  const skip = ignore?.replace(/\s+/gu, '').toLowerCase();
+  let first: string | undefined;
+  let key: string | undefined;
+  for (const text of labels) {
+    const value = text?.trim();
+    const normal = value?.replace(/\s+/gu, '').toLowerCase();
+    if (!value || normal === skip) continue;
+    if (key === undefined) [first, key] = [value, normal];
+    else if (normal !== key) return undefined;
+  }
+  return first;
+}
+// When docs name an item differently, a shared page lists their names, the most used first, instead of picking one.
+export function labelList(labels: Iterable<string | undefined>, ignore?: string, shown = 3) {
+  const skip = ignore?.replace(/\s+/gu, '').toLowerCase();
+  const counts = new Map<string, { text: string; count: number }>();
+  for (const text of labels) {
+    const value = text?.trim();
+    const normal = value?.replace(/\s+/gu, '').toLowerCase();
+    if (!value || !normal || normal === skip) continue;
+    if (!counts.has(normal)) counts.set(normal, { text: value, count: 0 });
+    counts.get(normal)!.count++;
+  }
+  const names = [...counts.values()].sort((a, b) => b.count - a.count).map(item => item.text);
+  return names.slice(0, shown).join(' · ') + (names.length > shown ? ' 외 ' + (names.length - shown) : '');
+}
 const aliases = (field: Node) => [field.name, field.control, field.binding].flatMap(value => value ? [value.toLowerCase()] : []);
 
 function fieldOrder(content: string) {
@@ -140,7 +169,7 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
     const routine = isMember(member) && routineMember(member)?.[0];
     return edge.doc.id === owner.id || (!!routine && isRoutine(edge.doc) && keys.get(routine.toLowerCase())?.id === edge.doc.id);
   };
-  const bestCaption = new Map<string, number>();
+  const captions = new Map<string, Set<string>>();
   function groupFor(column: string, group: string, owner: number) {
     const { groups } = detail(column);
     if (!groups.has(group)) groups.set(group, new Set());
@@ -152,15 +181,18 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
       if (field.kind !== 'field' || knownFields.has(fieldId)) continue;
       knownFields.add(fieldId);
       const adjacent = neighbors(fieldId);
-      const targets = [...adjacent, ...adjacent.filter(({ node }) => isMember(node)).flatMap(({ id, edge: handoff }) =>
-        neighbors(id).filter(target => (handoff.to === id ? target.edge.from : target.edge.to) === id
-          && connectsAcrossDocs(edge.doc, target.edge, id)))].filter(({ node }) => node.kind === 'column');
+      // A member that reaches several columns (a whole record or a batch of rows) does not say which one holds
+      // this field, so only a member that reaches one column carries the field's caption and code groups.
+      const throughMembers = adjacent.filter(({ node }) => isMember(node)).flatMap(({ id, edge: handoff }) => {
+        const reached = neighbors(id).filter(target => target.node.kind === 'column'
+          && (handoff.to === id ? target.edge.from : target.edge.to) === id && connectsAcrossDocs(edge.doc, target.edge, id));
+        return new Set(reached.map(target => target.id)).size === 1 ? reached : [];
+      });
+      const targets = [...adjacent.filter(({ node }) => node.kind === 'column'), ...throughMembers];
       for (const { id } of targets) {
         const column = detail(id);
-        if (edge.doc.id < (bestCaption.get(id) ?? Infinity)) {
-          bestCaption.set(id, edge.doc.id);
-          column.caption = canonicalFields.get(fieldId)!.name;
-        }
+        if (!captions.has(id)) captions.set(id, new Set());
+        captions.get(id)!.add(canonicalFields.get(fieldId)!.name.trim());
         column.docs.add(edge.doc.id);
         for (const group of adjacent.filter(({ node }) => node.kind === 'code_group')) {
           groupFor(id, group.node.name.toLowerCase(), edge.doc.id);
@@ -172,6 +204,11 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
     } else if (edge.link.to.kind === 'column' && edge.link.from.kind === 'code_group') {
       groupFor(edge.to, edge.link.from.name.toLowerCase(), edge.doc.id);
     }
+  }
+  // Fields named differently in different places give the column no single caption.
+  for (const [id, names] of captions) {
+    const caption = agreedLabel([...names]);
+    if (caption) detail(id).caption = caption;
   }
 
   function mappings(doc: DocRecord): Mapping[] {

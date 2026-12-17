@@ -8,9 +8,9 @@ import { markdownLines, visibleHeadings } from './markdown.js';
 import { docKey, legacyDocAlias, LoreError, parse, sameId, scopedDocKey, segment } from './model.js';
 import { getProfile } from './profile.js';
 import { defaultDatabase, type SchemaTable } from './schema.js';
-import { resolveWikiLinks, wikiMember } from './wiki-graph.js';
+import { agreedLabel, labelList, resolveWikiLinks, wikiMember } from './wiki-graph.js';
 import {
-  anchorPart, asObject, authoredSection, columnId, commonColumnLabels, connectionSections, connectionsTitle, describe, firstLedgerLabel,
+  anchorPart, asObject, authoredSection, columnId, commonColumnLabels, connectionSections, connectionsTitle, describe, docTableLabel,
   hasPage, historyRows, kindTitle, label, lines, link, mappingBlock, mappingSections, objectId, overviewModules,
   overviewModuleTable, navPage, navLink, nodeSize, treePage, properties, screenLink, docFile, projectHomeFile, moduleFile, groupFile, keyParts, docGroup, connectionFile, tableDescription, tableLabelColumn, tableSections, withoutSection,
   type Connection, type ObjectPage, type Screen, type SharedObject, type TableRef,
@@ -164,11 +164,27 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const dir = object.kind === 'table' ? join(object.table.db.dir, 'tables') : join(folder, '_objects', object.kind);
       return { object, uses: new Set(), path: join(dir, file + '.md') };
     };
+    // The overview and connection docs describe the database itself, so their labels speak for every use.
+    const databaseLabels = new Map<string, Map<string, string[]>>();
+    const addDatabaseLabels = (doc: DocRecord) => {
+      for (const entry of doc.ledger?.columns ?? []) {
+        const ref = findTable(entry.db ? entry.db + '/' + entry.table : entry.table);
+        if (!ref) continue;
+        const id = objectId(asObject(ref));
+        if (!databaseLabels.has(id)) databaseLabels.set(id, new Map());
+        const labels = databaseLabels.get(id)!;
+        const key = entry.column.toLowerCase();
+        if (!labels.has(key)) labels.set(key, []);
+        labels.get(key)!.push(entry.label);
+      }
+    };
     for (const doc of docs) {
       if (role(doc) === 'project') {
         if (sameId(doc.key, project.id) && doc.module === '_') overview = doc;
+        addDatabaseLabels(doc);
         continue;
       }
+      if (role(doc) === 'connection') addDatabaseLabels(doc);
       if (role(doc) === 'connection' || role(doc) === 'columns') continue;
       const module = wikiModuleCode(doc.module);
       const parts = keyParts(doc.key).map(part => parse(segment, part));
@@ -217,30 +233,38 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const qualifier = tables.get(table.schema.name.toLowerCase())!.length > 1 ? (table.db.catalogue ?? table.db.name) + '/' : '';
       return linker(qualifier + table.schema.name + '.' + name, from, path, '#column-' + anchorPart(name));
     };
+    // A common-columns doc names in its opening section the tables it covers; naming none covers the whole database.
+    const commonScope = new Map<string, Set<string>>();
+    for (const [key, doc] of commonDocs) {
+      const named = [...authoredSection(doc.content, '개요').matchAll(/`([^`\n]+)`/gu)]
+        .map(([, ref]) => findTable(ref)).filter(table => table !== undefined);
+      if (named.length) commonScope.set(key, new Set(named.map(table => objectId(asObject(table)))));
+    }
+    const databaseLabel = (table: TableRef, key: string) =>
+      agreedLabel(databaseLabels.get(objectId(asObject(table)))?.get(key) ?? [], key === tableLabelColumn ? undefined : key);
     const columnLabels = new Map<string, string>();
-    const nameLabels = new Map<Connection, Map<string, Set<string>>>();
     for (const [id, { table, field }] of columnPaths) {
       const key = field.name.toLowerCase();
-      const entries = key === tableLabelColumn ? undefined : objects.get(objectId(asObject(table)))?.columns?.get(key);
-      const description = field.description.trim() || firstLedgerLabel(entries)
-        || graph.columns.get(id)?.caption || common.get(dbKey(table.db.name))?.get(key);
-      if (!description) continue;
-      columnLabels.set(id, description);
-      if (/\((?:추정|확인 필요|실행 확인 필요)\)/u.test(description)) continue;
-      if (!nameLabels.has(table.db)) nameLabels.set(table.db, new Map());
-      const labels = nameLabels.get(table.db)!;
-      if (!labels.has(key)) labels.set(key, new Set());
-      labels.get(key)!.add(description);
+      if (key === tableLabelColumn) continue;
+      const entries = objects.get(objectId(asObject(table)))?.columns?.get(key) ?? [];
+      // Docs that label the column differently each describe their own use: the database-level common-columns label
+      // comes first then, and without one the page lists the docs' labels rather than pick one.
+      const labels = entries.map(({ entry }) => entry.label);
+      const used = entries.length ? agreedLabel(labels, field.name) : graph.columns.get(id)?.caption;
+      const db = dbKey(table.db.name);
+      const scope = commonScope.get(db);
+      const shared = !scope || scope.has(objectId(asObject(table))) ? common.get(db)?.get(key) : undefined;
+      const description = field.description.trim() || databaseLabel(table, key) || used || shared || labelList(labels, field.name);
+      if (description) columnLabels.set(id, description);
     }
-    const describeColumn = (id: string) => {
-      const direct = columnLabels.get(id);
-      if (direct) return direct;
-      const { table, field: { name } } = columnPaths.get(id)!;
-      const guesses = nameLabels.get(table.db)?.get(name.toLowerCase());
-      return guesses?.size === 1 ? guesses.values().next().value + ' (추정)' : '';
-    };
+    const describeColumn = (id: string) => columnLabels.get(id) ?? '';
+    // Without a schema or database-level description, docs that name a table differently show their own name
+    // next to their link, so the listed names on the page can be traced to the docs that use them.
+    const namedPerDoc = new Set(shared.filter(entry => entry.object.kind === 'table' && !entry.object.table.schema.description.trim()
+      && !databaseLabel(entry.object.table, tableLabelColumn)
+      && agreedLabel([...entry.uses].map(item => docTableLabel(entry, item))) === undefined));
     const tableDescriptions = new Map(shared.filter(entry => entry.object.kind === 'table')
-      .map(entry => [entry, tableDescription(entry)]));
+      .map(entry => [entry, tableDescription(entry, entry.object.kind === 'table' ? databaseLabel(entry.object.table, tableLabelColumn) : undefined)]));
     const settings = project.settings;
     const customer = typeof settings.customer === 'string' && settings.customer.trim() ? settings.customer.trim() : '';
     const wikiTitle = customer ? project.name + '_' + customer + '_Wiki' : project.name + '_Wiki';
@@ -519,7 +543,9 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
         ...(description ? [label(description), ''] : []),
         ...(object.kind === 'table' ? tableSections(entry, object.table, dirname(path), describeColumn, graph, master, screenById, isScreen) : []),
         '## 연결', '',
-        ...[...uses].map(item => '- ' + screenLink(item, dirname(path)))]));
+        // A doc that calls the table by another name than the page's description shows that name.
+        ...[...uses].map(item => '- ' + screenLink(item, dirname(path))
+          + (namedPerDoc.has(entry) && docTableLabel(entry, item) ? ' · ' + label(docTableLabel(entry, item)) : ''))]));
     }
     yield { project: project.id, folder, home, files, assets: screens, schemaPending };
   }

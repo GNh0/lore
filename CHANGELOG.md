@@ -5,6 +5,20 @@ versions refer to the package, not the internal development milestones.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-17
+
+### Fixed
+
+- **Wiki table pages no longer state one doc's use as the table's meaning.** A table or column description comes from the schema, then the labels of the overview and connection docs, then the label every doc gives it. When docs label it differently, the page lists their labels, the most used first, and each doc in the table's list shows its own; one doc's label is never picked for all.
+- A column no longer gets a `(추정)` description copied from a same-named column of another table.
+- A field linked to a member that carries a whole record or a set of rows no longer passes its caption and code groups to every column that member reaches.
+- A common-columns doc applies only to the tables its opening section names in backticks; naming none still covers the whole database.
+- A code value that docs describe differently gets one row per meaning with the docs that state it, instead of a conflict mark on each row.
+
+### Changed
+
+- Skill 3.2.0: a table label describes what the table stores, not one component's use; a shared code table gets its general meaning. A `db` connection doc labels the tables and columns whose meaning holds for every use. A common-columns doc names its tables. A field sent inside a record or row set links to its nested member.
+
 ## [0.4.0] - 2026-12-14
 
 ### Changed

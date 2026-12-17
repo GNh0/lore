@@ -3,7 +3,7 @@ import { canonicalHeading, headingSpan, markdownLines, matchesHeading, tableCell
 import type { Ledger } from './model.js';
 import type { SchemaSnapshot, SchemaTable } from './schema.js';
 import type { CodesSnapshot } from './codes.js';
-import type { resolveWikiLinks } from './wiki-graph.js';
+import { agreedLabel, labelList, type resolveWikiLinks } from './wiki-graph.js';
 import type { DocRecord, HistoryRow } from '../store/store.js';
 
 type SharedKind = 'routine' | 'table';
@@ -72,24 +72,18 @@ export const hasPage = ({ object }: ObjectPage) => object.kind === 'table';
 export const screenLink = (item: Screen, from: string) => navLink(item.doc.key + ' ' + item.title, from, docFile(item));
 
 
-export function firstLedgerLabel(entries: { entry: LedgerColumn; screen: Screen }[] | undefined) {
-  return entries?.reduce((first, item) => item.screen.doc.id < first.screen.doc.id ? item : first, entries[0])?.entry.label;
+// The label one doc gives a table: its ledger entry for the whole table, else the label its data line gives.
+export function docTableLabel({ object, columns }: ObjectPage, screen: Screen) {
+  return columns?.get(tableLabelColumn)?.find(item => item.screen === screen)?.entry.label.trim()
+    || screen.tableLabels.get(objectId(object)) || '';
 }
 
-export function tableDescription({ object, columns, uses }: ObjectPage) {
-  const preferred = (object.kind === 'table' && object.table.schema.description.trim()) || firstLedgerLabel(columns?.get(tableLabelColumn));
-  if (preferred) return preferred;
-  const key = objectId(object);
-  let firstId = Infinity;
-  let description = '';
-  for (const screen of uses) {
-    const text = screen.tableLabels.get(key);
-    if (text && screen.doc.id < firstId) {
-      firstId = screen.doc.id;
-      description = text;
-    }
-  }
-  return description;
+// A table's own description: the schema's, then the one the database-level docs agree on, then the docs' labels:
+// the one they all use, or their names listed most used first. Each doc's own name also shows where it is listed.
+export function tableDescription(entry: ObjectPage, authored?: string) {
+  const { object, uses } = entry;
+  if (object.kind !== 'table') return '';
+  return object.table.schema.description.trim() || authored || labelList([...uses].map(screen => docTableLabel(entry, screen)));
 }
 
 export function tableSections({ columns }: ObjectPage, table: TableRef, from: string, describe: (key: string) => string,
@@ -133,25 +127,21 @@ export function tableSections({ columns }: ObjectPage, table: TableRef, from: st
     codes.push('<a id="' + anchor + '"></a>', '', '### ' + label(column + ' ' + description).replace(/#/gu, '&#35;'), '',
       '| 값 | 의미 | 사용처 |', '| --- | --- | --- |');
     const meaningLabel = ({ meaning, kind }: Meaning) => label(meaning) + (kind === 'inferred' ? ' (추정)' : '');
+    // Each doc states what it does with a value, so a value gets one row per distinct meaning with the docs that
+    // state it. Differing wording across docs is how each describes its own use, not a conflict LORE can judge.
     for (const [value, byScreen] of values) {
-      const meanings = new Set([...byScreen.values()].flatMap(items => [...items.values()].map(item => item.meaning)));
-      const code = '| ' + (value === '' ? '`""`' : label(value)) + ' | ';
-      if (meanings.size > 1) {
-        for (const [screen, items] of byScreen) {
-          for (const item of items.values()) codes.push(code + meaningLabel(item) + ' ⚠ | ' + screenOrBlank(screen) + ' |');
-        }
-        continue;
-      }
-      const meaning = meanings.values().next().value!;
-      const byKind = new Map<Meaning['kind'], string[]>();
+      const rows = new Map<string, { item: Meaning; screens: Set<Screen> }>();
       for (const [screen, items] of byScreen) {
-        for (const { kind } of items.values()) {
-          if (!byKind.has(kind)) byKind.set(kind, []);
-          if (screen) byKind.get(kind)!.push(screenOrBlank(screen));
+        for (const item of items.values()) {
+          const key = JSON.stringify([item.meaning.replace(/\s+/gu, ' ').trim(), item.kind]);
+          if (!rows.has(key)) rows.set(key, { item, screens: new Set() });
+          if (screen) rows.get(key)!.screens.add(screen);
         }
       }
-      codes.push(code + [...byKind.keys()].map(kind => meaningLabel({ value, meaning, kind })).join('<br>')
-        + ' | ' + [...byKind.values()].map(links => links.join(', ')).join('<br>') + ' |');
+      const code = '| ' + (value === '' ? '`""`' : label(value)) + ' | ';
+      for (const { item, screens } of rows.values()) {
+        codes.push(code + meaningLabel(item) + ' | ' + [...screens].map(screenOrBlank).join(', ') + ' |');
+      }
     }
     codes.push('');
   }

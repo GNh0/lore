@@ -2,7 +2,7 @@
 name: lore
 description: Use before writing or updating a LORE operating doc, and when changing a component (screen, routine, API, batch) of a LORE-registered project — "문서 만들어줘", "문서화해줘", "이력 남겨줘", "프로젝트 개요 써줘", "전체 화면 문서화". Not for changing LORE's own code or for answers that record nothing.
 metadata:
-  version: 3.1.0
+  version: 3.2.0
 ---
 
 # LORE

@@ -235,11 +235,13 @@ test('CLI 위키 그래프: 출처 우선순위·코드 마스터·매핑·DB �
   assert.match(body, /id="column-amount"><\/a>AMOUNT .*금액/u);
   assert.match(body, /id="column-label"><\/a>LABEL .*목록 이름/u);
   assert.match(body, /id="column-created_on"><\/a>CREATED_ON .*등록일시/u);
-  assert.match(body, /id="column-copy_key"><\/a>COPY_KEY .*연결 번호 \(추정\)/u);
+  // Another table's same-named column says nothing about this one.
+  assert.match(body, /id="column-copy_key"><\/a>COPY_KEY \| text \|  \| 아니요 \|  \|  \|/u);
   assert.match(body, /id="column-empty"><\/a>EMPTY \| text \|  \| 아니요 \|  \|  \|/u);
   assert.doesNotMatch(body, /모호한 컬럼|order-mapping|ArchiveForm/u);
-  assert.match(body, /^\| A \| 접수 ⚠ \| .*OrderForm\/OrderForm\.md.* \|$/mu);
-  assert.match(body, /^\| A \| 접수 대기 \(추정\) ⚠ \| .*OrderForm\/OrderForm\.md.* \|$/mu);
+  assert.match(body, /^\| A \| 접수 \| .*OrderForm\/OrderForm\.md.* \|$/mu);
+  assert.match(body, /^\| A \| 접수 대기 \(추정\) \| .*OrderForm\/OrderForm\.md.* \|$/mu);
+  assert.doesNotMatch(body, /⚠/u);
   assert.match(body, /^\| B \| 보류 \| .*OrderForm\/OrderForm\.md.* \|$/mu);
   assert.match(body, /^\| Z \| 직접 입력 \| .*OrderForm\/OrderForm\.md.* \|$/mu);
   assert.match(body, /^\| 01 \| 정기 \|  \|$/mu);
@@ -484,4 +486,64 @@ test('CLI 위키: 컬럼 없는 링크도 점이 든 저장 키를 따라 관련
   assert.match(read('rules/OrderRules.read'), /## 관련[\s\S]*OrderEditor\/OrderEditor\.md/u);
   const uses = read('_objects/connections/' + connection).split('## 사용처')[1];
   for (const key of ['OrderEditor', 'OrderCard.refresh', 'OrderRules.apply']) assert.ok(uses.includes(key + '/' + key + '.md'), key);
+});
+
+test('위키 라벨: 묶음 멤버는 컬럼을 정하지 않고, 엇갈린 라벨은 고르지 않고 나열하며, 공통 컬럼은 개요의 테이블에만', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-labels-'));
+  const root = join(temp.path, 'wiki');
+  const table = (name: string) => (column: string) => node('column', 'Orders/' + name + '.' + column);
+  const line = table('OrderLine');
+  const item = table('CodeItem');
+  withStore(() => new SQLiteStore(temp.path), store => {
+    store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} });
+    const lore = new Lore(store, temp.path, { store: 'sqlite' });
+    const entry = (tableName: string, column: string, label: string) => ({ table: tableName, column, label, evidence });
+    const save = (key: string, columns: NonNullable<Ledger['columns']>, links: Link[] = []) => lore.save({ project, key,
+      type: 'component', initial: true, content: componentDoc(key + ' 주문', '주문 줄을 다룹니다.', '주문 줄을 저장합니다.'),
+      ledger: { ...empty, columns, links } });
+    // One member carries the whole row set, so neither column it reaches is the field's.
+    const rows = node('param', 'LineForm.rows');
+    const qty = node('param', 'LineForm.qty');
+    save('LineForm', [entry('OrderLine', '*', '주문 상세'), entry('OrderLine', 'NOTE', '비고'), entry('OrderLine', 'KIND', 'KIND'),
+      entry('CodeItem', '*', '주문 종류')], [
+      edge(node('field', '줄 상태'), rows), edge(node('field', '줄 상태'), node('code_group', 'LINE_STATE')),
+      edge(rows, line('STATUS')), edge(rows, line('LINE_NO')),
+      edge(node('field', '수량'), qty), edge(qty, line('QTY'))]);
+    save('LineList', [entry('OrderLine', '*', '주문  상세'), entry('OrderLine', 'NOTE', '메모'), entry('OrderLine', 'KIND', '줄 종류'),
+      entry('CodeItem', '*', '배송 방법')]);
+    save('ShipForm', [entry('OrderLine', '*', '출고 품목'), entry('OrderLine', 'NOTE', '비고')]);
+    const connection = 'db/Orders';
+    lore.save({ project, key: connection, type: 'connection', initial: true,
+      ledger: { ...empty, columns: [entry('CodeItem', '*', '공용 코드 항목')] },
+      content: lore.checklist(project, 'connection', connection).template!.replace('{key}', connection).replace('{name}', '주문 DB') });
+    const common = 'Orders/common-columns';
+    lore.save({ project, type: 'columns', key: common, initial: true, ledger: empty,
+      content: lore.checklist(project, 'columns', common).template!.replace('{key}', common)
+        .replace('{공통 컬럼을 사용하는 범위를 한 문장으로 소개합니다.}', '주문 줄 `OrderLine`에서 쓰는 컬럼입니다.').trimEnd()
+        + '\n| REMARK | 주문 줄 비고 |' });
+    lore.putSchema({ project, db: 'Orders', content: { format: 'lore-schema/1', source: '주문 구조', tables: [
+      { name: 'OrderLine', description: '', columns: [col('LINE_NO'), col('STATUS'), col('QTY'), col('NOTE'), col('KIND'), col('REMARK')] },
+      { name: 'CodeItem', description: '', columns: [col('REMARK')] },
+    ] } });
+    lore.putCodes({ project, content: { format: 'lore-codes/1', source: '주문 코드', groups: [
+      { id: 'LINE_STATE', name: '줄 상태', codes: [{ value: 'O', name: '열림' }] }] } });
+    exportWiki(store, root, project);
+  });
+  const read = (name: string) => readFileSync(join(root, project, '_objects/connections/db/Orders/tables', name + '.md'), 'utf8');
+  const column = (page: string, name: string) => page.split('\n').find(row => row.includes('id="column-' + name.toLowerCase() + '"'))!;
+  const orderLine = read('OrderLine');
+  assert.doesNotMatch(orderLine, /줄 상태|LINE_STATE|열림|## 코드값\n\n<a/u);
+  assert.match(column(orderLine, 'QTY'), /\| 수량 \|/u);
+  assert.match(column(orderLine, 'STATUS'), /\| 아니요 \|  \|  \|$/u);
+  // Labels that differ are listed, the most used first; spacing alone is no difference, and a label that only
+  // repeats the column name is no label.
+  assert.match(orderLine, /\n\n주문 상세 · 출고 품목\n\n## 컬럼/u);
+  assert.match(column(orderLine, 'NOTE'), /\| 비고 · 메모 \|/u);
+  assert.match(column(orderLine, 'KIND'), /\| 줄 종류 \|/u);
+  assert.match(orderLine, /ShipForm\/ShipForm\.md">ShipForm 주문<\/a> · 출고 품목$/mu);
+  assert.match(column(orderLine, 'REMARK'), /\| 주문 줄 비고 \|/u);
+  // A database-level label speaks for every use; the common-columns doc covers only the tables its opening names.
+  const codeItem = read('CodeItem');
+  assert.match(codeItem, /\n\n공용 코드 항목\n\n## 컬럼/u);
+  assert.doesNotMatch(codeItem, /주문 종류|배송 방법|주문 줄 비고/u);
 });

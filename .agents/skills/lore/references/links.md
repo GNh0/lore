@@ -75,7 +75,7 @@ These are connections:
 1. List the connections from the config loaders and call sites. Give each the key `kind/name` and module `_`. Do not call `docs_resolve_key`.
 2. Call `docs_checklist({project, type: "connection", key: "db/Orders", module: "_", include: ["guide", "template"]})`. When `exists` is true, update the doc with [Change work](../SKILL.md#change-work) steps 6–8.
 3. Call `docs_ledger_get({project, key, type: "connection", module: "_", scope_only: true, hashes})` with the config loaders and call-site files you read. Copy the returned `scope` into the ledger.
-4. Write the body from `template`. Fill **확인 방법** with the setting name or the source identifier, and **입력 및 결과** with one row per operation.
+4. Write the body from `template`. Fill **확인 방법** with the setting name or the source identifier, and **입력 및 결과** with one row per operation. For a `db` connection, add a `columns` entry with `column: "*"` to the ledger for each table whose purpose the schema or the code shows for the whole database, and an entry per column whose meaning does not change from one use to another. The wiki takes these labels before any component's.
 5. Write the doc even when you cannot read the other side. End each part you could not read with `(확인 필요)` and record an `unknown` finding.
 6. Keep only the template's opening sentence under **사용처**. LORE fills the list from saved links on wiki export. The user of an operation is the unit whose body makes the call, sized by [doc units](analysis.md#doc-units) rule 3: a helper with one caller is that caller. Link it by its key even when the request does not name it. Never link the entry point that only reaches it, a unit beyond a network hop or a callback, an unreachable unit (one that nothing registers, starts or calls), or a subclass whose override replaces the call.
 7. Build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7 and 9.
@@ -121,7 +121,7 @@ Duplicate group IDs, duplicate values in a group and secrets reject the whole im
 ## Common-columns doc
 
 1. Call `docs_checklist({project, type: "columns", key: "Orders/common-columns", module: "_"})`: the key is the `db` connection's name, then `/common-columns`.
-2. Under **개요**, state in one sentence which tables the columns apply to.
+2. Under **개요**, state in one sentence which tables the columns apply to, each table name in backticks. The wiki applies the descriptions only to the tables named there; name no table only when the columns keep their meaning in every table of the database that has them.
 3. Under **공통 컬럼**, write one opening sentence and a `컬럼 | 설명` table with one column name per row. List only columns that keep one meaning across two or more tables. When the database has none, write no common-columns doc.
 4. Call `docs_ledger_get` with `scope_only: true` and the files you read, then build the ledger, check and save as in [New doc](../SKILL.md#new-doc) steps 5–7 and 9.
 
@@ -141,7 +141,7 @@ Each link is `{from, to, via?, evidence}`. `evidence` needs one item or more. A 
 
 1. Write a member as the source spells it: `orderNo`, `@ORDER_NO`, `--out`.
 2. Spell `<unit>` exactly as the doc key, owner included: `OrderService.create.orderNo`. LORE matches the name against the stored doc keys first and splits any other name at its last dot. Write a nested member with `/`: `createOrder.items/qty`.
-3. Write path: link each `field` to the `param` it fills, and each `param` to the `column` it is written to.
+3. Write path: link each `field` to the `param` it fills, and each `param` to the `column` it is written to. A field sent inside a member that carries a whole record or a set of rows links to its nested member (`saveLines.rows/qty`), never to the carrying member: a member that reaches several columns names none of them, and the wiki gives the field no column through it.
 4. Read path: link each `column` to the `result` it feeds, and each `result` to the `field` that shows it.
 5. Put the value rule in `via` on the link to the column, for example `"via": "현재 시각"`.
 6. Link a `field` to its `code_group` when the source binds the field to that group, as the overview's **코드 규칙** describes.
@@ -193,5 +193,5 @@ To add links to a saved doc, send `ledger_patch: {sections: [], links: [...]}` w
 `docs_export` builds these from the stored links and snapshots. Do not write them into a doc body.
 
 - Per component: **저장 매핑** and **조회 매핑** tables per routine (field, input or output member, stored column, `via`) from the links that reach a `column`, and **관련** with the docs its links name.
-- Per table: every schema column with a description, the components and routines that use it, and code values with the component that records each meaning.
+- Per table: every schema column with a description, the components and routines that use it, and code values with the component that records each meaning. A table or column description comes from the schema, then the database-level labels (overview and connection docs), then the label every component gives it. When components label it differently, the page lists their labels, the most used first, and never picks one.
 - Per connection: its operations, the docs that use it under **사용처** (every doc with an `operation` link to it, `field`→`operation` included), the table list when a schema exists, and its database's common-columns doc, which gets no page of its own.

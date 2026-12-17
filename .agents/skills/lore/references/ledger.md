@@ -61,9 +61,9 @@ An open finding keeps its section `partial`, in an optional section too. An `inf
 
 Each entry is `{db?, table, column, label, values?, evidence}`.
 
-1. Add one entry per table the component reads or writes: `column: "*"`, `label` set to a short description of the table, no `values`.
+1. Add one entry per table the component reads or writes: `column: "*"`, `label` set to a short description of what the table stores, no `values`. Describe the table, not this component's use of it: a table that keeps several lists apart by a key column (a shared code table, a settings table) gets the description of the whole table, never the one list this component reads.
 2. Add one entry per column the component writes or filters by. System columns count: read the assigned value to name them (`CREATED_AT = <current time>` → 등록일시).
-3. Use the caption a person sees as `label` when the column feeds a captioned field.
+3. Use the caption a person sees as `label` when the column feeds a captioned field. When the column's meaning depends on another column of the row (the name column of a shared code table), write that general meaning instead of the caption of the one kind this component shows.
 4. Fill `values: [{value, meaning, kind}]` for each code value the component writes or filters by, and for no other. `meaning` says what this unit does with the value. Use the name in the code master or the project's **코드 규칙** when it says that; when the unit sets the value for another reason (the master says `보류`, the unit sets it when stock runs short), write that reason. Both are `kind: "observed"`. Without a name, infer a short meaning from the code that writes the fixed value and set `kind: "inferred"`. Every value needs `kind`.
 5. Set `db` to the database that holds the table when the project has more than one, imported or not.
 6. Keep lookup evidence in the ledger only. Record aggregates, never data rows.

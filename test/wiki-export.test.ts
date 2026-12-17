@@ -277,13 +277,16 @@ test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함
   });
   assert.equal(run(0, 'export', '--wiki', 'wiki').wiki.status, '완료');
   assert.match(wiki(dbPage), /^\| <a class="internal-link" data-href="tables\/Warehouse\.md" href="tables\/Warehouse\.md">Warehouse<\/a> \| 창고 \| 1 \|$/mu);
-  assert.match(wiki(dbPage), /^\| <a class="internal-link" data-href="tables\/OrderSettings\.md" href="tables\/OrderSettings\.md">OrderSettings<\/a> \| 주문 환경 설정 \| 2 \|$/mu);
-  assert.match(wiki(`${dbDir}/tables/OrderSettings.md`), /\n\n주문 환경 설정\n\n## 컬럼/u);
+  // Two docs name the table differently: the page lists both and never picks one doc's name for all.
+  assert.match(wiki(dbPage), /^\| <a class="internal-link" data-href="tables\/OrderSettings\.md" href="tables\/OrderSettings\.md">OrderSettings<\/a> \| 주문 환경 설정 · 주문 설정 \| 2 \|$/mu);
+  assert.match(wiki(`${dbDir}/tables/OrderSettings.md`), /\n\n주문 환경 설정 · 주문 설정\n\n## 컬럼/u);
+  assert.match(wiki(`${dbDir}/tables/OrderSettings.md`), /ShippingForm\/ShippingForm\.md">ShippingForm 출고<\/a> · 주문 환경 설정$/mu);
   assert.match(wiki(`${dbDir}/tables/Warehouse.md`), /## 연결[\s\S]*ShippingForm\/ShippingForm\.md/u);
   const refreshed = wiki(`${dbDir}/tables/tbl_Order.md`);
   assert.match(refreshed, /^\| UNSEEN \| numeric\(10, 2\) \|  \| 예 \| 출고 수량 \|  \|$/mu);
-  assert.match(refreshed, /^\| STATUS \| varchar\(1\) \|  \| 아니요 \| 주문 상태 \| /mu);
-  assert.match(refreshed, /## 코드값[\s\S]*출고 \(추정\) ⚠.*ShippingForm\/ShippingForm\.md[\s\S]*접수 ⚠.*OrderForm\/OrderForm\.md/u);
+  // The docs now label STATUS differently, so the common-columns label speaks for the column instead of one doc's.
+  assert.match(refreshed, /^\| STATUS \| varchar\(1\) \|  \| 아니요 \| 공통 상태 \| /mu);
+  assert.match(refreshed, /## 코드값[\s\S]*출고 \(추정\) \| .*ShippingForm\/ShippingForm\.md[\s\S]*접수 \| .*OrderForm\/OrderForm\.md/u);
   assert.match(refreshed, /## 연결[\s\S]*ShippingForm\/ShippingForm\.md[\s\S]*OrderForm\/OrderForm\.md/u);
 
   const next = { ...snapshot, tables: [
