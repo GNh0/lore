@@ -3,6 +3,13 @@
 Notable changes to LORE are documented here. The format follows Keep a Changelog;
 versions refer to the package, not the internal development milestones.
 
+## [0.5.1] - 2026-12-20
+
+### Fixed
+
+- `docs_save` no longer lets a writer holding an older read overwrite ledger evidence saved in between. A ledger-only save keeps the body hash, so saves that carry a ledger now also check the version read (`base_version`). Drafts from `docs_check` supply it automatically.
+- Skill 4.0.1: saving without a draft sends the read `version` as `base_version`.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
