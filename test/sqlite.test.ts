@@ -328,7 +328,7 @@ test('뷰: 이미지 바로 아래 번호 표와 첫 뷰 공통 도구 모음, �
     files: ['OrderForm.layout'], targets: [loc],
   }));
   assert.equal(changed.hist_no, 1);
-  const update = { ...loc, base_hash: second.hash, history_id: changed.history_id, ledger_patch: {
+  const update = { ...loc, base_hash: second.hash, base_version: second.version, history_id: changed.history_id, ledger_patch: {
     sections: ['주문 탭 / 목록'], findings: [{
       id: 'F1', section: '주문 탭 / 목록', claim: '조회 결과를 표시합니다.', kind: 'observed' as const,
       evidence: [{ type: 'binding', ref: 'OrderForm.layout', where: 'OrderList' }],

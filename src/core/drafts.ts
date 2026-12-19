@@ -5,7 +5,7 @@ import { guardConnection, guardSecrets } from './guard.js';
 import { LoreError, parse, sameId, saveSchema, text, type Ledger, type Locator, type SaveInput } from './model.js';
 
 type LocatedCheck = Extract<CheckInput, { project: string }>;
-type Draft = Locator & { type: string; content: string; ledger?: Ledger | null; captures?: Capture[]; resolvedModule: string };
+type Draft = Locator & { type: string; content: string; ledger?: Ledger | null; captures?: Capture[]; resolvedModule: string; baseVersion?: number };
 const byDraft = saveSchema.omit({ content: true, ledger: true, ledger_patch: true }).extend({ draft: text });
 export const saveRequestSchema = z.union([saveSchema, byDraft]);
 export const parseSaveRequest = (input: unknown) =>
@@ -43,8 +43,12 @@ export class DraftCache {
   saveInput(input: z.infer<typeof saveRequestSchema>): SaveInput {
     if (!('draft' in input)) return input;
     const { draft, ...fields } = input;
-    const { content, ledger, resolvedModule } = this.get(draft, fields);
-    return { ...fields, module: resolvedModule, content, ledger: ledger ?? undefined };
+    const { content, ledger, resolvedModule, baseVersion } = this.get(draft, fields);
+    if (baseVersion !== undefined && fields.base_version !== undefined && fields.base_version !== baseVersion) {
+      throw new LoreError('[draft] base_version이 초안의 기준 버전과 다릅니다. docs_get(ledger: true)으로 본문과 장부를 다시 읽고 새 초안을 만드세요.');
+    }
+    // A draft knows the version it started from, so the conflict check needs nothing more from the caller.
+    return { ...fields, base_version: fields.base_version ?? baseVersion, module: resolvedModule, content, ledger: ledger ?? undefined };
   }
 }
 

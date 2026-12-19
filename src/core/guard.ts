@@ -123,11 +123,16 @@ export function guardParsedSave(parsed: ReturnType<typeof parseMarkdown> | undef
       fail('문서', '이미 문서가 있습니다. initial을 빼고 현재 base_hash를 지정하세요.');
     }
     if (input.base_hash !== current.hash) {
-      fail('문서', 'base_hash가 현재 버전과 다릅니다. docs_get으로 최신 본문을 다시 읽으세요.');
+      fail('문서', 'base_hash가 현재 버전과 다릅니다. docs_get으로 최신 본문과 장부를 다시 읽으세요.');
+    }
+    // Only the first version is unambiguous without a version number: ledger-only saves reuse the body hash.
+    if (input.base_version !== undefined ? input.base_version !== current.version
+      : current.version > 1 && (input.ledger || input.ledger_patch)) {
+      fail('문서', 'base_version이 없거나 현재 버전과 다릅니다. docs_get(ledger: true)으로 본문과 장부를 다시 읽고 변경을 재적용한 뒤 version을 base_version으로 보내세요.');
     }
   } else {
-    if (input.base_hash !== undefined) {
-      fail('문서', '최초 작성에는 base_hash를 쓰지 않습니다. key/module을 확인하거나 initial: true만 지정하세요.');
+    if (input.base_hash !== undefined || input.base_version !== undefined) {
+      fail('문서', '최초 작성에는 base_hash와 base_version을 쓰지 않습니다. key/module을 확인하거나 initial: true만 지정하세요.');
     }
     if (!input.initial) {
       fail('문서', '문서를 찾을 수 없습니다. key/module을 확인하거나 최초 작성이면 initial: true를 지정하세요.');

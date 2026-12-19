@@ -74,7 +74,7 @@ function toolsFor(home: string) {
       return doc;
     });
   register('docs_save', 'Save content with ledger (optional on update, or ledger_patch) or just a draft for the same project, type, key and module, '
-    + 'using initial:true for creation, current base_hash for updates, history_id for real changes and shrink_ok for intentional cuts below half '
+    + 'using initial:true for creation, the base_hash and base_version read before editing for updates, history_id for real changes and shrink_ok for intentional cuts below half '
     + '(module_registration flags an unnamed new module).',
     saveRequestSchema, arg => {
       const { content: _content, ledger: _ledger, ...saved } = saveWithPending(open, home, () => readConfig(home), drafts.saveInput(arg));

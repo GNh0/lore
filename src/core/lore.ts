@@ -476,7 +476,7 @@ export class Lore {
     quality.rules.push(this.sharedSentences(project.id, parsed.lines, doc?.id, bundle.files));
     const draft = !stored && input.type && drafts ? drafts.keep({
       project: project.id, type: id, key: input.key, module: input.module, resolvedModule: doc?.module ?? input.module ?? '_',
-      content, captures, ledger,
+      content, captures, ledger, baseVersion: cached ? cached.baseVersion : doc?.version,
     }) : undefined;
     return { project: project.id, key, type: id, module: doc?.module ?? input.module,
       version: fromStore ? doc?.version : undefined, hash: cached || correction ? hash(content) : stored ? doc?.hash : undefined,

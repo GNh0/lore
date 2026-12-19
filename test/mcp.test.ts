@@ -75,6 +75,7 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
     }
     assert.match(JSON.stringify(tools.find(tool => tool.name === 'docs_asset_put')?.inputSchema), /Canonical Base64 of the image bytes/u);
     const saveProperties = tools.find(tool => tool.name === 'docs_save')?.inputSchema.properties;
+    assert.equal((saveProperties?.base_version as { type: string }).type, 'integer');
     assert.deepEqual(tools.find(tool => tool.name === 'docs_get')?.inputSchema.properties?.ledger, { type: 'boolean' });
     assert.match(JSON.stringify(saveProperties?.ledger), /"columns"/u);
     assert.match(JSON.stringify(saveProperties?.ledger_patch), /"columns"/u);
@@ -304,13 +305,14 @@ test('MCP 초안: 두 번 편집한 본문·장부와 전체 전송 및 저장 �
   const next = await call('docs_save', { ...full, content: body, ledger_patch: patch, base_hash: whole.hash });
   const checked = await call('docs_check', { ...full, content, ledger_patch: patch2 });
   assert.equal(checked.ok, true, checked.error);
-  const final = await call('docs_save', { ...full, content, ledger_patch: patch2, base_hash: next.hash });
+  const final = await call('docs_save', { ...full, content, ledger_patch: patch2, base_hash: next.hash, base_version: next.version });
   assert.equal(final.hash, third.hash, final.error);
   const expected = await call('docs_get', { ...full, ledger: true });
   assert.deepEqual(expected.ledger.scope.not_read, []);
   assert.deepEqual(expected.ledger.findings.map((f: { id: string }) => f.id), ['F3', 'F4']);
   assert.match((await call('docs_save', { ...full, draft: checked.draft, base_hash: whole.hash })).error, /base_hash/u);
-  assert.equal((await call('docs_save', { ...full, draft: checked.draft, base_hash: final.hash })).version, 4);
+  const fresh = await call('docs_check', { ...full, content, ledger_patch: patch2 });
+  assert.equal((await call('docs_save', { ...full, draft: fresh.draft, base_hash: final.hash, base_version: final.version })).version, 4);
   const direct = { ...loc, module: 'direct' };
   assert.equal((await call('docs_save', { ...direct, content, ledger: expected.ledger, initial: true })).hash, third.hash);
   for (const target of [loc, full, direct]) {
@@ -380,8 +382,49 @@ test('MCP 저장본 초안: 수정 결과가 전체 전송과 같고 읽은 뒤 
   assert.equal(JSON.stringify(actual.ledger), JSON.stringify(expected.ledger));
   const replacement = await call('docs_check', { ...loc, ledger: { scope: {}, findings: [] } });
   assert.equal(replacement.version, 2);
-  assert.equal((await call('docs_save', { ...loc, draft: replacement.draft, base_hash: actual.hash })).version, 3);
+  assert.equal((await call('docs_save', { ...loc, draft: replacement.draft, base_hash: actual.hash, base_version: actual.version })).version, 3);
   assert.deepEqual((await call('docs_get', { ...loc, ledger: true })).ledger.findings, []);
+}));
+
+test('MCP 동시 편집: 본문 해시가 같아도 먼저 갱신한 근거를 덮어쓰지 않음', () => withMcp(async call => {
+  const loc = { project, type: 'component', key: 'OrderForm' };
+  const finding = (where: string) => ({ id: 'F1', section: '개요', claim: '주문을 입력한다.', kind: 'observed',
+    evidence: [{ type: 'tool', ref: 'Order.txt', where }] });
+  const ledger = { scope: {}, findings: [finding('start')] };
+  assert.match((await call('docs_save', { ...loc, initial: true, content: summary, ledger, base_version: 1 })).error, /최초.*base_version/u);
+  await call('docs_save', { ...loc, initial: true, content: summary, ledger });
+  const read = await call('docs_get', { ...loc, ledger: true });
+  const draft = await call('docs_check', { ...loc, edits: [{ old: '주문 번호', new: '접수 번호' }] });
+  assert.equal(draft.version, read.version);
+  const update = { ...loc, content: read.content, base_hash: read.hash };
+  assert.match((await call('docs_save', { ...update, ledger, base_version: 0 })).error, /base_version:/u);
+  const changed = await call('docs_save', { ...update, base_version: read.version,
+    ledger_patch: { sections: ['개요'], findings: [finding('submit')] } });
+  assert.equal(changed.version, 2, changed.error);
+  assert.equal(changed.hash, read.hash);
+  const stale = await call('docs_save', { ...loc, draft: draft.draft, base_hash: read.hash });
+  assert.match(stale.error, /base_version.*docs_get.*다시 읽/u);
+  const rechecked = await call('docs_check', { ...loc, draft: draft.draft });
+  assert.match((await call('docs_save', { ...loc, draft: rechecked.draft, base_hash: read.hash, base_version: changed.version })).error,
+    /초안.*docs_get.*다시 읽/u);
+  const patch = { sections: ['개요'], findings: [finding('review')] };
+  for (const fields of [{ ledger: read.ledger }, { ledger_patch: patch }]) {
+    for (const base_version of [undefined, read.version]) {
+      assert.match((await call('docs_save', { ...update, ...fields, base_version })).error, /base_version.*docs_get.*다시 읽/u);
+    }
+  }
+  const latest = await call('docs_get', { ...loc, ledger: true });
+  assert.deepEqual(latest.ledger.findings, [finding('submit')]);
+  assert.equal(latest.version, changed.version);
+  const retry = await call('docs_save', { ...update, base_version: latest.version, ledger_patch: patch });
+  assert.equal(retry.version, 3, retry.error);
+  const bodyOnly = await call('docs_save', { ...update, content: read.content.replace('주문 번호', '접수 번호') });
+  assert.equal(bodyOnly.version, 4, bodyOnly.error);
+  assert.deepEqual((await call('docs_get', { ...loc, ledger: true })).ledger.findings, [finding('review')]);
+  // A fresh draft carries its own base version: no base_version from the caller is needed.
+  const fresh = await call('docs_check', { ...loc, ledger_patch: { sections: ['개요'], findings: [finding('confirm')] } });
+  const current = await call('docs_get', { ...loc });
+  assert.equal((await call('docs_save', { ...loc, draft: fresh.draft, base_hash: current.hash })).version, 5);
 }));
 
 test('MCP 저장본 초안: 장부 없이 가져온 문서는 본문만 고치거나 패치로 첫 장부를 만듦', () => withMcp(async (call, cwd, env) => {
@@ -400,7 +443,7 @@ test('MCP 저장본 초안: 장부 없이 가져온 문서는 본문만 고치�
   assert.equal(checked.base_hash, body.hash);
   assert.equal(checked.version, 2);
   assert.equal((await call('docs_check', { ...loc, draft: body.draft, ledger_patch: patch })).ok, true);
-  assert.equal((await call('docs_save', { ...loc, draft: checked.draft, base_hash: body.hash })).version, 3);
+  assert.equal((await call('docs_save', { ...loc, draft: checked.draft, base_hash: body.hash, base_version: checked.version })).version, 3);
   assert.deepEqual((await call('docs_get', { ...loc, ledger: true })).ledger, { scope: { files: [], inputs: [], not_read: [] }, findings: [] });
 }));
 
@@ -1227,7 +1270,7 @@ test('MCP stdio: 탭별 캡처·공통 도구 모음 검증', { timeout: 20_000 
     }
     assert.equal((await call('docs_asset_put', { ...batch, base_hash: batchSaved.hash })).duplicate, true);
     assert.equal((await call('docs_asset_list', { ...screen, version: 1 })).assets.length, 0);
-    const ledgerOnly = await call('docs_save', { ...screen, base_hash: batchSaved.hash, content: bodyWithImages,
+    const ledgerOnly = await call('docs_save', { ...screen, base_hash: batchSaved.hash, base_version: batchSaved.version, content: bodyWithImages,
       ledger: { ...evidence, findings: [] } });
     assert.equal(ledgerOnly.version, 3);
     assert.equal(ledgerOnly.hash, batchSaved.hash);

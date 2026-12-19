@@ -162,7 +162,7 @@ export const ledgerPatchSchema = z.strictObject({
 export const locatorShape = { project: segment, key: docKey, type: segment.optional(), module: segment.optional() };
 export const saveSchema = z.strictObject({
   ...locatorShape, type: segment, title: text.optional(), content: z.string(),
-  initial: z.boolean().optional(), base_hash: sha256.optional(), shrink_ok: z.boolean().optional(),
+  initial: z.boolean().optional(), base_hash: sha256.optional(), base_version: positive.optional(), shrink_ok: z.boolean().optional(),
   history_id: positive.optional(), ledger: ledgerSchema.optional(), ledger_patch: ledgerPatchSchema.optional(),
 });
 export const targetSchema = z.strictObject({ type: segment, key: docKey, part: text.optional(), module: segment.optional() });
