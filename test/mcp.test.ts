@@ -246,6 +246,31 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
     assert.deepEqual(together.ledger, { scope: { files: [], inputs: [], not_read: [] }, findings: [], links: [{ ...wire, via: 'Submit' }] });
 }));
 
+test('MCP 프로젝트 설정: CLI와 같은 수의 개념·용어·키 규칙을 받음', () => withMcp(async (call, cwd, env) => {
+  const concepts = Array.from({ length: 51 }, (_, i) => 'entry=start' + i);
+  const terms = Array.from({ length: 201 }, (_, i) => 'word' + i + '=term' + i);
+  const key_rules = Array.from({ length: 101 }, (_, i) => ({ type: 'component', file: i + '/{key}' }));
+  writeFileSync(join(cwd, 'rules.json'), JSON.stringify(key_rules));
+  const cli = spawnSync(process.execPath, [bin, 'project', 'set', project, '--key-rules', 'rules.json',
+    ...concepts.flatMap(value => ['--concept', value]), ...terms.flatMap(value => ['--term', value])],
+    { cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000, windowsHide: true });
+  assert.equal(cli.status, 0, cli.stderr);
+  await call('docs_project_init', { project: 'order-catalog' });
+  const result = await call('docs_project_set', { project: 'order-catalog', concepts, terms, key_rules });
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.settings, JSON.parse(cli.stdout).settings);
+}));
+
+test('MCP 프로젝트 설정: 키 규칙의 필드와 오류 위치를 공개함', () => withMcp(async (call, _cwd, _env, listTools) => {
+  const invalid = await call('docs_project_set', { project, key_rules: [{ type: 'component', file: 'missing' }] });
+  assert.match(invalid.error, /key_rules\.0\.file:.*\{key\}/u);
+  const schema = (await listTools()).tools.find(tool => tool.name === 'docs_project_set')!.inputSchema;
+  assert.doesNotMatch(JSON.stringify(schema), /"\$(?:ref|defs)"|"anyOf"|"oneOf"/u);
+  const { items } = schema.properties!.key_rules as { items: { properties: object; required: string[] } };
+  assert.deepEqual(Object.keys(items.properties), ['type', 'file', 'extension']);
+  assert.deepEqual(items.required, ['type', 'file']);
+}));
+
 test('MCP 초안: 두 번 편집한 본문·장부와 전체 전송 및 저장 장부 패치 결과가 일치', () => withMcp(async call => {
   const loc = { project, type: 'component', key: 'OrderForm', module: 'drafts' };
   const full = { ...loc, module: 'full' };

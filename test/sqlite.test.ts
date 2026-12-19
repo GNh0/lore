@@ -150,7 +150,7 @@ test('저장소 실패 시 pending 보관, 가드 거부는 보관하지 않는�
   assert.deepEqual(readdirSync(pending), [name]);
 });
 
-test('다른 SCHEMA_INFO 버전은 열거나 고치지 않는다', () => {
+test('SCHEMA_INFO만 있고 필수 테이블이 없는 버전 5 저장소는 열거나 고치지 않는다', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-schema-'));
   const path = join(temp.path, 'store.db');
   const db = new DatabaseSync(path);
@@ -162,6 +162,22 @@ test('다른 SCHEMA_INFO 버전은 열거나 고치지 않는다', () => {
     assert.equal(reopened.prepare('SELECT VERSION FROM SCHEMA_INFO').get()?.VERSION, 5);
     assert.equal(reopened.prepare('SELECT COUNT(1) AS N FROM SQLITE_SCHEMA').get()?.N, 1);
   } finally { reopened.close(); }
+});
+
+test('SCHEMA_INFO 버전이 0, 최신보다 높거나 여러 행이면 저장소를 바꾸지 않는다', () => {
+  for (const versions of [[0], [6], [5, 5]]) {
+    using temp = testTempDir(join(tmpdir(), 'lore-schema-version-'));
+    const path = join(temp.path, 'store.db');
+    const db = new DatabaseSync(path);
+    try {
+      db.exec('CREATE TABLE SCHEMA_INFO (VERSION INTEGER); CREATE TABLE DOC_ASSET (ID INTEGER);'
+        + ' CREATE TABLE DB_SCHEMA_SNAPSHOT (ID INTEGER); CREATE TABLE CODE_SNAPSHOT (ID INTEGER);');
+      for (const version of versions) db.prepare('INSERT INTO SCHEMA_INFO (VERSION) VALUES (?)').run(version);
+    } finally { db.close(); }
+    const before = readFileSync(path);
+    assert.throws(() => new SQLiteStore(temp.path), /스키마 버전/u);
+    assert.deepEqual(readFileSync(path), before);
+  }
 });
 
 test('자산: 스키마 1 이관, 단일 뷰 위치·이력 없는 버전·append-only와 사본 복구', () => {
@@ -438,14 +454,14 @@ test('HISTORY_TARGET·DOC_SECTION_STATUS 불변 트리거, WAL 모드, 중첩 SA
 });
 
 test('현재 SQLite 저장소를 열 때 누락된 불변 트리거를 복구합니다.', () => {
-  using temp = testTempDir(join(tmpdir(), 'lore-v1-upgrade-'));
+  using temp = testTempDir(join(tmpdir(), 'lore-trigger-repair-'));
   const open = () => new SQLiteStore(temp.path);
   const run = <T>(work: (lore: Lore) => T) => withStore(open, store => work(new Lore(store, temp.path, config)));
   run(lore => lore.store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} }));
   saveWithPending(open, temp.path, config, doc, true);
   run(lore => lore.addHistory(event));
 
-  // 기존 v1 저장소 상태 재현: SCHEMA_INFO=1 이지만 새 6개 트리거가 없는 상태
+  // Simulate a current store missing six append-only triggers.
   const legacyDb = new DatabaseSync(join(temp.path, 'store.db'));
   try {
     for (const name of [
@@ -456,7 +472,6 @@ test('현재 SQLite 저장소를 열 때 누락된 불변 트리거를 복구합
     }
   } finally { legacyDb.close(); }
 
-  // SQLiteStore로 기존 v1 저장소를 다시 열면 누락된 트리거가 적용되어야 한다
   withStore(open, () => {});
   const verifyDb = new DatabaseSync(join(temp.path, 'store.db'));
   try {

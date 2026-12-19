@@ -14,7 +14,7 @@ import { historyLimit } from '../core/history.js';
 import { docListSchema, listDocs } from '../core/list.js';
 import { libraryPutSchema, suppliedManifests } from '../core/libraries.js';
 import { checklistParts, errorText, type Lore, saveWithPending } from '../core/lore.js';
-import { docKey, historySchema, locatorShape, LoreError, parse, segment, suppliedHashes, text } from '../core/model.js';
+import { docKey, historySchema, keyRule, locatorShape, LoreError, parse, segment, suppliedHashes, text } from '../core/model.js';
 import { schemaPutSchema } from '../core/schema.js';
 import { runtime } from '../cli/runtime.js';
 
@@ -51,13 +51,13 @@ function toolsFor(home: string) {
   stored('docs_resolve_key', 'Resolve type, key, module and module source from project or marker (.lore.json text), a project-relative file, optional member or key, '
     + 'ancestor manifests (package.json, *.csproj, *.vbproj, pyproject.toml, Cargo.toml, go.mod, pom.xml, build.gradle, build.gradle.kts) and paths matching collision_globs for duplicate checks.',
     resolveKeySchema, (lore, arg) => lore.resolveKey(arg));
-  stored('docs_checklist', 'Read target and checklist; include selects extras (template by default for new docs or view_names), common_toolbar requires view_names.',
+  stored('docs_checklist', 'Read target and checklist; include selects extras ([] for none, template by default for new docs or view_names) and common_toolbar requires view_names.',
     z.strictObject({
       project: segment, type: segment, key: docKey.optional(), module: segment.optional(),
       view_names: z.array(text).max(50).optional(), common_toolbar: z.boolean().optional(), include: z.array(z.enum(checklistParts)).optional(),
     }),
     (lore, arg) => lore.checklist(arg.project, arg.type, arg.key, arg.module, arg.view_names, arg.common_toolbar, arg.include));
-  stored('docs_ledger_get', 'Read the ledger (sections omit columns and links) or build scope_only without sections; '
+  stored('docs_ledger_get', 'Read the ledger (sections omit columns and links; never save as a full ledger) or build scope_only without sections; '
     + 'check reuse with project-relative raw file SHA-256 hashes and named non-file texts.',
     z.strictObject({
       ...locatorShape, scope_only: z.literal(true).optional(), hashes: suppliedHashes.default([]),
@@ -106,10 +106,10 @@ function toolsFor(home: string) {
     z.strictObject({ project: segment, profile: segment.default('generic'), customer: text.optional() }),
     (lore, arg) => lore.initProject(arg.project, arg.profile, arg.customer));
   stored('docs_project_set', 'Change at least one setting: module code=name with optional relative module_path, concepts key=value, terms source=term (null deletes), '
-    + 'key_rules (type, file containing {key}, optional extension), schema_unavailable for metadata failures without addresses or credentials.',
+    + 'key_rules (file must contain {key}), schema_unavailable for metadata failures without addresses or credentials.',
     z.strictObject({ project: segment, customer: text.optional(), module: text.optional(), module_path: text.optional(),
-      concepts: z.array(text).max(50).optional(), terms: z.array(text).max(200).optional(), tree: z.enum(['module', 'source']).optional(),
-      key_rules: z.array(z.unknown()).max(100).optional(), schema_unavailable: z.strictObject({ db: segment, reason: text }).optional() })
+      concepts: z.array(text).optional(), terms: z.array(text).optional(), tree: z.enum(['module', 'source']).optional(),
+      key_rules: z.array(keyRule).optional(), schema_unavailable: z.strictObject({ db: segment, reason: text }).optional() })
       .refine(input => Object.keys(input).length > 1, { path: ['project'], message: '바꿀 항목을 하나 이상 지정하세요.' }),
     (lore, { project, schema_unavailable: unavailable, ...changes }) => lore.store.transaction(() => {
       if (unavailable) lore.setSchemaUnavailable(project, unavailable.db, unavailable.reason);
@@ -117,7 +117,7 @@ function toolsFor(home: string) {
       return lore.setProject(project, changes.customer, changes.module, changes.concepts, changes.module_path,
         changes.key_rules, changes.terms, changes.tree);
     }));
-  stored('docs_export', 'Rebuild server copies and wiki (export_root, wiki_root or LORE home/wiki); report schema_pending per project.',
+  stored('docs_export', 'Rebuild server copies and wiki (export_root, wiki_root or LORE home/wiki); report partial success and schema_pending per project.',
     z.strictObject({ project: segment.optional() }), (lore, arg) => lore.exportAll(arg.project, undefined, true));
   stored('docs_schema_put', 'Save a table schema snapshot and record changes from the previous one.',
     schemaPutSchema, (lore, arg) => lore.putSchema(arg));

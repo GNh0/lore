@@ -15,6 +15,22 @@ const summary = '# OrderForm 주문\n\n## 개요\n주문을 입력한다.\n\n## 
 const project = 'shop-web@acme';
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="1" height="1"/></svg>';
 
+test('버전 검사: 마켓플레이스의 패키지 버전이 다르면 거부', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-versions-'));
+  for (const dir of ['scripts', '.claude-plugin', '.codex-plugin']) mkdirSync(join(temp.path, dir));
+  for (const file of ['scripts/check-versions.mjs', 'package.json', '.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'server.json']) {
+    writeFileSync(join(temp.path, file), readFileSync(new URL('../../' + file, import.meta.url)));
+  }
+  const market = '.claude-plugin/marketplace.json';
+  const manifest = JSON.parse(readFileSync(new URL('../../' + market, import.meta.url), 'utf8'));
+  manifest.plugins[0].source.version = '0.0.0-test';
+  writeFileSync(join(temp.path, market), JSON.stringify(manifest));
+  const result = spawnSync(process.execPath, ['scripts/check-versions.mjs'], { cwd: temp.path, encoding: 'utf8',
+    env: { ...process.env, LORE_HOME: join(temp.path, 'home'), LORE_CLAUDE_HOME: join(temp.path, 'claude') } });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /marketplace\.json:.*version/u);
+});
+
 test('CLI 스모크: init / import / brief / history / export', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-cli-'));
   const cwd = join(temp.path, 'workspace');

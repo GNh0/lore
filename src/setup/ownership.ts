@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { readConfig } from '../core/config.js';
 import { hash, missing, readJson, writeAtomic } from '../core/files.js';
 import { LoreError, segment, sha256 } from '../core/model.js';
+import { wikiHomeFiles } from '../core/wiki.js';
 
 const skillSource = fileURLToPath(new URL('../../../.agents/skills/lore/', import.meta.url));
 function skillFiles(folder = skillSource, prefix = ''): string[] {
@@ -36,7 +37,29 @@ export function samePath(a: string, b: string) {
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
-export function inspectPurge(resolvedHome: string, hadManifest: boolean): { full: string; isDir: boolean }[] | null {
+type PurgeItem = { full: string; kind: 'file' | 'emptyDir' | 'tree' };
+
+function inspectWiki(home: string, root: string, planned: PurgeItem[]) {
+  const files = wikiHomeFiles(home, root);
+  const dirs = new Set<string>();
+  for (const file of files.keys()) {
+    for (let dir = dirname(file); dir !== root; dir = dirname(dir)) dirs.add(dir);
+  }
+  const visit = (folder: string) => {
+    for (const name of readdirSync(folder)) {
+      const full = join(folder, name);
+      const stat = lstatSync(full);
+      if (stat.isDirectory() && dirs.has(full)) visit(full);
+      else if (stat.isFile() && files.has(full) && hash(readFileSync(full)) === files.get(full)) {
+        planned.push({ full, kind: 'file' });
+      } else throw new LoreError('알 수 없는 위키 파일 또는 폴더입니다.');
+    }
+    planned.push({ full: folder, kind: 'emptyDir' });
+  };
+  visit(root);
+}
+
+export function inspectPurge(resolvedHome: string, hadManifest: boolean): PurgeItem[] | null {
   const normEntry = (name: string) => process.platform === 'win32' ? name.toLowerCase() : name;
   if (!existsSync(resolvedHome)) return null;
   if (dirname(resolvedHome) === resolvedHome || samePath(resolvedHome, resolve(homedir()))) {
@@ -47,7 +70,7 @@ export function inspectPurge(resolvedHome: string, hadManifest: boolean): { full
   }
   const entries = readdirSync(resolvedHome);
   let hasLoreMarker = hadManifest;
-  const planned: { full: string; isDir: boolean }[] = [];
+  const planned: PurgeItem[] = [];
   const unknown: string[] = [];
   for (const name of entries) {
     const full = join(resolvedHome, name);
@@ -63,9 +86,12 @@ export function inspectPurge(resolvedHome: string, hadManifest: boolean): { full
           }
         } catch { /* An invalid config does not prove ownership. */ }
       }
-      planned.push({ full, isDir: false });
+      planned.push({ full, kind: 'file' });
+    } else if (key === 'wiki' && stat.isDirectory()) {
+      try { inspectWiki(resolvedHome, full, planned); }
+      catch { unknown.push(name); }
     } else if (knownHomeDirs.has(key) && stat.isDirectory()) {
-      planned.push({ full, isDir: true });
+      planned.push({ full, kind: 'tree' });
     } else {
       unknown.push(name);
     }
@@ -82,7 +108,8 @@ export function inspectPurge(resolvedHome: string, hadManifest: boolean): { full
 export function purgeHome(resolvedHome: string, planned: ReturnType<typeof inspectPurge>) {
   if (!planned) return [];
   for (const item of planned) {
-    if (item.isDir) rmSync(item.full, { recursive: true, force: false });
+    if (item.kind === 'tree') rmSync(item.full, { recursive: true, force: false });
+    else if (item.kind === 'emptyDir') rmdirSync(item.full);
     else if (lstatSync(item.full, { throwIfNoEntry: false })) unlinkSync(item.full);
   }
   rmdirSync(resolvedHome);

@@ -16,6 +16,14 @@ versions refer to the package, not the internal development milestones.
 
 - `docs_check` returns failed rules and a `passed` count by default. Use `verbose: true` for all rules.
 
+### Fixed
+
+- `docs_project_set` accepts the same number of concepts, terms and key rules as the CLI.
+- `tools/list` shows the required and optional fields of each project key rule.
+- `lore uninstall --purge` recognizes wiki records and unchanged generated pages and images without deleting unrelated wiki files.
+- Setup and uninstall accept an MCP registration only when it names this installation's entry as a whole argument, not as part of a longer path.
+- The version check now rejects a mismatched marketplace package version.
+
 ## [0.4.1] - 2026-12-17
 
 ### Fixed
