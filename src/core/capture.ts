@@ -41,7 +41,7 @@ const assetBatchSchema = z.strictObject({
 });
 export const assetRequestSchema = z.union([assetPutSchema, assetBatchSchema]);
 export type Capture = z.infer<typeof captureSchema>;
-const draftChecks = { captures: z.array(captureSchema).max(50).optional(), ledger: ledgerSchema.optional() };
+const draftChecks = { captures: z.array(captureSchema).max(50).optional(), ledger: ledgerSchema.optional(), verbose: z.boolean().optional() };
 const checkLocated = z.strictObject({ ...locatorShape, content: z.string().optional(), ...draftChecks });
 const checkDraftOnly = z.strictObject({ content: z.string(), profile: segment.optional(), type: segment.optional(), ...draftChecks });
 export const checkSchema = z.union([checkLocated, checkDraftOnly]);

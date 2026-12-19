@@ -44,6 +44,7 @@ export interface Store {
   setProjectSettings(id: string, settings: Record<string, unknown>): void;
   findDocs(locator: Locator): DocHead[];
   listDocs(project?: string): DocHead[];
+  moduleTypes(project: string): Pick<DocHead, 'module' | 'type'>[];
   listDocSummaries(filters: DocFilters, includeScopeFiles: boolean): DocSummary[];
   getDocument(id: number): DocRecord;
   readBodies(ids: number[]): string[];

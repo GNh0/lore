@@ -7,7 +7,13 @@ versions refer to the package, not the internal development milestones.
 
 ### Added
 
+- `docs_get` can return the same version's ledger with `ledger: true`. `docs_save` suggests registration on the first doc in an unnamed module.
+- `docs_check` warns about missing table and linked column labels without blocking saves.
 - Wiki exports show status marks in doc tables, at-a-glance summaries on doc, module and project home pages, and Mermaid relation diagrams on docs and project homes. Stored docs and plain copies are unchanged.
+
+### Changed
+
+- `docs_check` returns failed rules and a `passed` count by default. Use `verbose: true` for all rules.
 
 ## [0.4.1] - 2026-12-17
 

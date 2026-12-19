@@ -1,7 +1,7 @@
 import { captureIssues, type AssetMeta } from './capture.js';
 import { containsSecret, markers, secretLines } from './guard.js';
-import { codeSpans, headingSpan, markerProse, parseMarkdown, tableCells, tableEnd, tableStarts } from './markdown.js';
-import { docKey, LoreError, sameId, scopedDocKey, type DocType, type Profile } from './model.js';
+import { codeSpans, dataLine, headingSpan, markerProse, parseMarkdown, tableCells, tableEnd, tableStarts } from './markdown.js';
+import { docKey, LoreError, sameId, scopedDocKey, type DocType, type Ledger, type Profile } from './model.js';
 import { docViews, type DocLayout, type Issue } from './views.js';
 
 const listStart = /^\s*(?:[-+*]|\d+[.)])\s+/u;
@@ -222,6 +222,57 @@ export function evaluateParsedDoc(parsed: ReturnType<typeof parseMarkdown>, cont
     issues: issues.map(issue => containsSecret(issue.section) ? { ...issue, section: '비밀값이 포함된 제목' } : issue),
   }));
   return { layout, quality: { ok: rules.every(rule => rule.pass || rule.severity === 'warning'), thresholds: limits, rules } };
+}
+
+export function mappingWarnings(ledger: Ledger, lines: string[]) {
+  const tables = new Map<string, string>();
+  const columns = new Map<string, string>();
+  const labels = new Set<string>();
+  const key = (name: string) => name.replace(/[\[\]]/gu, '').toLowerCase();
+  const note = (index: Map<string, string>, name: string) => {
+    const id = key(name);
+    if (!index.has(id)) index.set(id, name);
+  };
+  for (const entry of ledger.columns ?? []) {
+    const table = entry.db ? entry.db + '/' + entry.table : entry.table;
+    note(tables, table);
+    labels.add(key(table + '.' + entry.column));
+  }
+  for (const link of ledger.links ?? []) {
+    for (const node of [link.from, link.to]) {
+      if (node.kind !== 'column') continue;
+      const dot = node.name.lastIndexOf('.');
+      if (dot > 0) note(tables, node.name.slice(0, dot));
+      note(columns, node.name);
+    }
+  }
+  if (!tables.size && !columns.size) return [];
+  // An unqualified body reference adds no table if the ledger already names it with a database.
+  const named = new Set([...tables.keys()].map(name => name.slice(name.lastIndexOf('/') + 1)));
+  const described = new Set<string>();
+  for (const line of lines) {
+    const prefix = dataLine.exec(line);
+    if (!prefix) continue;
+    for (const part of line.slice(prefix[0].length).split(/[,;·]/u)) {
+      const refs = [...part.matchAll(codeSpans)].map(match => match[2]);
+      const bare = part.trim().replace(/\.$/u, '');
+      if (!refs.length && /^[\p{L}\p{N}_\[\]]+(?:[./][\p{L}\p{N}_\[\]]+)*$/u.test(bare)) refs.push(bare);
+      // A label before the name on a 데이터: line already describes the table (the wiki uses it).
+      const labelled = /^[^`]*[\p{L}\p{N}][^`]*`/u.test(part.trim());
+      for (const ref of refs) {
+        if (labelled) described.add(key(ref).slice(key(ref).lastIndexOf('/') + 1));
+        if (!named.has(key(ref))) note(tables, ref);
+      }
+    }
+  }
+  const warning = (rule: string, issues: Issue[]) => ({ rule, severity: 'warning' as const, pass: !issues.length, issues });
+  return [
+    warning('table_label', [...tables].filter(([id]) => !labels.has(id + '.*')
+      && !described.has(id.slice(id.lastIndexOf('/') + 1))).map(([, name]) =>
+      ({ section: '장부', reason: `테이블 '${name}'의 설명이 없습니다. columns에 column: "*" 항목을 추가하세요.` }))),
+    warning('column_label', [...columns].filter(([id]) => !labels.has(id)).map(([, name]) =>
+      ({ section: '장부', reason: `연결한 컬럼 '${name}'의 설명이 없습니다. columns에 이름과 label을 추가하세요.` }))),
+  ];
 }
 
 export function guardQuality(quality: ReturnType<typeof evaluateDoc>['quality']): void {

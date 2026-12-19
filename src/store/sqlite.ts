@@ -185,6 +185,11 @@ export class SQLiteStore implements Store {
     project ?? null, project ?? null);
   }
 
+  moduleTypes(project: string) {
+    return this.all<Pick<DocHead, 'module' | 'type'>>(`SELECT DISTINCT MODULE AS module, DOC_TYPE AS type
+      FROM DOC WHERE SCOPE = 'project' AND PROJECT_ID = ?`, project);
+  }
+
   listDocSummaries({ project, type, status, ref }: DocFilters, includeScopeFiles: boolean): DocSummary[] {
     const scope = includeScopeFiles ? ", JSON_EXTRACT(L.LEDGER, '$.scope.files') AS scope_files" : '';
     const ledger = includeScopeFiles ? 'LEFT JOIN DOC_LEDGER L ON L.DOC_ID = D.DOC_ID AND L.VERSION_NO = D.HEAD_VERSION' : '';

@@ -55,7 +55,7 @@ test('Flat MCP inputs keep both forms and the branch-specific validation errors'
   const { tools } = await client.listTools();
   assert.doesNotMatch(JSON.stringify(tools), /"\$(ref|defs)"/u);
   for (const [name, required, fields] of [
-    ['docs_check', [], ['content', 'profile', 'captures', 'ledger']],
+    ['docs_check', [], ['content', 'profile', 'captures', 'ledger', 'verbose']],
     ['docs_asset_put', ['project', 'key', 'base_hash'], ['base_hash', 'view', 'capture', 'image', 'assets']],
   ] as const) {
     const schema = tools.find(tool => tool.name === name)!.inputSchema;

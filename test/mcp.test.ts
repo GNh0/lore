@@ -75,6 +75,7 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
     }
     assert.match(JSON.stringify(tools.find(tool => tool.name === 'docs_asset_put')?.inputSchema), /Canonical Base64 of the image bytes/u);
     const saveProperties = tools.find(tool => tool.name === 'docs_save')?.inputSchema.properties;
+    assert.deepEqual(tools.find(tool => tool.name === 'docs_get')?.inputSchema.properties?.ledger, { type: 'boolean' });
     assert.match(JSON.stringify(saveProperties?.ledger), /"columns"/u);
     assert.match(JSON.stringify(saveProperties?.ledger_patch), /"columns"/u);
     assert.match(JSON.stringify(saveProperties?.ledger_patch), /"links"/u);
@@ -231,11 +232,99 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
     assert.match((await call('docs_save', { ...connectionDoc, key: 'api/../approval' })).error, /key:.*문서 키/u);
     const savedConnection = await call('docs_save', connectionDoc);
     assert.equal(savedConnection.export.status, '완료');
+    assert.ok(!('module_registration' in savedConnection));
+    assert.ok(!('ledger' in await call('docs_get', connectionKey)));
+    assert.match((await call('docs_get', { ...connectionKey, ledger: 1 })).error, /ledger:.*boolean/u);
     const changedConnection = await call('docs_save', { ...connectionKey, content: connectionDoc.content, base_hash: savedConnection.hash,
       ledger_patch: { sections: [], links: [{ ...wire, via: 'Submit' }] } });
     assert.equal(changedConnection.version, 2);
     assert.equal(changedConnection.hash, savedConnection.hash);
     assert.deepEqual((await call('docs_ledger_get', connectionKey)).ledger.links, [{ ...wire, via: 'Submit' }]);
+    const together = await call('docs_get', { ...connectionKey, ledger: true });
+    assert.equal(together.version, 2);
+    assert.equal(together.content, connectionDoc.content);
+    assert.deepEqual(together.ledger, { scope: { files: [], inputs: [], not_read: [] }, findings: [], links: [{ ...wire, via: 'Submit' }] });
+}));
+
+test('MCP 검사: 실패한 규칙만 반환하고 누락된 테이블과 컬럼 이름을 경고', () => withMcp(async call => {
+  const content = summary.replace('## 결과', '- **데이터:** 판매 `Sales/Orders`, `Items`.\n\n<!-- 데이터: `Hidden` -->\n\n## 결과');
+  const evidence = [{ type: 'sample', ref: 'Submit', where: 'save' }];
+  const columns = [{ table: 'Note', column: 'ID', label: '번호', evidence }];
+  const links = [{ from: { kind: 'column', name: 'sales/orders.ID' }, to: { kind: 'column', name: 'Log.NO' }, evidence }];
+  const ledger = { scope: {}, findings: [], columns, links };
+  const draft = { content, ledger };
+  const check = await call('docs_check', draft);
+  const full = await call('docs_check', { ...draft, verbose: true });
+  assert.equal(check.ok, true, check.error);
+  assert.deepEqual(check.rules, full.rules.filter((rule: { pass: boolean }) => !rule.pass));
+  assert.ok(check.passed > 0);
+  assert.equal(check.passed, full.passed);
+  assert.equal(check.passed + check.rules.length, full.rules.length);
+  assert.match((await call('docs_check', { ...draft, verbose: 1 })).error, /verbose:.*boolean/u);
+  const mappings = (result: typeof check) => result.rules.filter((r: { rule: string }) => ['table_label', 'column_label'].includes(r.rule));
+  const [tables, labels] = mappings(check);
+  assert.deepEqual([tables.rule, labels.rule], ['table_label', 'column_label']);
+  assert.deepEqual([tables.severity, labels.severity], ['warning', 'warning']);
+  // `Sales/Orders` has a label on its 데이터: line, which already describes the table.
+  assert.equal(tables.issues.length, 3);
+  for (const name of ['Note', 'Log', 'Items']) assert.ok(JSON.stringify(tables.issues).includes(name));
+  assert.ok(!/sales\/orders'의 설명/iu.test(JSON.stringify(tables.issues)));
+  assert.equal(labels.issues.length, 2);
+  assert.match(JSON.stringify(labels.issues), /sales\/orders\.ID.*Log\.NO/u);
+  const locator = { project, type: 'component', key: 'OrderForm' };
+  assert.equal((await call('docs_save', { ...locator, ...draft, initial: true })).version, 1);
+  assert.deepEqual(mappings(await call('docs_check', locator)), [tables, labels]);
+  const clean = [...columns, ...['Note', 'Log', 'Items'].map(table => ({ table, column: '*', label: '목록', evidence })),
+    { table: 'Log', column: 'NO', label: '번호', evidence },
+    ...['*', 'id'].map(column => ({ db: 'Sales', table: 'Orders', column, label: '주문', evidence }))];
+  for (const fields of [{ columns: clean, links }, {}, { links: [{ ...links[0], from: { kind: 'field', name: '번호' },
+    to: { kind: 'param', name: 'Submit.id' } }] }]) {
+    assert.deepEqual(mappings(await call('docs_check', { content, ledger: { scope: {}, findings: [], ...fields } })), []);
+  }
+  const plain = await call('docs_check', { content: content.replace('`Items`', 'Items, Archive'), ledger: { ...ledger, columns: clean } });
+  assert.deepEqual(mappings(plain).map((r: { rule: string }) => r.rule), ['table_label']);
+  assert.match(mappings(plain)[0].issues[0].reason, /Archive/u);
+  const secret = await call('docs_check', { content, ledger: { ...ledger, columns: [{ ...columns[0], table: 'password=synthetic_value' }] } });
+  assert.equal(secret.ok, false);
+  assert.doesNotMatch(JSON.stringify(secret), /synthetic_value/u);
+  for (const type of ['connection', 'columns', 'project']) {
+    const plan = await call('docs_checklist', { project, type, key: type === 'connection' ? 'api/orders' : undefined });
+    const body = plan.template.replace('{key}', plan.key).replace('{name}', '주문').replace('## 개요', '## 개요\n\n데이터: `Units`');
+    const result = await call('docs_check', { type, content: body, ledger });
+    assert.equal(result.ok, true, result.error);
+    const [specialTables, specialColumns] = mappings(result);
+    assert.equal(specialTables.issues.length, 3);
+    assert.deepEqual(specialColumns, labels);
+  }
+}));
+
+test('MCP 저장: 이름이 없는 모듈의 첫 문서에서만 등록 인수를 안내', () => withMcp(async (call, cwd, env) => {
+  const save = (module: string, key: string) => call('docs_save', { project, module, key, type: 'component', initial: true,
+    content: summary.replace('OrderForm', key), ledger: { scope: {}, findings: [] } });
+  const first = await save('Sales', 'OrderForm');
+  assert.deepEqual(first.module_registration, { project, module: 'Sales=<name>' });
+  const updated = await call('docs_save', { project, module: 'Sales', type: 'component', key: 'OrderForm', content: summary, base_hash: first.hash });
+  assert.equal(updated.version, 2, updated.error);
+  assert.ok(!('module_registration' in updated));
+  const second = await save('sales', 'Items');
+  assert.equal(second.version, 1, second.error);
+  assert.ok(!('module_registration' in second));
+  const hint = first.module_registration;
+  const registered = await call('docs_project_set', { ...hint, module: hint.module.replace('<name>', '판매') });
+  assert.equal(registered.settings.modules.Sales, '판매');
+  const third = await save('Sales', 'Log');
+  assert.equal(third.version, 1, third.error);
+  assert.ok(!('module_registration' in third));
+  const routine = { project, type: 'routine', key: 'createOrder' };
+  const content = (await call('docs_checklist', routine)).template.replace('{key}', routine.key).replace('{name}', '주문');
+  const saved = await call('docs_save', { ...routine, content, initial: true, ledger: { scope: {}, findings: [] } });
+  assert.deepEqual(saved.module_registration, { project, module: '_=<name>' });
+  withStore(() => new SQLiteStore(env.LORE_HOME), store => store.setProjectSettings(project, { modules: { stock: '재고' } }));
+  const named = await save('Stock', 'Balance');
+  assert.equal(named.version, 1, named.error);
+  assert.ok(!('module_registration' in named));
+  assert.equal((await save('Été', 'Events')).version, 1);
+  assert.equal((await call('docs_project_set', { project, module: 'été=계절' })).settings.modules['été'], '계절');
 }));
 
 test('MCP stdio: 기존 연결 키·제목·장부를 읽고 같은 문서에 다음 버전을 저장', { timeout: 20_000 }, () => withMcp(async (call, cwd, env) => {
@@ -762,7 +851,7 @@ test('MCP stdio: 탭별 캡처·공통 도구 모음 검증', { timeout: 20_000 
     { id: 'F2', section: '개발 참고', claim: '공통 저장 경로를 사용합니다.', kind: 'observed',
       evidence: [{ type: 'common_code', ref: 'BaseForm.cs', where: 'Save' }] }] };
     const draftArgs = { ...screen, content, captures: [{ ...capture, view: 'form' }, second, first], ledger: evidence };
-    const plan = await call('docs_check', draftArgs);
+    const plan = await call('docs_check', { ...draftArgs, verbose: true });
     assert.equal(plan.ok, true, JSON.stringify(plan.rules.filter((rule: { severity: string; pass: boolean }) => rule.severity === 'error' && !rule.pass)));
     assert.equal(plan.rules.find((rule: { rule: string }) => rule.rule === 'view_content').pass, true);
     assert.equal(plan.sections.find((section: { section: string }) => section.section === toolbarId).status, 'unresolved');
@@ -901,7 +990,7 @@ test('MCP docs_check: 확인 불가 설명만 있는 문장은 경고만 내고 
         + '| 입력 없음 | 실행으로 확인 | 응답을 확인합니다 (실행 확인 필요). |\n'
         + '| 형식 불일치 | (실행 확인 필요) | 응답을 확인합니다. |\n'
         + '| 연결 끊김 | 재시도 횟수를 확인합니다 (실행 확인 필요). | 화면을 확인합니다. |');
-    const checked = await call('docs_check', { content });
+    const checked = await call('docs_check', { content, verbose: true });
     assert.equal(checked.ok, true, checked.error);
     const rules = [
       ['meta_sentence', '동작', ['제공된 자료', '현재 확인할 수', '실제 화면은'], /확인할 동작이나 설정/u],

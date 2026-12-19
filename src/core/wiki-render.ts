@@ -1,5 +1,5 @@
 import { basename, join, relative, sep } from 'node:path';
-import { canonicalHeading, headingSpan, markdownLines, matchesHeading, tableCells, tableEnd, tableStarts, visibleHeadings, type Heading } from './markdown.js';
+import { canonicalHeading, dataLine, headingSpan, markdownLines, matchesHeading, tableCells, tableEnd, tableStarts, visibleHeadings, type Heading } from './markdown.js';
 import type { Ledger } from './model.js';
 import type { SchemaSnapshot, SchemaTable } from './schema.js';
 import type { CodesSnapshot } from './codes.js';
@@ -27,7 +27,6 @@ export const docGroup = (key: string) => key.includes('/') ? keyParts(key)[0] : 
 export const connectionFile = (item: Connection) => join(item.dir, item.kind + '-' + basename(item.dir) + '.md');
 export const kindTitle: Record<SharedKind, string> = { routine: '루틴', table: '테이블' };
 const reference = /`([^`\n]+)`/gu;
-const dataLine = /^\s*(?:[-+*]\s+)?(?:\*\*)?데이터\s*(?:\*\*)?[:：](?:\*\*)?/u;
 export const tableLabelColumn = '*';
 const tableName = /(?<![\p{L}\p{N}_])(?:`[^`]+`|(?:\[[^\]]+\]|[\p{L}_][\p{L}\p{N}_]*)(?:\.(?:\[[^\]]+\]|[\p{L}_][\p{L}\p{N}_]*))*)/gu;
 

@@ -61,7 +61,7 @@ For a settled user answer switch to observed and remove `open`, any `also` and t
 
 ## Check and save
 
-1. Run `docs_check` on final content with the full resulting ledger when available. Content alone does not check stored ledger or patch. Correct every error and repeat until `ok` is true. Heed warnings only for poor writing. Never force tables, split related facts or rename numbers to clear warnings.
+1. Run `docs_check` with final content and the full resulting ledger if available. Content alone does not check the stored ledger or a patch. Read `rules`: it lists only what did not pass. Fix errors and mapping warnings (`table_label`, `column_label`) and recheck. Require `ok: true`. Treat style warnings as advice. Never force tables, split related facts or rename numbers to clear warnings.
 2. Call `docs_save` on the checked content. Correct merged-state rejections, recheck and retry. Keep version and body hash. Ledger-only edits advance only the version. On conflict reread latest body and ledger, reapply and recheck.
 
 ## Complete example

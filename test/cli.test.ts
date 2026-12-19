@@ -123,6 +123,8 @@ test('CLI 품질 검사와 이미지 등록·버전별 조회', () => {
   };
   const checked = run(0, 'check', 'order.md');
   assert.equal(checked.ok, true);
+  assert.equal(checked.rules.find((item: { rule: string }) => item.rule === 'title').pass, true);
+  assert.ok(!('passed' in checked));
   assert.equal(run(0, 'check', 'order.md', '--captures', 'captures.json', '--ledger', 'ledger.json').ok, true);
   assert.equal(run(1, 'check', 'bad.md', '--captures', 'captures.json').ok, false);
   assert.equal(existsSync(env.LORE_HOME), false);

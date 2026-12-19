@@ -2,6 +2,7 @@ export type Heading = { title: string; level: number; index: number; start: numb
 export type ParsedMarkdown = { lines: string[]; unclosedFence: boolean; unclosedComment: boolean };
 
 export const codeSpans = /(?<!\x60)(\x60+)(?!\x60)(.+?)(?<!\x60)\1(?!\x60)/gu;
+export const dataLine = /^\s*(?:[-+*]\s+)?(?:\*\*)?데이터\s*(?:\*\*)?[:：](?:\*\*)?/u;
 
 export const markerProse = (line: string) => line.replace(codeSpans, ' ')
   .replace(/(?<![\p{L}\p{N}_])([A-Za-z_][A-Za-z0-9_]*)[(（][^()（）]*[)）]/gu, '$1');
