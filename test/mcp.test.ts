@@ -592,7 +592,6 @@ test('MCP stdio: 문서·장부·사본·이력', { timeout: 20_000 }, () => wit
     assert.equal(list.assets[0].content, undefined);
     assert.match((await call('docs_asset_put', put)).error, /base_hash/u);
     assert.equal((await call('docs_ledger_get', key)).ledger.findings.length, 1);
-    // files 전달 시 cwd 필수, 하위 폴더 cwd 및 Windows 역슬래시 경로 정규화
     // Hashes computed where the source is (a remote server never opens the files); any hex case, project-relative paths.
     const currentHash = hash(sourceBytes);
     assert.equal((await call('docs_ledger_get', { ...key, hashes: [{ path: 'orders\\OrderForm.ts', hash: currentHash.toUpperCase() }] }))

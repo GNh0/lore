@@ -7,22 +7,18 @@ const decoder = new TextDecoder('utf-16le', { fatal: true, ignoreBOM: true });
 const sourceExtension = /\.sr[a-z]$/iu;
 // PowerBuilder 10 and later store UTF-16 text; earlier versions store text in the Windows code page.
 // Both keep the same blocks; the ANSI layout has one header block less and a shorter entry header.
-const unicodeLayout = {
-  name: 'UTF-16', firstDirectory: 3 * blockSize, header: Buffer.from('PowerBuilder\0\0' + '0600', 'utf16le'),
-  entryVersion: Buffer.from('0600', 'utf16le'), entryHeader: 28, charBytes: 2,
-  names: decoder,
-  // Object text can hold a stray code unit (a damaged property value); keep the rest of the source readable.
-  text: new TextDecoder('utf-16le', { fatal: false, ignoreBOM: true }),
-};
-const ansiLayout = codePage => {
-  const korean = new TextDecoder(codePage).encoding === 'euc-kr';
+function layout(unicode, codePage) {
+  const encoding = unicode ? 'utf16le' : 'latin1';
+  const korean = !unicode && new TextDecoder(codePage).encoding === 'euc-kr';
+  const ansi = fatal => korean ? { decode: bytes => decodeCp949(bytes, fatal) } : new TextDecoder(codePage, { fatal });
   return {
-    name: 'ANSI', firstDirectory: 2 * blockSize, header: Buffer.from('PowerBuilder\0\0' + '0600', 'latin1'),
-    entryVersion: Buffer.from('0600', 'latin1'), entryHeader: 24, charBytes: 1,
-    names: korean ? { decode: bytes => decodeCp949(bytes, true) } : new TextDecoder(codePage, { fatal: true }),
-    text: korean ? { decode: bytes => decodeCp949(bytes, false) } : new TextDecoder(codePage, { fatal: false }),
+    header: Buffer.from('PowerBuilder\0\0' + '0600', encoding), entryVersion: Buffer.from('0600', encoding),
+    firstDirectory: (unicode ? 3 : 2) * blockSize, entryHeader: unicode ? 28 : 24, charBytes: unicode ? 2 : 1,
+    names: unicode ? decoder : ansi(true),
+    // Object text can hold a stray code unit (a damaged property value); keep the rest of the source readable.
+    text: unicode ? new TextDecoder('utf-16le', { ignoreBOM: true }) : ansi(false),
   };
-};
+}
 
 // The platform's EUC-KR decoder holds only the KS X 1001 table. Windows code page 949 adds the 8,822 Hangul
 // syllables KS X 1001 lacks, in Unicode order, at lead bytes 0x81-0xC6 with trail bytes 0x41-0x5A, 0x61-0x7A
@@ -82,8 +78,9 @@ function requireFormat(condition, message) {
 
 function pblLayout(file, codePage) {
   const isLayout = layout => file.subarray(0, 4).toString() === 'HDR*' && file.subarray(4, 4 + layout.header.length).equals(layout.header);
-  if (isLayout(unicodeLayout)) return unicodeLayout;
-  const ansi = ansiLayout(codePage);
+  const unicode = layout(true);
+  if (isLayout(unicode)) return unicode;
+  const ansi = layout(false, codePage);
   requireFormat(isLayout(ansi), 'Unsupported PBL header. This reader supports the UTF-16 layout of PowerBuilder 10 and later '
     + 'and the ANSI layout of earlier versions; export this library with the IDE or ORCA of its PowerBuilder version.');
   return ansi;
@@ -196,13 +193,9 @@ function main(argv) {
     'Usage: node pbl-source.mjs target <pbt> | list <pbl> | export <pbl> <new-directory> [object-filename] | datawindow <exported.srd>'
     + ' [--codepage <name>]');
   const file = readFileSync(input);
-  if (action === 'target') {
-    console.log(JSON.stringify(readTarget(file), null, 2));
-    return;
-  }
-  if (action === 'datawindow') {
-    const text = file[0] === 0xef && file[1] === 0xbb && file[2] === 0xbf ? file.subarray(3).toString('utf8') : file.toString('utf8');
-    console.log(JSON.stringify(readDataWindow(text), null, 2));
+  if (action === 'target' || action === 'datawindow') {
+    const result = action === 'target' ? readTarget(file) : readDataWindow(file.toString('utf8').replace(/^\uFEFF/u, ''));
+    console.log(JSON.stringify(result, null, 2));
     return;
   }
   const layout = pblLayout(file, codePage);

@@ -53,23 +53,21 @@ function runClaude(args: string[], env: NodeJS.ProcessEnv): ReturnType<ClaudeRun
 
 export function install(home: string, apply: boolean, remove: boolean, config: Config,
   env = process.env, claude: ClaudeRunner = runClaude, options: InstallOptions = {}) {
-  if (env.LORE_CLAUDE_HOME !== undefined && !env.LORE_CLAUDE_HOME.trim()) {
-    throw new LoreError('LORE_CLAUDE_HOME 환경 변수가 비어 있습니다. 경로를 지정하거나 변수를 해제하세요.');
+  for (const name of ['LORE_CLAUDE_HOME', 'CLAUDE_CONFIG_DIR']) {
+    if (env[name] !== undefined && !env[name].trim()) {
+      throw new LoreError(`${name} 환경 변수가 비어 있습니다. 경로를 지정하거나 변수를 해제하세요.`);
+    }
   }
-  if (env.CLAUDE_CONFIG_DIR !== undefined && !env.CLAUDE_CONFIG_DIR.trim()) {
-    throw new LoreError('CLAUDE_CONFIG_DIR 환경 변수가 비어 있습니다. 경로를 지정하거나 변수를 해제하세요.');
-  }
-  const loreClaudeOverride = env.LORE_CLAUDE_HOME;
-  const claudeConfigOverride = env.CLAUDE_CONFIG_DIR;
-  const claudeHome = resolve(loreClaudeOverride ?? claudeConfigOverride ?? join(homedir(), '.claude'));
+  const { LORE_CLAUDE_HOME, CLAUDE_CONFIG_DIR } = env;
+  const claudeHome = resolve(LORE_CLAUDE_HOME ?? CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'));
   const isolated = {
     CLAUDE_CONFIG_DIR: claudeHome, HOME: claudeHome, USERPROFILE: claudeHome,
     APPDATA: claudeHome, LOCALAPPDATA: claudeHome, XDG_CONFIG_HOME: claudeHome,
     XDG_DATA_HOME: claudeHome, XDG_CACHE_HOME: claudeHome, XDG_STATE_HOME: claudeHome,
   };
-  const childEnv = loreClaudeOverride !== undefined
+  const childEnv = LORE_CLAUDE_HOME !== undefined
     ? { ...Object.fromEntries(Object.entries(env).filter(([key]) => !Object.hasOwn(isolated, key.toUpperCase()))), ...isolated }
-    : claudeConfigOverride !== undefined
+    : CLAUDE_CONFIG_DIR !== undefined
       ? { ...env, CLAUDE_CONFIG_DIR: claudeHome }
       : env;
 
@@ -90,8 +88,9 @@ export function install(home: string, apply: boolean, remove: boolean, config: C
   const purge = !!options.purge;
   const purgeNote = '데이터 폴더를 삭제합니다(--purge): ' + resolvedHome
     + '. LORE 사용을 중지한 뒤 복구에 필요한 저장소와 임시 보관 파일을 삭제 대상 밖에 백업하세요. Markdown 사본으로는 장부와 이력을 복구할 수 없습니다.';
-  const updates = options.updates;
-  const hasUpdates = !!(updates && (updates.worker !== undefined || updates.export_root !== undefined));
+  const { worker, export_root } = options.updates ?? {};
+  const updates = { ...(worker !== undefined && { worker }), ...(export_root !== undefined && { export_root }) };
+  const hasUpdates = Object.keys(updates).length > 0;
 
   let manifest: Manifest;
   try {
@@ -187,24 +186,17 @@ export function install(home: string, apply: boolean, remove: boolean, config: C
   } else {
     const existing = readConfig(resolvedHome);
     if (hasUpdates) {
-      const merged: Config = {
-        ...existing,
-        ...(updates!.worker !== undefined ? { worker: updates!.worker } : {}),
-        ...(updates!.export_root !== undefined ? { export_root: updates!.export_root } : {}),
-      };
-      writeConfig(resolvedHome, merged);
+      writeConfig(resolvedHome, { ...existing, ...updates });
       result.push(`설정 갱신: ${file}`);
     }
   }
   refreshSkill(claudeHome, skill, manifest, record, result);
   if (!manifest.mcp) {
-    if (!existingMcp?.available) {
-      result.push(`Claude CLI를 찾지 못했습니다. 설치 후 직접 등록하세요: ${command(add)}`);
-    } else if (preserveExistingMcp) {
+    if (preserveExistingMcp) {
       result.push('기존 Claude MCP 등록은 변경하거나 인수하지 않았습니다.');
     } else {
-      const response = claude(add, childEnv);
-      if (!response.available) result.push(`Claude CLI를 찾지 못했습니다. 설치 후 직접 등록하세요: ${command(add)}`);
+      const response = existingMcp?.available ? claude(add, childEnv) : existingMcp;
+      if (!response?.available) result.push(`Claude CLI를 찾지 못했습니다. 설치 후 직접 등록하세요: ${command(add)}`);
       else if (!response.ok) throw new LoreError('Claude MCP를 등록하지 못했습니다. 기존 등록을 확인하세요.');
       else { manifest.mcp = true; manifest.mcp_owner = owner; record(); result.push('Claude MCP 등록'); }
     }
