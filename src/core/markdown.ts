@@ -131,22 +131,9 @@ export function visibleHeadings(lines: string[]): Heading[] {
   });
 }
 
-export function sectionSpan(list: Heading[], title: string, lineCount: number): { start: number; end: number } | undefined {
-  const item = list.find(heading => heading.title === title);
-  if (!item) return undefined;
-  return headingSpan(list, item, lineCount);
-}
-
 export function headingSpan(list: Heading[], item: Heading, lineCount: number) {
   const next = list.find(heading => heading.index > item.index && heading.level <= item.level);
   return { start: item.start, end: next?.index ?? lineCount };
-}
-
-export function sectionBody(content: string, title: string): string {
-  const raw = content.split('\n');
-  const span = sectionSpan(headings(content), title, raw.length);
-  if (!span) return '';
-  return raw.slice(span.start, span.end).join('\n');
 }
 
 export function tableCells(line: string): string[] {
@@ -167,6 +154,7 @@ export function tableEnd(lines: string[], start: number): number {
 }
 
 export const numberedColumns = ['번호', '이름', '하는 일', '관련'];
+export const isNumbered = (columns: string[]) => numberedColumns.every((title, index) => columns[index] === title);
 
 function unstyleCell(cell: string): string {
   const match = /^(`+|\*{1,3}|_{1,3})(\S(?:.*\S)?)\1$/u.exec(cell);

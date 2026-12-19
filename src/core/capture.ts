@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { hash } from './files.js';
-import { headingSpan, numberedColumns, tableCells, tableEnd, tableStarts } from './markdown.js';
+import { headingSpan, isNumbered, tableCells, tableEnd, tableStarts } from './markdown.js';
 import { ledgerSchema, locatorShape, LoreError, parse, segment, sha256, text } from './model.js';
 import { viewLabel, type DocLayout, type Issue } from './views.js';
 
@@ -194,8 +194,7 @@ const regionContext = /화면|캡처|영역|버튼|도구 모음|그리드/u;
 const plainRegion = (value: string) => plainNumber.test(value) && (
   regionContext.test(value) || /\d+\s*번(?:을|의|에서|으로)\s*(?:누르|눌러|클릭|선택|참조|이동|보면)/u.test(value));
 const markerPrefix = (view: string) => '<!-- lore:screen view=' + hash(view) + ' ';
-const assetMarker = (asset: Pick<AssetMeta, 'capture' | 'view'>) =>
-  markerPrefix(asset.view) + 'capture=' + hash(JSON.stringify(asset.capture)) + ' -->';
+const assetMarker = (prefix: string, capture: Capture) => prefix + 'capture=' + hash(JSON.stringify(capture)) + ' -->';
 const endMarker = '<!-- /lore:screen -->';
 export const assetLink = (key: string, filename: string) => encodeURIComponent(key).replace(/[()]/gu, ch => ch === '(' ? '%28' : '%29') + '.assets/' + filename;
 
@@ -217,7 +216,8 @@ export function insertCapture(content: string, layout: DocLayout, asset: AssetWr
   const lines = content.split('\n');
   const slot = captureSlot(layout, lines.length, asset.view);
   if (!slot) throw imageError(captureSlotHint(asset.view));
-  const at = lines.findIndex(line => line.startsWith(markerPrefix(asset.view)));
+  const prefix = markerPrefix(asset.view);
+  const at = lines.findIndex(line => line.startsWith(prefix));
   const end = at < 0 ? -1 : lines.indexOf(endMarker, at + 1);
   if (at >= 0 && end < 0) throw imageError('화면 이미지 표시 블록을 닫으세요.');
   const alt = layout.views.length ? viewLabel(asset.view).replace(/[&<>\[\]\\]/gu,
@@ -228,7 +228,7 @@ export function insertCapture(content: string, layout: DocLayout, asset: AssetWr
     return `| ${region.no === undefined ? label : circled(region.no)} | 실행 중 숨김 |`;
   });
   const notes = hidden.length ? ['', '| 영역 | 실행 상태 |', '| --- | --- |', ...hidden] : [];
-  const block = [assetMarker(asset), '![' + alt + '](' + assetLink(key, asset.filename) + ')', ...notes, endMarker];
+  const block = [assetMarker(prefix, asset.capture), '![' + alt + '](' + assetLink(key, asset.filename) + ')', ...notes, endMarker];
   if (at >= slot.start && end < slot.end) lines.splice(at, end - at + 1, ...block);
   else {
     if (at >= 0) lines.splice(at, end - at + 1);
@@ -268,7 +268,7 @@ export function captureIssues(content: string, lines: string[], layout: DocLayou
     const prefix = markerPrefix(asset.view);
     const at = raw.findIndex(line => line.startsWith(prefix));
     const close = at < 0 ? -1 : raw.indexOf(endMarker, at + 1);
-    if (at < slot.start || close < 0 || close >= slot.end || raw[at] !== assetMarker(asset)
+    if (at < slot.start || close < 0 || close >= slot.end || raw[at] !== assetMarker(prefix, asset.capture)
       || raw.slice(at + 1).some(line => line.startsWith(prefix))
       || lines.slice(slot.start, at).some(line => !!line.trim())) {
       issues.push({ section: slot.section, reason: '지정 위치에 화면 이미지 블록을 한 번만 두세요. 캡처를 다시 연결하세요.' });
@@ -291,7 +291,7 @@ export function captureIssues(content: string, lines: string[], layout: DocLayou
     asset: assets.find(item => viewLabel(item.view) === view.name),
   })) : [{ name: '', section: '화면 구성', start: single?.reserved ? single.start : 0, end: single?.reserved ? single.end : lines.length, asset: assets[0] }];
   const toolbar = layout.toolbarTable;
-  const numberedToolbar = toolbar && numberedColumns.every((title, index) => toolbar.columns[index] === title);
+  const numberedToolbar = toolbar && isNumbered(toolbar.columns);
   if (toolbar && !numberedToolbar && scopes.some(scope => !!scope.asset)) {
     issues.push({ section: '공통 도구 모음', line: toolbar.start + 1, reason: '캡처 영역은 공통 도구 모음의 번호 열에 표시하세요.' });
   }
@@ -337,7 +337,7 @@ export function captureIssues(content: string, lines: string[], layout: DocLayou
         continue;
       }
       const columns = tableCells(lines[index]);
-      const numbered = !legend.has(index) && numberedColumns.every((name, column) => columns[column] === name);
+      const numbered = !legend.has(index) && isNumbered(columns);
       const last = Math.min(end, tableEnd(lines, index));
       for (let row = index + 2; row < last; row++) {
         const cells = tableCells(lines[row]);

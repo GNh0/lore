@@ -41,22 +41,24 @@ export function loadProfile(folder: string): ProfileBundle {
 
 function readProfile(folder: string): ProfileBundle {
   const body = parse(profileSchema, withoutRetiredKeys(readJson(regular(folder, 'profile.json'))));
-  const files: Record<string, string> = { 'guide.md': readFileSync(regular(folder, 'guide.md'), 'utf8') };
-  const readExample = (root: string, name: string) => {
-    files[name] = readFileSync(regular(root, name), 'utf8');
-    const ledger = name.replace(/\.md$/u, '.ledger.json');
-    if (lstatSync(join(root, ledger), { throwIfNoEntry: false })) {
-      files[ledger] = readFileSync(regular(root, ledger), 'utf8');
-    }
+  const files: Record<string, string> = {};
+  const read = (...parts: string[]) => {
+    files[parts.join('/')] = readFileSync(regular(folder, ...parts), 'utf8');
   };
-  if (body.example) readExample(folder, body.example);
+  const example = (name: string) => {
+    read(name);
+    const ledger = name.replace(/\.md$/u, '.ledger.json');
+    if (lstatSync(join(folder, ledger), { throwIfNoEntry: false })) read(ledger);
+  };
+  read('guide.md');
+  if (body.example) example(body.example);
   if (Object.keys(body.doc_types).length && !lstatSync(join(folder, 'templates')).isDirectory()) {
     throw new LoreError('프로필의 templates는 실제 폴더여야 합니다.');
   }
   for (const item of Object.values(body.doc_types)) {
-    files[`templates/${item.template}`] = readFileSync(regular(folder, 'templates', item.template), 'utf8');
-    if (item.view_template) files[`templates/${item.view_template}`] = readFileSync(regular(folder, 'templates', item.view_template), 'utf8');
-    if (item.example) readExample(folder, item.example);
+    read('templates', item.template);
+    if (item.view_template) read('templates', item.view_template);
+    if (item.example) example(item.example);
   }
   return { body, files };
 }
@@ -85,11 +87,12 @@ function withGeneric(bundle: ProfileBundle): ProfileBundle {
 }
 
 export function getProfile(store: Store, id: string): ProfileBundle {
-  const stored = store.getProfile(id);
+  return selectProfile(id, store.getProfile(id));
+}
+
+export function selectProfile(id: string, stored?: ProfileBundle): ProfileBundle {
   const builtin = builtinProfile(id);
-  if (builtin) {
-    if (!stored || builtin.body.version > stored.body.version) return builtin;
-  }
+  if (builtin && (!stored || builtin.body.version > stored.body.version)) return builtin;
   if (stored) return withGeneric(stored);
   throw new LoreError(`등록되지 않은 프로필입니다: ${id}`);
 }
@@ -105,13 +108,18 @@ export function docTemplate(bundle: ProfileBundle, type: DocType, viewTitles: st
       .trimEnd()).join('\n\n'));
 }
 
-export function resolveKey(file: string, rules: ProfileBundle['body']['key_rules']) {
-  const candidates: { type: string; key: string; module: string; module_source: 'rule' | 'none'; specificity: number }[] = [];
+type KeyRules = ProfileBundle['body']['key_rules'];
+
+export function resolveKey(file: string, rules: KeyRules) {
+  return keyResolver(rules)(file);
+}
+
+export function keyResolver(rules: KeyRules) {
   const win = process.platform === 'win32';
-  for (const rule of rules) {
-    if (rule.extension !== undefined && !file.toLowerCase().endsWith(rule.extension)) continue;
+  const patterns = rules.map(rule => {
     const tokens = Array.from(rule.file.replace(/\\/gu, '/').matchAll(/\*\*\/|\*\*|\*|\?|\{key\}|\{module\}|./gu), match => match[0]);
     const captures: string[] = [];
+    let specificity = rule.extension?.length ?? 0;
     const pattern = tokens.map(token => {
       if (token === '**/') return '(?:.*/)?';
       if (token === '**') return '.*';
@@ -121,34 +129,40 @@ export function resolveKey(file: string, rules: ProfileBundle['body']['key_rules
         captures.push(token);
         return '([^/]+)';
       }
+      specificity++;
       return token.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
     }).join('');
-    const match = new RegExp(`^${pattern}$`, win ? 'iu' : 'u').exec(file);
-    if (!match) continue;
-    const values = new Map<string, string>();
-    let consistent = true;
-    for (const [index, capture] of captures.entries()) {
-      const previous = values.get(capture);
-      const value = match[index + 1];
-      if (previous !== undefined && (win ? !sameId(previous, value) : previous !== value)) consistent = false;
-      values.set(capture, value);
+    return { rule, captures, specificity, pattern: new RegExp(`^${pattern}$`, win ? 'iu' : 'u') };
+  });
+  return (file: string) => {
+    const candidates: { type: string; key: string; module: string; module_source: 'rule' | 'none'; specificity: number }[] = [];
+    for (const { rule, captures, specificity, pattern } of patterns) {
+      if (rule.extension !== undefined && !file.toLowerCase().endsWith(rule.extension)) continue;
+      const match = pattern.exec(file);
+      if (!match) continue;
+      const values = new Map<string, string>();
+      let consistent = true;
+      for (const [index, capture] of captures.entries()) {
+        const previous = values.get(capture);
+        const value = match[index + 1];
+        if (previous !== undefined && (win ? !sameId(previous, value) : previous !== value)) consistent = false;
+        values.set(capture, value);
+      }
+      if (!consistent) continue;
+      const captured = values.get('{module}')?.trim();
+      if (captured && /^(?:\([^/]*\)|\[[^/]*\])$/u.test(captured)) continue;
+      const key = parse(segment, values.get('{key}'));
+      const module = parse(segment, captured || '_');
+      candidates.push({ type: rule.type, key, module, module_source: captured ? 'rule' : 'none', specificity });
     }
-    if (!consistent) continue;
-    const captured = values.get('{module}')?.trim();
-    if (captured && /^(?:\([^/]*\)|\[[^/]*\])$/u.test(captured)) continue;
-    const key = parse(segment, values.get('{key}'));
-    const module = parse(segment, captured || '_');
-    const specificity = tokens.filter(token => !['**/', '**', '*', '?', '{key}', '{module}'].includes(token)).length
-      + (rule.extension?.length ?? 0);
-    candidates.push({ type: rule.type, key, module, module_source: captured ? 'rule' : 'none', specificity });
-  }
-  // Prefer rules with more literal characters within the same document type.
-  const matches = [...new Map(candidates
-    .filter(item => !candidates.some(other => other.type === item.type && other.specificity > item.specificity))
-    .map(({ type, key, module, module_source }) => [JSON.stringify([type, win ? key.toLowerCase() : key, win ? module.toLowerCase() : module]),
-      { type, key, module, module_source }])).values()];
-  if (matches.length !== 1) {
-    throw new LoreError(`${file}: 문서 키를 하나로 결정할 수 없습니다. 후보: ${matches.map(item => `${item.type}/${item.module}/${item.key}`).join(', ') || '없음'}`);
-  }
-  return matches[0];
+    // Prefer rules with more literal characters within the same document type.
+    const matches = [...new Map(candidates
+      .filter(item => !candidates.some(other => other.type === item.type && other.specificity > item.specificity))
+      .map(({ type, key, module, module_source }) => [JSON.stringify([type, win ? key.toLowerCase() : key, win ? module.toLowerCase() : module]),
+        { type, key, module, module_source }])).values()];
+    if (matches.length !== 1) {
+      throw new LoreError(`${file}: 문서 키를 하나로 결정할 수 없습니다. 후보: ${matches.map(item => `${item.type}/${item.module}/${item.key}`).join(', ') || '없음'}`);
+    }
+    return matches[0];
+  };
 }

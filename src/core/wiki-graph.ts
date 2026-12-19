@@ -2,6 +2,16 @@ import { markdownLines, tableCells, tableEnd, tableStarts } from './markdown.js'
 import type { Ledger } from './model.js';
 import type { DocRecord } from '../store/store.js';
 
+export function append<K, T>(map: Map<K, T[]>, key: K, value: T) {
+  if (!map.has(key)) map.set(key, []);
+  map.get(key)!.push(value);
+}
+
+export function addMember<K, T>(map: Map<K, Set<T>>, key: K, value: T) {
+  if (!map.has(key)) map.set(key, new Set());
+  map.get(key)!.add(value);
+}
+
 type LedgerLink = NonNullable<Ledger['links']>[number];
 type Node = LedgerLink['from'];
 type Edge = { doc: DocRecord; link: LedgerLink; from: string; to: string };
@@ -87,10 +97,6 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
   const routineMember = (node: Node) => wikiMember(node, keys);
   const incident = (edge: Edge, id: string) => edge.from === id
     ? { node: edge.link.to, id: edge.to } : { node: edge.link.from, id: edge.from };
-  const add = <K>(map: Map<K, Edge[]>, key: K, edge: Edge) => {
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)!.push(edge);
-  };
   for (const doc of docs) {
     const links = doc.ledger?.links ?? [];
     const namedFields = new Map<string, Set<string>>();
@@ -105,8 +111,7 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
         canonicalFields.set(key, field);
       }
       for (const alias of aliases(field)) {
-        if (!namedFields.has(alias)) namedFields.set(alias, new Set());
-        namedFields.get(alias)!.add(id);
+        addMember(namedFields, alias, id);
       }
     };
     const sameTechnicalName = (field: Node) => [field.control, field.binding].some(value => value?.toLowerCase() === field.name.toLowerCase());
@@ -140,17 +145,15 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
         const target = member && keys.get(member[0].toLowerCase());
         if (!target || target.id === doc.id) continue;
         // Directed: the doc whose links name the member owns the relation.
-        if (!related.has(doc.id)) related.set(doc.id, new Set());
-        related.get(doc.id)!.add(target);
+        addMember(related, doc.id, target);
       }
       const from = key(link.from);
       const to = key(link.to);
-      if (!from || !to) continue;
       const edge = { doc, link, from, to };
       edges.push(edge);
-      add(byDoc, doc.id, edge);
-      add(byNode, from, edge);
-      if (to !== from) add(byNode, to, edge);
+      append(byDoc, doc.id, edge);
+      append(byNode, from, edge);
+      if (to !== from) append(byNode, to, edge);
     }
   }
   const neighbors = (id: string) => (byNode.get(id) ?? []).map(edge => ({ ...incident(edge, id), edge }));
@@ -172,8 +175,7 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
   const captions = new Map<string, Set<string>>();
   function groupFor(column: string, group: string, owner: number) {
     const { groups } = detail(column);
-    if (!groups.has(group)) groups.set(group, new Set());
-    groups.get(group)!.add(owner);
+    addMember(groups, group, owner);
   }
   const knownFields = new Set<string>();
   for (const edge of edges) {
@@ -191,8 +193,7 @@ export function resolveWikiLinks(docs: DocRecord[], columnId: (name: string) => 
       const targets = [...adjacent.filter(({ node }) => node.kind === 'column'), ...throughMembers];
       for (const { id } of targets) {
         const column = detail(id);
-        if (!captions.has(id)) captions.set(id, new Set());
-        captions.get(id)!.add(canonicalFields.get(fieldId)!.name.trim());
+        addMember(captions, id, canonicalFields.get(fieldId)!.name.trim());
         column.docs.add(edge.doc.id);
         for (const group of adjacent.filter(({ node }) => node.kind === 'code_group')) {
           groupFor(id, group.node.name.toLowerCase(), edge.doc.id);

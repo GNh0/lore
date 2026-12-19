@@ -46,6 +46,8 @@ export interface Store {
   listDocs(project?: string): DocHead[];
   listDocSummaries(filters: DocFilters, includeScopeFiles: boolean): DocSummary[];
   getDocument(id: number): DocRecord;
+  readBodies(ids: number[]): string[];
+  readHead(id: number): Pick<DocHead, 'version' | 'hash'>;
   writeDocument(doc: DocumentWrite): number;
   listAssets(id: number, version: number): AssetMeta[];
   readAssets(id: number, version: number): AssetRecord[];

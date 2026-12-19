@@ -53,7 +53,7 @@ export function exportWiki(store: Store, root: string, projectId?: string, rawRo
     const previous = readManifest(store.home, folder);
     const generated = new Map<string, string>();
     const dirs = new Set<string>();
-    const write = (path: string, content: string | Buffer) => {
+    const write = (path: string, content: string | Buffer, checksum?: string) => {
       const rel = relative(folder, path);
       if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) {
         throw new LoreError('위키 파일 경로가 프로젝트 사본 폴더 밖에 있습니다.');
@@ -65,14 +65,14 @@ export function exportWiki(store: Store, root: string, projectId?: string, rawRo
         dirs.add(dir);
       }
       writeAtomic(path, content);
-      generated.set(key, hash(content));
+      generated.set(key, checksum ?? hash(content));
     };
     for (const [path, body] of files) write(path, body);
     for (const { doc, folder: dir } of assets) {
       for (const asset of store.readAssets(doc.id, doc.version)) {
         if (hash(asset.content) !== asset.sha256) throw new LoreError('위키 이미지가 저장된 해시와 다릅니다: ' + doc.key);
         const path = join(dir, parse(segment, doc.key) + '.assets', parse(segment, asset.filename));
-        write(path, asset.content);
+        write(path, asset.content, asset.sha256);
         if (hash(readFileSync(path)) !== asset.sha256) throw new LoreError('위키 이미지 사본의 해시가 다릅니다: ' + path);
       }
     }

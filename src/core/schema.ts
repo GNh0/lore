@@ -23,6 +23,18 @@ function byName<T extends { name: string }>(items: T[] = []) {
   return new Map(items.map(item => [item.name.toLowerCase(), item]));
 }
 
+export function differences<T>(before: Map<string, T>, after: Map<string, T>, kind: string,
+  name: (item: T) => string, changed: (old: T, next: T) => boolean, changeTitle = '변경 ' + kind) {
+  const added: string[] = [], removed: string[] = [], updated: string[] = [];
+  for (const [key, item] of after) {
+    if (!before.has(key)) added.push(name(item));
+    else if (changed(before.get(key)!, item)) updated.push(name(item));
+  }
+  for (const [key, item] of before) if (!after.has(key)) removed.push(name(item));
+  const detail = (title: string, values: string[]) => values.length ? [title + ': ' + values.join(', ')] : [];
+  return [...detail('추가 ' + kind, added), ...detail('삭제 ' + kind, removed), ...detail(changeTitle, updated)];
+}
+
 export function schemaChanges(previous: SchemaSnapshot | undefined, current: SchemaSnapshot) {
   if (!previous) return [];
   const before = byName(previous.tables);
@@ -30,35 +42,15 @@ export function schemaChanges(previous: SchemaSnapshot | undefined, current: Sch
   return [...new Set([...before.keys(), ...after.keys()])].flatMap(key => {
     const old = before.get(key);
     const next = after.get(key);
-    const oldColumns = byName(old?.columns);
-    const newColumns = byName(next?.columns);
-    const added = [...newColumns].filter(([id]) => !oldColumns.has(id)).map(([, col]) => col.name);
-    const removed = [...oldColumns].filter(([id]) => !newColumns.has(id)).map(([, col]) => col.name);
-    const changed = [...newColumns].filter(([id, col]) => {
-      const prior = oldColumns.get(id);
-      return prior && (prior.name !== col.name || prior.type !== col.type || prior.nullable !== col.nullable
-        || prior.pk !== col.pk || prior.description !== col.description);
-    }).map(([, col]) => col.name);
-    const oldIndexes = byName(old?.indexes);
-    const newIndexes = byName(next?.indexes);
-    const addedIndexes = [...newIndexes].filter(([id]) => !oldIndexes.has(id)).map(([, index]) => index.name);
-    const removedIndexes = [...oldIndexes].filter(([id]) => !newIndexes.has(id)).map(([, index]) => index.name);
-    const changedIndexes = [...newIndexes].filter(([id, index]) => {
-      const prior = oldIndexes.get(id);
-      return prior && (prior.name !== index.name || prior.unique !== index.unique || prior.primary !== index.primary
-        || prior.clustered !== index.clustered || prior.columns.length !== index.columns.length
-        || prior.columns.some((column, at) => column !== index.columns[at]));
-    }).map(([, index]) => index.name);
     const details = [
       ...(!old ? ['테이블 추가'] : !next ? ['테이블 삭제'] : []),
       ...(old && next && old.name !== next.name ? ['테이블 이름 표기 변경'] : []),
       ...(old && next && old.description !== next.description ? ['테이블 설명 변경'] : []),
-      ...(added.length ? ['추가 컬럼: ' + added.join(', ')] : []),
-      ...(removed.length ? ['삭제 컬럼: ' + removed.join(', ')] : []),
-      ...(changed.length ? ['변경 컬럼: ' + changed.join(', ')] : []),
-      ...(addedIndexes.length ? ['추가 인덱스: ' + addedIndexes.join(', ')] : []),
-      ...(removedIndexes.length ? ['삭제 인덱스: ' + removedIndexes.join(', ')] : []),
-      ...(changedIndexes.length ? ['변경 인덱스: ' + changedIndexes.join(', ')] : []),
+      ...differences(byName(old?.columns), byName(next?.columns), '컬럼', column => column.name,
+        (a, b) => a.name !== b.name || a.type !== b.type || a.nullable !== b.nullable || a.pk !== b.pk || a.description !== b.description),
+      ...differences(byName(old?.indexes), byName(next?.indexes), '인덱스', index => index.name,
+        (a, b) => a.name !== b.name || a.unique !== b.unique || a.primary !== b.primary || a.clustered !== b.clustered
+          || a.columns.length !== b.columns.length || a.columns.some((column, at) => column !== b.columns[at])),
     ];
     return details.length ? [{ name: (next ?? old)!.name, what: details.join(' / ') }] : [];
   });

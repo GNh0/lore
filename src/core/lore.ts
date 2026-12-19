@@ -7,14 +7,14 @@ import { decodeImage, insertCapture, numberCapture, type AssetBatch, type AssetM
 import { codeChanges, type CodesSnapshot } from './codes.js';
 import { contains, type Config, namedProject, projectConceptMap, projectTerms, projectModule, projectSettings, resolveProject, resolveSourceKey, type ResolveKeyInput } from './config.js';
 import { hash, missing, normalize, readJson, writeAtomic } from './files.js';
-import { containsSecret, guardCodes, guardConnection, guardLedger, guardSave, guardSchema, guardSecrets, LedgerIssues, markers } from './guard.js';
+import { containsSecret, guardCodes, guardConnection, guardLedger, guardParsedSave, guardSchema, guardSecrets, LedgerIssues, markers } from './guard.js';
 import { isOpen, ledgerReuse, ledgerScope, ledgerSectionAliases, mergeLedger, state } from './ledger.js';
 import { libraryChanges, renderLibraryBlock, scanLibraries, withoutLibraryBlock, type ManifestSource } from './libraries.js';
 import { conceptKey, conceptMapSchema, docKey, ledgerSchema, legacyDocAlias, LoreError, parse, withoutChecklist, sameId, saveSchema, scopedDocKey, segment, type DocType, type HistoryInput, type Ledger, type Locator, type Profile, type SaveInput } from './model.js';
 import { matchesHistoryTarget } from './history.js';
-import { canonicalHeading, codeSpans, headings, markdownLines, tableCells, tableEnd, tableStarts } from './markdown.js';
-import { builtinProfile, docTemplate, getProfile } from './profile.js';
-import { evaluateDoc, guardQuality, qualityThresholds, sectionText } from './quality.js';
+import { canonicalHeading, codeSpans, visibleHeadings, markdownLines, parseMarkdown, type ParsedMarkdown, tableCells, tableEnd, tableStarts } from './markdown.js';
+import { builtinProfile, docTemplate, getProfile, selectProfile } from './profile.js';
+import { evaluateParsedDoc, guardQuality, qualityThresholds, sectionText } from './quality.js';
 import { defaultDatabase, schemaChanges, type SchemaSnapshot } from './schema.js';
 import { exportWiki } from './wiki.js';
 import { docViews, viewLabel, type Issue } from './views.js';
@@ -39,13 +39,13 @@ function docType(profile: Profile, selected?: string) {
   return { id, type: profile.doc_types[id] };
 }
 
-function checkContent(content: string, type: DocType, profile: Profile, key: string,
+function checkContent(content: string, parsed: ParsedMarkdown, type: DocType, profile: Profile, key: string,
   stored: AssetMeta[], captures?: Capture[], ledger?: Ledger | null, typeId?: string, aliases = false, keyAlias = key) {
   const pending = new Set<string>();
   const captureProblems: { section: string; reason: string }[] = [];
   const assets = [...stored];
   const views = captures?.some(capture => capture.view === 'form') && type.views
-    ? docViews(markdownLines(content), type).views : [];
+    ? docViews(parsed.lines, type).views : [];
   const planned = (captures ?? []).filter(capture => capture.view !== 'form' || views.some(view => view.name === 'form')
     || !captures?.some(other => other.view !== 'form' && views.some(view => view.name === viewLabel(other.view))));
   for (const [index, capture] of planned.entries()) {
@@ -69,7 +69,7 @@ function checkContent(content: string, type: DocType, profile: Profile, key: str
       captureProblems.push({ section: '화면 이미지', reason: error.message });
     }
   }
-  const { layout, quality } = evaluateDoc(content, type, profile.quality, key, assets, pending, aliases, keyAlias);
+  const { layout, quality } = evaluateParsedDoc(parsed, content, type, profile.quality, key, assets, pending, aliases, keyAlias);
   if (aliases) ledger = ledgerSectionAliases(ledger, layout.sections);
   const captureRule = quality.rules.find(rule => rule.rule === 'capture_numbers')!;
   captureRule.issues.push(...captureProblems);
@@ -85,7 +85,7 @@ function checkContent(content: string, type: DocType, profile: Profile, key: str
   if (ledger && !layout.sectionIssues.length && !layout.viewIssues.length) {
     try {
       guardSecrets('', { ledger });
-      guardLedger(content, layout.sections, ledger, false, layout.locations, typeId === 'project', aliases);
+      guardLedger(content, layout.sections, ledger, false, layout.locations, typeId === 'project', aliases, parsed.lines);
     } catch (error) {
       if (!(error instanceof LoreError)) throw error;
       if (error instanceof LedgerIssues) problems.push(...error.issues.map(issue => ({
@@ -115,8 +115,9 @@ export function checkDraft(input: Exclude<CheckInput, { project: string }>, stor
   if (!bundle) throw new LoreError('[프로필]: 등록된 프로필을 지정하세요.');
   const { id: typeId, type } = docType(bundle.body, input.type);
   const content = normalize(input.content);
-  const key = headings(content).find(item => item.level === 1)?.title.split(/\s+/u)[0] ?? '';
-  const quality = checkContent(content, type, bundle.body, key, [], input.captures, input.ledger, typeId);
+  const parsed = parseMarkdown(content);
+  const key = visibleHeadings(parsed.lines).find(item => item.level === 1)?.title.split(/\s+/u)[0] ?? '';
+  const quality = checkContent(content, parsed, type, bundle.body, key, [], input.captures, input.ledger, typeId);
   return { profile: bundle.body.id, profile_version: bundle.body.version, type: typeId, ...quality };
 }
 
@@ -146,12 +147,13 @@ export function saveWithPending(open: () => Store, home: string, configOrLoader:
     if (error instanceof LoreError) throw error;
     writePendingBackup(home, input, imported, error, retryFile);
   }
-  try {
-    const copy = withStore(open, store => new Lore(store, home, config).exportDoc(saved));
-    return { ...saved, export: copy };
-  } catch (error) {
-    return { ...saved, export: { status: '대기' as const, version: saved.version, error: errorText(error) } };
-  }
+  const copy = tryCopy(saved.version, () => withStore(open, store => new Lore(store, home, config).exportDoc(saved)));
+  return { ...saved, export: copy };
+}
+
+function tryCopy(version: number, write: () => ReturnType<Lore['exportDoc']>) {
+  try { return write(); }
+  catch (error) { return { status: '대기' as const, version, error: errorText(error) }; }
 }
 
 const pendingName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/u;
@@ -255,8 +257,9 @@ export class Lore {
     return this.store.transaction(() => {
       const project = { id, name: id, profile: profileId, settings: {} };
       const settings = projectSettings(project, customer);
-      const bundle = getProfile(this.store, profileId);
-      if (!this.store.getProfile(profileId)) this.store.addProfile(bundle);
+      const stored = this.store.getProfile(profileId);
+      const bundle = selectProfile(profileId, stored);
+      if (!stored) this.store.addProfile(bundle);
       this.store.addProject({ ...project, settings });
       return { project: id, profile: profileId, marker: JSON.stringify({ project: id }, null, 2) + '\n' };
     });
@@ -371,7 +374,6 @@ export class Lore {
   }
 
   private find(locator: Locator, aliases = true) {
-    this.project(locator.project);
     const matches = this.findHeads(locator, aliases);
     if (matches.length > 1) {
       throw new LoreError(`[${locator.project}/${locator.key}] 문서가 여러 개입니다: ${matches.map(doc => `${doc.type}/${doc.module}`).join(', ')}. type 또는 module을 지정하세요.`);
@@ -405,9 +407,9 @@ export class Lore {
   }
 
   private checkDocKey(type: string, key: string, module?: string) {
-    parse(docKey, key);
+    const parsed = parse(docKey, key);
     // A component key may carry its container under the source tree: `lib/member`.
-    if (type !== 'connection' && type !== 'columns') return parse(docKey, key);
+    if (type !== 'connection' && type !== 'columns') return parsed;
     guardSecrets('', { key });
     if ((module !== undefined && module !== '_') || (type === 'connection' ? !key.includes('/')
       : !sameId(key.split('/').at(-1)!, 'common-columns'))) {
@@ -424,6 +426,7 @@ export class Lore {
   }
 
   get(locator: Locator) {
+    this.project(locator.project);
     return this.requireDoc(locator);
   }
 
@@ -435,29 +438,30 @@ export class Lore {
 
   check(input: Extract<CheckInput, { project: string }>) {
     const project = this.project(input.project);
-    const doc = input.content === undefined ? this.get(input) : this.find(input);
-    const currentProfile = getProfile(this.store, project.profile).body;
     const stored = input.content === undefined;
-    const profile = stored && doc ? this.storedProfile(currentProfile, doc) : currentProfile;
+    const doc = stored ? this.requireDoc(input) : this.find(input);
+    const bundle = getProfile(this.store, project.profile);
+    const profile = stored && doc ? this.storedProfile(bundle.body, doc) : bundle.body;
     const { id, type } = docType(profile, doc?.type ?? input.type);
     const key = doc?.key ?? scopedDocKey(id, input.key);
-    const quality = checkContent(normalize(input.content ?? doc!.content), type, profile, key,
+    const content = normalize(input.content ?? doc!.content);
+    const parsed = parseMarkdown(content);
+    const quality = checkContent(content, parsed, type, profile, key,
       doc ? this.store.listAssets(doc.id, doc.version) : [], input.captures,
       input.ledger ?? (stored ? doc?.ledger : undefined), id, stored, input.key);
-    quality.rules.push(this.sharedSentences(project.id, normalize(input.content ?? doc!.content), doc?.id, project.profile));
+    quality.rules.push(this.sharedSentences(project.id, parsed.lines, doc?.id, bundle.files));
     return { project: project.id, key, type: id, module: doc?.module ?? input.module,
-      version: input.content === undefined ? doc?.version : undefined, hash: input.content === undefined ? doc?.hash : undefined,
+      version: stored ? doc?.version : undefined, hash: stored ? doc?.hash : undefined,
       profile: profile.id, profile_version: profile.version,
-      completeness: input.content === undefined ? doc?.completeness : undefined,
-      open_count: input.content === undefined ? doc?.open_count : undefined, ...quality };
+      completeness: stored ? doc?.completeness : undefined,
+      open_count: stored ? doc?.open_count : undefined, ...quality };
   }
 
   // A sentence copied into three or more other docs of the project (outside the profile's own templates) is a sign the
   // bodies were stamped from one script rather than read and written per component.
-  private sharedSentences(projectId: string, content: string, selfId: number | undefined, profileId: string) {
-    const sentences = (text: string) => {
+  private sharedSentences(projectId: string, content: string[], selfId: number | undefined, files: Record<string, string>) {
+    const sentences = (lines: string[]) => {
       const found = new Map<string, { line: number; response: boolean }>();
-      const lines = markdownLines(text);
       let end = 0;
       let responseCells: boolean[] = [];
       // The change history follows the template's dated pattern in every doc; it is not stamped content.
@@ -490,13 +494,13 @@ export class Lore {
       }
       return found;
     };
-    const bundle = getProfile(this.store, profileId);
-    const template = Object.values(bundle.files).join('\n');
+    const template = Object.values(files).join('\n');
     const mine = [...sentences(content)].filter(([sentence, { response }]) => !template.includes(response ? sentence : sentence.replace(/`…`/gu, '')));
     const counts = new Map<string, number>();
-    for (const head of this.store.listDocs(projectId)) {
-      if (head.id === selfId || ['project', 'connection', 'columns'].includes(head.type)) continue;
-      const other = sentences(this.store.getDocument(head.id).content);
+    const ids = mine.length ? this.store.listDocs(projectId)
+      .filter(head => head.id !== selfId && !['project', 'connection', 'columns'].includes(head.type)).map(head => head.id) : [];
+    for (const body of ids.length < 3 ? [] : this.store.readBodies(ids)) {
+      const other = sentences(markdownLines(body));
       for (const [sentence, { response }] of mine) {
         const match = other.get(sentence);
         if (match && !(response && match.response)) counts.set(sentence, (counts.get(sentence) ?? 0) + 1);
@@ -527,9 +531,10 @@ export class Lore {
       return { ...item, decoded };
     });
     return this.store.transaction(() => {
+      const project = this.project(input.project);
       const doc = this.requireDoc(input);
       if (input.base_hash !== doc.hash) throw new LoreError('[화면 이미지]: base_hash가 현재 본문과 다릅니다. 최신 문서를 다시 읽으세요.');
-      const profile = getProfile(this.store, this.project(doc.project).profile).body;
+      const profile = getProfile(this.store, project.profile).body;
       const { type } = docType(profile, doc.type);
       const existing = this.store.listAssets(doc.id, doc.version);
       const names = new Set<string>();
@@ -572,7 +577,7 @@ export class Lore {
         numbered.push(entry);
         changed.push(asset);
         content = updated;
-        layout = docViews(markdownLines(content), type);
+        if (index + 1 < planned.length) layout = docViews(markdownLines(content), type);
       }
       if (!changed.length) return { doc, duplicate: true, assets };
       const saved = this.save({
@@ -597,9 +602,7 @@ export class Lore {
   }
 
   private assetCopy(doc: DocRecord, duplicate: boolean) {
-    let copy: ReturnType<Lore['exportDoc']> | { status: '대기'; version: number; error: string };
-    try { copy = this.exportDoc(doc); }
-    catch (error) { copy = { status: '대기', version: doc.version, error: errorText(error) }; }
+    const copy = tryCopy(doc.version, () => this.exportDoc(doc));
     return { project: doc.project, key: doc.key, type: doc.type, module: doc.module, version: doc.version,
       hash: doc.hash, history_id: doc.history_id, completeness: doc.completeness, open_count: doc.open_count,
       duplicate, export: copy };
@@ -655,8 +658,9 @@ export class Lore {
   }
 
   brief(locator: Locator) {
-    const doc = this.get(locator);
-    const profile = getProfile(this.store, this.project(doc.project).profile).body;
+    const project = this.project(locator.project);
+    const doc = this.requireDoc(locator);
+    const profile = getProfile(this.store, project.profile).body;
     const { type } = docType(this.storedProfile(profile, doc), doc.type);
     const changed = this.store.countHistorySince(doc);
     const layout = docViews(markdownLines(doc.content), type, false, false, true);
@@ -695,7 +699,8 @@ export class Lore {
         ? renderLibraryBlock(authored, this.store.latestLibraries(project.id), profile.framework_assemblies) : authored;
       const assets = capture ? capture.assets
         : current ? this.store.listAssets(current.id, current.version) : [];
-      const { layout, quality } = evaluateDoc(content, type, profile.quality, key, assets, undefined, false, input.key);
+      const parsed = parseMarkdown(content);
+      const { layout, quality } = evaluateParsedDoc(parsed, content, type, profile.quality, key, assets, undefined, false, input.key);
       guardQuality(quality);
       if (input.ledger_patch) {
         for (const title of input.ledger_patch.sections) {
@@ -716,7 +721,7 @@ export class Lore {
         throw new LoreError(`[이력] 이력 #${history.hist_no}의 대상에 이 문서(${input.type}/${key})가 없습니다.`);
       }
       const untrackedCopy = current?.ledger === null && !history && ledger === null;
-      guardSave(input, content, layout.sections, current, ledger, history, imported || untrackedCopy, layout.locations,
+      guardParsedSave(parsed, input, content, layout.sections, current, ledger, history, imported || untrackedCopy, layout.locations,
         input.type === 'project' ? withoutLibraryBlock : undefined);
       const { section_issues, ...status } = state(layout.sections, ledger);
       const id = this.store.writeDocument({
@@ -762,15 +767,19 @@ export class Lore {
         version: current.version + 1, history_id: null, created_at: scanned_at, worker });
       return { snapshot_id, history, updated: { ...current, version: current.version + 1 } };
     });
-    let copy;
-    if (updated) {
-      try { copy = this.exportDoc(updated); }
-      catch (error) { copy = { status: '대기' as const, version: updated.version, error: errorText(error) }; }
-    }
+    const copy = updated && tryCopy(updated.version, () => this.exportDoc(updated));
     return { project: project.id, snapshot_id, scanned_files, manifests, library_count: rows.length,
       unknown_versions: rows.filter(row => !row.version).length,
       history: history && { history_id: history.history_id, hist_no: history.hist_no },
       overview: copy };
+  }
+
+  private recordChange(project: string, worker: string, recorded_at: string, what: string,
+    snapshot: number, id: string, db?: string) {
+    this.store.writeHistory({ project, kind: '수정', what, files: [], worker, recorded_at,
+      why: db === undefined ? '이전 코드 마스터 스냅샷과 비교했습니다.' : '이전 DB 스키마 스냅샷과 비교했습니다.',
+      targets: [db === undefined ? { type: 'code_group', key: id } : { type: 'table', key: '테이블 ' + id, part: db }],
+      fingerprint: hash(JSON.stringify([db === undefined ? 'codes' : 'schema', snapshot, id])) });
   }
 
   putSchema({ project: projectId, db: named, content }: { project: string; db?: string; content: SchemaSnapshot }) {
@@ -784,11 +793,7 @@ export class Lore {
       const db = named === undefined ? defaultDatabase(project, databases) : databases.find(db => db && sameId(named, db)) ?? named;
       const changes = schemaChanges(this.store.latestSchema(project, db, !first || sameId(first, db)), content);
       const snapshot_id = this.store.writeSchemaSnapshot(project, named === undefined && !first ? undefined : db, importedAt, worker, content);
-      for (const { name, what } of changes) {
-        this.store.writeHistory({ project, kind: '수정', what, why: '이전 DB 스키마 스냅샷과 비교했습니다.', files: [],
-          targets: [{ type: 'table', key: '테이블 ' + name, part: db }], worker, recorded_at: importedAt,
-          fingerprint: hash(JSON.stringify(['schema', snapshot_id, name])) });
-      }
+      for (const { name, what } of changes) this.recordChange(project, worker, importedAt, what, snapshot_id, name, db);
       return { project, db, snapshot_id, table_count: content.tables.length,
         column_count: content.tables.reduce((count, table) => count + table.columns.length, 0), changed_tables: changes.length };
     });
@@ -802,11 +807,7 @@ export class Lore {
     return this.store.transaction(() => {
       const changes = codeChanges(this.store.latestCodes(project), content);
       const snapshot_id = this.store.writeCodesSnapshot(project, importedAt, worker, content);
-      for (const { id, what } of changes) {
-        this.store.writeHistory({ project, kind: '수정', what, why: '이전 코드 마스터 스냅샷과 비교했습니다.', files: [],
-          targets: [{ type: 'code_group', key: id }], worker, recorded_at: importedAt,
-          fingerprint: hash(JSON.stringify(['codes', snapshot_id, id])) });
-      }
+      for (const { id, what } of changes) this.recordChange(project, worker, importedAt, what, snapshot_id, id);
       return { project, snapshot_id, group_count: content.groups.length,
         code_count: content.groups.reduce((count, group) => count + group.codes.length, 0), changed_groups: changes.length };
     });
@@ -850,7 +851,7 @@ export class Lore {
       });
       const proposals = new Map<string, { type: string; key: string }>();
       for (const { type, key } of targets) {
-        if (!this.store.findDocs({ project: project.id, type, key }).length && this.store.listHistory(project.id, key, type).length === 3) {
+        if (!this.store.findDocs({ project: project.id, type, key }).length && this.store.listHistory(project.id, key, type, 4).length === 3) {
           proposals.set(`${type}/${key.toLowerCase()}`, { type, key });
         }
       }
@@ -907,7 +908,7 @@ export class Lore {
     } catch (error) { failure = errorText(error); }
     // Read the head after writing: a version saved meanwhile makes this copy stale.
     if (!failure) failure = this.store.transaction(() => {
-      const latest = this.store.getDocument(doc.id);
+      const latest = this.store.readHead(doc.id);
       return latest.version !== doc.version || latest.hash !== doc.hash
         ? `사본 생성 중 문서가 바뀌었습니다 (사본 v${doc.version}, 최신 v${latest.version}).` : undefined;
     });

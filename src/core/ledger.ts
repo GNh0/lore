@@ -19,18 +19,21 @@ export function normPath(value: string): string {
   return value.replace(/\\/gu, '/').replace(/^\.\//u, '');
 }
 
-function lookupScopeHash(scope: Ledger['scope'], ref: string): string | undefined {
-  const normalizedRef = normPath(ref);
-  const file = scope.files.find(item => normPath(item.path) === normalizedRef);
-  const input = scope.inputs.find(item => item.name === ref);
-  if (file && input && file.hash !== input.hash) return undefined;
-  return file?.hash ?? input?.hash;
-}
-
-function hasScopeRef(scope: Ledger['scope'], ref: string): boolean {
-  const normalizedRef = normPath(ref);
-  return scope.files.some(item => normPath(item.path) === normalizedRef)
-    || scope.inputs.some(item => item.name === ref);
+function scopeIndex(scope: Ledger['scope']) {
+  // Lookup uses the first spelling of a path, whereas a patch replaces the last value.
+  const files = new Map<string, string>();
+  const inputs = new Map<string, string>();
+  for (const { path, hash } of scope.files) {
+    const key = normPath(path);
+    if (!files.has(key)) files.set(key, hash);
+  }
+  for (const { name, hash } of scope.inputs) if (!inputs.has(name)) inputs.set(name, hash);
+  const lookup = (ref: string) => {
+    const file = files.get(normPath(ref));
+    const input = inputs.get(ref);
+    return file && input && file !== input ? undefined : file ?? input;
+  };
+  return { files, inputs, lookup };
 }
 
 export function mergeLedger(previous: Ledger | null, patch: LedgerPatch): Ledger {
@@ -46,7 +49,7 @@ export function mergeLedger(previous: Ledger | null, patch: LedgerPatch): Ledger
     return [...merged.values()];
   }
   const resolvedNotRead = new Set(patch.scope?.resolved_not_read ?? []);
-  const previousScope = previous.scope;
+  const previousScope = scopeIndex(previous.scope);
   const nextScope: Ledger['scope'] = patch.scope ? {
     files: mergeScope(previous.scope.files, patch.scope.files, item => normPath(item.path)),
     inputs: mergeScope(previous.scope.inputs, patch.scope.inputs, item => item.name),
@@ -56,22 +59,19 @@ export function mergeLedger(previous: Ledger | null, patch: LedgerPatch): Ledger
     ])],
   } : previous.scope;
 
-  function untouched<T extends { evidence: Evidence[] }>(item: T): T {
-    return { ...item, evidence: item.evidence.map(evidence => {
+  const fresh = patch.scope ? scopeIndex(nextScope) : previousScope;
+  const stamp = (retained: boolean) => <T extends { evidence: Evidence[] }>(item: T): T => ({
+    ...item, evidence: item.evidence.map(evidence => {
       if (evidence.hash !== undefined) return evidence;
-      const prevHash = lookupScopeHash(previousScope, evidence.ref);
-      if (prevHash !== undefined) return { ...evidence, hash: prevHash };
-      if (hasScopeRef(nextScope, evidence.ref)) return { ...evidence, hash: null };
+      const ref = evidence.ref;
+      const hash = (retained ? previousScope : fresh).lookup(ref);
+      if (hash !== undefined) return { ...evidence, hash };
+      if (retained && (fresh.files.has(normPath(ref)) || fresh.inputs.has(ref))) return { ...evidence, hash: null };
       return evidence;
-    }) };
-  }
-  function patched<T extends { evidence: Evidence[] }>(item: T): T {
-    return { ...item, evidence: item.evidence.map(evidence => {
-      if (evidence.hash !== undefined) return evidence;
-      const freshHash = lookupScopeHash(nextScope, evidence.ref);
-      return freshHash !== undefined ? { ...evidence, hash: freshHash } : evidence;
-    }) };
-  }
+    }),
+  });
+  const untouched = stamp(true);
+  const patched = stamp(false);
   const columnKey = (item: NonNullable<Ledger['columns']>[number]) =>
     JSON.stringify([item.db?.toLowerCase(), item.table.toLowerCase(), item.column.toLowerCase()]);
   const columns = new Map((patch.columns ?? []).map(item => [columnKey(item), patched(item)]));
@@ -97,10 +97,20 @@ export function isOpen(finding: Finding): boolean {
   return finding.kind === 'unknown' || finding.kind === 'needs_runtime' || !!finding.also || !!finding.open;
 }
 
+export function findingsBySection(ledger: Ledger | null) {
+  const groups = new Map<string, Finding[]>();
+  for (const finding of ledger?.findings ?? []) {
+    if (!groups.has(finding.section)) groups.set(finding.section, []);
+    groups.get(finding.section)!.push(finding);
+  }
+  return groups;
+}
+
 export function state(questions: Section[], ledger: Ledger | null) {
+  const groups = findingsBySection(ledger);
   const section_issues: Issue[] = [];
   const sections: SectionState[] = questions.map(section => {
-    const findings = ledger?.findings.filter(item => item.section === section.title) ?? [];
+    const findings = groups.get(section.title) ?? [];
     const open = new Set(findings.filter(isOpen).map(item => item.id));
     const answered = findings.filter(item => item.kind === 'observed' && !isOpen(item));
     const hasObservation = answered.some(item => !item.negative || (!!item.searched && item.evidence.length > 0));
@@ -152,11 +162,9 @@ export function ledgerScope(supplied: Map<string, string>, inputs: { name: strin
 }
 
 export function ledgerReuse(ledger: Ledger, supplied: Map<string, string>, inputs: { name: string; content: string }[]) {
-  const knownFiles = new Set([
-    ...ledger.scope.files.map(item => normPath(item.path)),
-    ...ledger.findings.flatMap(finding => finding.evidence.filter(item => typeof item.hash === 'string').map(item => normPath(item.ref))),
-  ]);
-  const current = new Map([...supplied].filter(([file]) => knownFiles.has(normPath(file))).map(([file, hash]) => [normPath(file), hash]));
+  const { files, inputs: storedInputs } = scopeIndex(ledger.scope);
+  const current = new Map<string, string>();
+  for (const [path, hash] of supplied) current.set(normPath(path), hash);
   const inputHashes = hashInputs(inputs);
   return {
     ...ledger,
@@ -164,20 +172,17 @@ export function ledgerReuse(ledger: Ledger, supplied: Map<string, string>, input
       const reusable = finding.evidence.length > 0 && finding.evidence.every(evidence => {
         if (evidence.hash === null) return false;
         const refPath = normPath(evidence.ref);
-        const file = ledger.scope.files.find(item => normPath(item.path) === refPath);
-        const input = ledger.scope.inputs.find(item => item.name === evidence.ref);
-        if (typeof evidence.hash === 'string') {
-          const hasCurrentFile = current.has(refPath);
-          const hasCurrentInput = inputHashes.has(evidence.ref);
-          if (!hasCurrentFile && !hasCurrentInput) return false;
-          return (!file || current.get(refPath) === evidence.hash)
-            && (!input || inputHashes.get(evidence.ref) === evidence.hash)
-            && (!hasCurrentFile || current.get(refPath) === evidence.hash)
-            && (!hasCurrentInput || inputHashes.get(evidence.ref) === evidence.hash);
+        const file = files.get(refPath);
+        const input = storedInputs.get(evidence.ref);
+        const fileHash = current.get(refPath);
+        const inputHash = inputHashes.get(evidence.ref);
+        if (evidence.hash === undefined) {
+          return !!(file || input) && (!file || fileHash === file) && (!input || inputHash === input);
         }
-        return !!(file || input)
-          && (!file || current.get(refPath) === file.hash)
-          && (!input || inputHashes.get(evidence.ref) === input.hash);
+        // An explicit hash must match every applicable source, including newly supplied ones.
+        return !!(fileHash || inputHash)
+          && (!(file || fileHash) || fileHash === evidence.hash)
+          && (!(input || inputHash) || inputHash === evidence.hash);
       });
       return { ...finding, reusable };
     }),

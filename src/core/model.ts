@@ -94,8 +94,9 @@ export const conceptMapSchema = z.strictObject({
   ...(save_path !== undefined ? { persistence: save_path } : {}),
   ...map,
 }));
+const positive = z.number().int().positive();
 export const profileSchema = z.strictObject({
-  id: segment, version: z.number().int().positive(),
+  id: segment, version: positive,
   example: segment.refine(name => name.endsWith('.md'), '예시는 Markdown 파일이어야 합니다.').optional(),
   routes: z.array(z.strictObject({ target: segment, when: text, entry: text })),
   doc_types: z.record(segment, z.strictObject({
@@ -104,9 +105,9 @@ export const profileSchema = z.strictObject({
     views: z.boolean().optional(), view_heading: viewHeading.optional(),
   })),
   quality: z.strictObject({
-    paragraph_sentences: z.number().int().positive().optional(), bullet_sentences: z.number().int().positive().optional(),
-    cell_sentences: z.number().int().positive().optional(),
-    object_sentence_chars: z.number().int().positive().optional(),
+    paragraph_sentences: positive.optional(), bullet_sentences: positive.optional(),
+    cell_sentences: positive.optional(),
+    object_sentence_chars: positive.optional(),
   }).optional(),
   concept_map: conceptMapSchema.optional(),
   key_rules: z.array(keyRule),
@@ -119,10 +120,7 @@ export const scopeSchema = z.strictObject({
   inputs: z.array(z.strictObject({ name: text, hash: sha256 })).default([]),
   not_read: z.array(text).default([]),
 });
-export const patchScopeSchema = z.strictObject({
-  files: z.array(z.strictObject({ path: text, hash: sha256 })).default([]),
-  inputs: z.array(z.strictObject({ name: text, hash: sha256 })).default([]),
-  not_read: z.array(text).default([]),
+export const patchScopeSchema = scopeSchema.extend({
   resolved_not_read: z.array(text).optional(),
 });
 export const evidenceSchema = z.strictObject({
@@ -152,14 +150,12 @@ const linkSchema = z.strictObject({
   from: linkNode, to: linkNode, via: text.optional(),
   evidence: z.array(evidenceSchema).min(1, '연결을 읽은 위치를 근거로 한 건 이상 입력하세요.'),
 });
-export const ledgerSchema = z.strictObject({
-  scope: scopeSchema, findings: z.array(findingSchema),
-  columns: z.array(columnSchema).optional(), links: z.array(linkSchema).optional(),
-});
+const mappings = { columns: z.array(columnSchema).optional(), links: z.array(linkSchema).optional() };
+export const ledgerSchema = z.strictObject({ scope: scopeSchema, findings: z.array(findingSchema), ...mappings });
 export const ledgerPatchSchema = z.strictObject({
   sections: z.array(text), scope: patchScopeSchema.optional(),
   findings: z.array(findingSchema).default([]),
-  columns: z.array(columnSchema).optional(), links: z.array(linkSchema).optional(),
+  ...mappings,
 }).refine(patch => patch.sections.length > 0 || !!patch.columns?.length || !!patch.links?.length, {
   path: ['sections'], message: '갱신할 섹션 또는 컬럼 또는 연결을 지정하세요.',
 });
@@ -167,14 +163,14 @@ export const locatorShape = { project: segment, key: docKey, type: segment.optio
 export const saveSchema = z.strictObject({
   ...locatorShape, type: segment, title: text.optional(), content: z.string(),
   initial: z.boolean().optional(), base_hash: sha256.optional(), shrink_ok: z.boolean().optional(),
-  history_id: z.number().int().positive().optional(), ledger: ledgerSchema.optional(), ledger_patch: ledgerPatchSchema.optional(),
+  history_id: positive.optional(), ledger: ledgerSchema.optional(), ledger_patch: ledgerPatchSchema.optional(),
 });
 export const targetSchema = z.strictObject({ type: segment, key: docKey, part: text.optional(), module: segment.optional() });
 export const historySchema = z.strictObject({
   project: segment, requester: text.optional(), worked_at: z.iso.datetime({ offset: true }).optional(),
   kind: z.enum(['추가', '수정', '버그', '삭제']), what: text, why: text,
   before: text.optional(), after: text.optional(), files: z.array(text).default([]),
-  corrects_history_id: z.number().int().positive().optional(), targets: z.array(targetSchema).min(1),
+  corrects_history_id: positive.optional(), targets: z.array(targetSchema).min(1),
 });
 
 export type Profile = z.infer<typeof profileSchema>;
@@ -213,6 +209,8 @@ export function containsSecret(text: string): boolean {
   return secretPatterns.some(pattern => pattern.test(text)) || hasConnectionString(text);
 }
 
+const issuePath = (issue: z.core.$ZodIssue) => issue.path.map(part => containsSecret(String(part)) ? '<필드명>' : String(part)).join('.');
+
 
 function formatIssue(issue: z.core.$ZodIssue): string {
   if (issue.code === 'unrecognized_keys') {
@@ -230,7 +228,7 @@ function formatIssue(issue: z.core.$ZodIssue): string {
     const expected = issue.path.at(-1) === 'hash' ? 'SHA-256 해시 또는 null'
       : issue.path[0] === 'dependency_sources' ? '파일 이름 문자열 또는 file, pattern, source를 가진 객체'
         : issue.errors.map(branch => branch.map(item => {
-          const path = item.path.map(part => containsSecret(String(part)) ? '<필드명>' : String(part)).join('.');
+          const path = issuePath(item);
           return (path ? path + ': ' : '') + formatIssue(item);
         }).join(', ')).filter(Boolean).join(' 또는 ');
     return '입력 형식을 확인하세요. 필요한 형식: ' + (expected || '해당 필드에 정의된 형식 중 하나') + '.';
@@ -250,7 +248,7 @@ export function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S
   const result = schema.safeParse(input);
   if (result.success) return result.data;
   throw new LoreError(result.error.issues.map(issue => {
-    const path = issue.path.map(part => containsSecret(String(part)) ? '<필드명>' : String(part)).join('.') || 'input';
+    const path = issuePath(issue) || 'input';
     let context = '';
     const [parent, group, index] = issue.path;
     if ((parent === 'ledger' || parent === 'ledger_patch') && group === 'findings' && typeof index === 'number') {

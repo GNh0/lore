@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { missing, readJson, writeAtomic } from './files.js';
 import { guardSecrets } from './guard.js';
 import { conceptKey, conceptMapSchema, keyRule, LoreError, parse, relativePath, sameId, segment, suppliedFiles, text, type Profile } from './model.js';
-import { resolveKey } from './profile.js';
+import { keyResolver, resolveKey } from './profile.js';
 import type { Project } from '../store/store.js';
 
 const configSchema = z.strictObject({
@@ -58,18 +58,28 @@ export function wikiModuleCode(value: string) {
   return code;
 }
 
-export function projectConceptMap(project: Project) {
-  return parse(z.strictObject({ concept_map: conceptMapSchema.optional() }),
-    { concept_map: project.settings.concept_map }).concept_map;
+function setting<S extends z.ZodType>(key: string, schema: S) {
+  const field = z.strictObject({ [key]: schema.optional() });
+  return ({ settings }: Project): z.infer<S> | undefined => parse(field, { [key]: settings[key] })[key];
 }
 
-export function projectTerms(project: Project) {
-  return parse(z.strictObject({ terms: z.record(text, text).optional() }), { terms: project.settings.terms }).terms ?? {};
-}
+const treeSetting = z.enum(['module', 'source']);
+const terms = setting('terms', z.record(text, text));
+const tree = setting('tree', treeSetting);
+const paths = setting('module_paths', z.record(segment, text));
+const modulePaths = (project: Project) => Object.entries(paths(project) ?? {});
+const projectKeyRules = setting('key_rules', projectKeyRulesSchema);
+export const projectConceptMap = setting('concept_map', conceptMapSchema);
+export const projectTerms = (project: Project) => terms(project) ?? {};
+// `source` keeps the container name in a member key: `lib/member`.
+export const projectTree = (project: Project) => tree(project) ?? 'module';
 
-// `source` makes a member of a container file (a library, a module file) keep the container in its key: `lib/member`.
-export function projectTree(project: Project) {
-  return parse(z.strictObject({ tree: z.enum(['module', 'source']).optional() }), { tree: project.settings.tree }).tree ?? 'module';
+const conceptPair = z.strictObject({ key: conceptKey, value: text });
+const termPair = z.strictObject({ source: text, term: text });
+function pair(value: string, message: string) {
+  const match = /^([^=]+)=(.+)$/u.exec(value);
+  if (!match) throw new LoreError(message);
+  return match;
 }
 
 export function projectSettings(project: Project, customer?: string, module?: string, concepts?: string[],
@@ -95,9 +105,8 @@ export function projectSettings(project: Project, customer?: string, module?: st
   if (concepts !== undefined) {
     const map = { ...projectConceptMap(project) };
     for (const concept of concepts) {
-      const pair = /^([^=]+)=(.+)$/u.exec(concept);
-      if (!pair) throw new LoreError('[concept_map] 개념은 <키>=<값>으로 지정하세요.');
-      const input = parse(z.strictObject({ key: conceptKey, value: text }), { key: pair[1].trim(), value: pair[2] });
+      const [, key, value] = pair(concept, '[concept_map] 개념은 <키>=<값>으로 지정하세요.');
+      const input = parse(conceptPair, { key: key.trim(), value });
       map[input.key] = input.value === 'null' ? null : input.value;
     }
     settings.concept_map = map;
@@ -105,34 +114,23 @@ export function projectSettings(project: Project, customer?: string, module?: st
   if (terms !== undefined) {
     const glossary = { ...projectTerms(project) };
     for (const term of terms) {
-      const pair = /^([^=]+)=(.+)$/u.exec(term);
-      if (!pair) throw new LoreError('[terms] 용어는 <원문>=<용어>로 지정하세요.');
-      const input = parse(z.strictObject({ source: text, term: text }), { source: pair[1].trim(), term: pair[2].trim() });
+      const [, source, value] = pair(term, '[terms] 용어는 <원문>=<용어>로 지정하세요.');
+      const input = parse(termPair, { source: source.trim(), term: value.trim() });
       const existing = Object.keys(glossary).find(key => sameId(key, input.source));
       if (existing !== undefined) delete glossary[existing];
       if (input.term !== 'null') glossary[input.source] = input.term;
     }
     settings.terms = glossary;
   }
-  if (tree !== undefined) settings.tree = parse(z.enum(['module', 'source']), tree);
+  if (tree !== undefined) settings.tree = parse(treeSetting, tree);
   if (rules !== undefined) settings.key_rules = parse(z.strictObject({ key_rules: projectKeyRulesSchema }), { key_rules: rules }).key_rules;
   guardSecrets('', settings);
   return settings;
 }
 
 export function projectModule(module: string) {
-  const pair = /^([^=]+)=(.+)$/u.exec(module);
-  if (!pair) throw new LoreError('[모듈] 모듈은 <코드>=<이름>으로 지정하세요.');
-  return { code: wikiModuleCode(pair[1]), name: parse(text, pair[2]) };
-}
-
-function modulePaths(project: Project) {
-  return Object.entries(parse(z.strictObject({ module_paths: z.record(segment, text).optional() }),
-    { module_paths: project.settings.module_paths }).module_paths ?? {});
-}
-
-function projectKeyRules(project: Project) {
-  return parse(z.strictObject({ key_rules: projectKeyRulesSchema.optional() }), { key_rules: project.settings.key_rules }).key_rules;
+  const [, code, name] = pair(module, '[모듈] 모듈은 <코드>=<이름>으로 지정하세요.');
+  return { code: wikiModuleCode(code), name: parse(text, name) };
 }
 
 export function contains(root: string, target: string): boolean {
@@ -180,28 +178,24 @@ function tomlName(content: string, section: string) {
   return name?.[1] ?? name?.[2];
 }
 
-interface FolderFiles { files: Set<string>; read: (name: string) => string }
-type FolderReader = (folder: string) => FolderFiles | undefined;
-
-function suppliedFolders(manifests: { path: string; content: string }[]): FolderReader {
-  return rel => {
-    const inFolder = new Map(manifests.filter(item => dirname(item.path) === (rel || '.')).map(item => [basename(item.path), item.content]));
-    return { files: new Set(inFolder.keys()), read: name => inFolder.get(name) ?? '' };
-  };
+function suppliedFolders(manifests: { path: string; content: string }[]) {
+  const folders = new Map<string, Map<string, string>>();
+  for (const { path, content } of manifests) {
+    const folder = dirname(path);
+    if (!folders.has(folder)) folders.set(folder, new Map());
+    folders.get(folder)!.set(basename(path), content);
+  }
+  return folders;
 }
 
 // The nearest manifest folder above the file names its module. The project root itself never does.
-function packageModule(folders: FolderReader, path: string) {
-  const found: [string, FolderFiles][] = [];
+function packageModule(folders: ReturnType<typeof suppliedFolders>, path: string) {
   const parts = path.split('/').slice(0, -1);
-  for (let depth = 1; depth <= parts.length; depth++) {
-    const rel = parts.slice(0, depth).join('/');
-    const content = folders(rel);
-    if (!content) break;
-    found.push([rel, content]);
-  }
-  for (const [folder, { files, read: raw }] of found.reverse()) {
-    const read = (name: string) => raw(name).replace(/^\uFEFF/u, '');
+  for (; parts.length; parts.pop()) {
+    const folder = parts.join('/');
+    const files = folders.get(folder);
+    if (!files) continue;
+    const read = (name: string) => files.get(name)?.replace(/^\uFEFF/u, '') ?? '';
     const npmName = () => {
       try {
         const name = JSON.parse(read('package.json'))?.name;
@@ -220,7 +214,7 @@ function packageModule(folders: FolderReader, path: string) {
       () => tomlName(read('Cargo.toml'), 'package'),
       npmName, pythonName,
       () => /^[ \t]*module[ \t]+["`]?([^\s"`]+)/mu.exec(read('go.mod'))?.[1].split('/').at(-1),
-      () => [...files].sort().find(name => /\.(?:cs|vb)proj$/iu.test(name))?.replace(/\.(?:cs|vb)proj$/iu, ''),
+      () => [...files.keys()].sort().find(name => /\.(?:cs|vb)proj$/iu.test(name))?.replace(/\.(?:cs|vb)proj$/iu, ''),
       mavenName,
       () => files.has('build.gradle') || files.has('build.gradle.kts') ? folder.split('/').at(-1) : undefined,
     ];
@@ -281,20 +275,23 @@ export function resolveSourceKey(place: { manifests?: { path: string; content: s
     guardSecrets('', other);
     throw new LoreError(`[file] ${path}와 ${other}가 같은 문서 키를 사용합니다. member 또는 key로 구분하세요.`);
   };
-  const sameTarget = (other: string) => {
-    if (casePath(other) === casePath(path)) return;
-    let match;
-    try { match = resolveKey(other, rules); }
-    catch (error) { if (error instanceof LoreError) return; throw error; }
-    if (sameId(match.key, target.key) && sameId(moduleFor(other, match).module, target.module)) collision(other);
-  };
+  if (place.paths) {
+    const resolveOther = keyResolver(rules);
+    for (const other of place.paths) {
+      if (casePath(other) === casePath(path)) continue;
+      let match;
+      try { match = resolveOther(other); }
+      catch (error) { if (error instanceof LoreError) continue; throw error; }
+      if (sameId(match.key, target.key) && sameId(moduleFor(other, match).module, target.module)) collision(other);
+    }
+    return target;
+  }
   // Only inspect candidate file names, not their contents. Declarative file rules cannot discover member selectors.
   const literal = (value: string) => value.replace(/[[\]{}()?*+!@]/gu, ch => '\\' + ch);
   const patterns = rules.map(rule => rule.file.replace(/\\/gu, '/'))
     .filter(pattern => !isAbsolute(pattern) && !/^[a-z]:/iu.test(pattern) && !pattern.split('/').includes('..'))
     .map(pattern => pattern.replace(/\{(?:module|key)\}|[\[\]{}()+!@]/gu, token =>
       token === '{module}' ? '*' : token === '{key}' ? literal(target.key) : literal(token)));
-  for (const other of place.paths ?? []) sameTarget(other);
   // Without paths the agent lists the files matching these patterns on its machine and resolves again with them.
-  return place.paths ? target : { ...target, collisions: 'not_checked' as const, collision_globs: patterns };
+  return { ...target, collisions: 'not_checked' as const, collision_globs: patterns };
 }

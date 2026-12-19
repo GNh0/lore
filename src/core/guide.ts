@@ -11,12 +11,12 @@ export const guideSchema = z.strictObject({ path: relativePath.optional() });
 
 function guideFiles(dir = skillRoot): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(item => item.isDirectory() ? guideFiles(join(dir, item.name))
-    : item.isFile() ? [relative(skillRoot, join(dir, item.name)).split(sep).join('/')] : []).sort();
+    : item.isFile() ? [relative(skillRoot, join(dir, item.name)).split(sep).join('/')] : []);
 }
 
 /** The skill this server ships, served to agents whose machine has only the stub skill. */
 export function readGuide(path?: string) {
-  const files = guideFiles();
+  const files = guideFiles().sort();
   const target = path ?? 'SKILL.md';
   if (!files.includes(target)) throw new LoreError(`[path] 안내 파일이 아닙니다: ${target}. 후보: ${files.join(', ')}`);
   const skill = readFileSync(join(skillRoot, 'SKILL.md'), 'utf8');

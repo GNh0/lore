@@ -1,4 +1,4 @@
-import { headingSpan, matchesHeading, numberedColumns, tableCells, tableEnd, tableStarts, visibleHeadings, type Heading } from './markdown.js';
+import { headingSpan, matchesHeading, isNumbered, numberedColumns, tableCells, tableEnd, tableStarts, visibleHeadings, type Heading } from './markdown.js';
 import type { DocType, Section } from './model.js';
 
 export type Issue = { section: string; line?: number; reason: string };
@@ -78,7 +78,7 @@ export function docViews(lines: string[], type: DocType, plannedToolbar = false,
     const tables = lines.slice(start, end).flatMap((_, index) => tableStarts(lines, start + index) ? [start + index] : []);
     const columns = tables.length ? tableCells(lines[tables[0]]) : [];
     const first = views[0];
-    const numbered = numberedColumns.every((title, index) => columns[index] === title);
+    const numbered = isNumbered(columns);
     const extras = numbered ? columns.slice(numberedColumns.length) : [];
     if (toolbar.length !== 1 || toolbar[0].level !== 3 || toolbar[0].index < first.heading.start || toolbar[0].index >= first.end
       || tables.length !== 1

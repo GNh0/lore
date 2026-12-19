@@ -3,7 +3,7 @@ import { canonicalHeading, headingSpan, markdownLines, matchesHeading, tableCell
 import type { Ledger } from './model.js';
 import type { SchemaSnapshot, SchemaTable } from './schema.js';
 import type { CodesSnapshot } from './codes.js';
-import { agreedLabel, labelList, type resolveWikiLinks } from './wiki-graph.js';
+import { append, agreedLabel, labelList, type resolveWikiLinks } from './wiki-graph.js';
 import type { DocRecord, HistoryRow } from '../store/store.js';
 
 type SharedKind = 'routine' | 'table';
@@ -67,7 +67,8 @@ export const asObject = (table: TableRef): SharedObject => ({ kind: 'table', nam
 export const columnId = (table: TableRef, column: string) => JSON.stringify([objectId(asObject(table)), column.toLowerCase()]);
 export const anchorPart = (name: string) => name.toLowerCase().replace(/[^a-z0-9_-]/gu, ch => '~' + ch.codePointAt(0)!.toString(16) + '~');
 // Only tables get a page: a routine is a doc of its own or a name inside the docs that call it.
-export const hasPage = ({ object }: ObjectPage) => object.kind === 'table';
+type TablePage = ObjectPage & { object: Extract<SharedObject, { kind: 'table' }> };
+export const hasPage = (page: ObjectPage): page is TablePage => page.object.kind === 'table';
 // Docs are listed on the pages they use (the reverse side), so this is a navigation link.
 export const screenLink = (item: Screen, from: string) => navLink(item.doc.key + ' ' + item.title, from, docFile(item));
 
@@ -80,9 +81,8 @@ export function docTableLabel({ object, columns }: ObjectPage, screen: Screen) {
 
 // A table's own description: the schema's, then the one the database-level docs agree on, then the docs' labels:
 // the one they all use, or their names listed most used first. Each doc's own name also shows where it is listed.
-export function tableDescription(entry: ObjectPage, authored?: string) {
+export function tableDescription(entry: TablePage, authored?: string) {
   const { object, uses } = entry;
-  if (object.kind !== 'table') return '';
   return object.table.schema.description.trim() || authored || labelList([...uses].map(screen => docTableLabel(entry, screen)));
 }
 
@@ -366,8 +366,7 @@ export function mappingSections(rows: ReturnType<ReturnType<typeof resolveWikiLi
     for (const row of rows) {
       if ((row.kind === 'input' || row.kind === 'output' ? 'handoff' : row.kind) !== kind) continue;
       const key = row.routine.toLowerCase();
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(row);
+      append(groups, key, row);
     }
     if (!groups.size) continue;
     result.push('## ' + title, '');

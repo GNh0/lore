@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { differences } from './schema.js';
 import { segment, text } from './model.js';
 
 const code = z.strictObject({
@@ -17,14 +18,10 @@ export function codeChanges(previous: CodesSnapshot | undefined, content: CodesS
     const old = before.get(key);
     const next = after.get(key);
     if (!old || !next) return [{ id: (next ?? old)!.id, what: next ? '코드 그룹 추가' : '코드 그룹 삭제' }];
-    const oldCodes = new Map(old.codes.map(code => [code.value, code.name]));
-    const newCodes = new Map(next.codes.map(code => [code.value, code.name]));
-    const differences = (values: string[], title: string) => values.length ? [title + ': ' + values.join(', ')] : [];
+    const values = (group: typeof next) => new Map(group.codes.map(code => [code.value, code]));
     const details = [
       ...(old.id !== next.id || old.name !== next.name ? ['코드 그룹 이름 변경'] : []),
-      ...differences([...newCodes.keys()].filter(value => !oldCodes.has(value)), '추가 값'),
-      ...differences([...oldCodes.keys()].filter(value => !newCodes.has(value)), '삭제 값'),
-      ...differences([...newCodes.keys()].filter(value => oldCodes.has(value) && oldCodes.get(value) !== newCodes.get(value)), '의미 변경'),
+      ...differences(values(old), values(next), '값', code => code.value, (a, b) => a.name !== b.name, '의미 변경'),
     ];
     return details.length ? [{ id: next.id, what: details.join(' / ') }] : [];
   });

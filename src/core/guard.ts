@@ -1,5 +1,6 @@
 import { evidenceRows, headingSpan, markdownLines, markerProse, parseMarkdown, visibleHeadings, type Heading } from './markdown.js';
-import { containsSecret, LoreError, type Finding, type Ledger, type SaveInput, type Section } from './model.js';
+import { findingsBySection } from './ledger.js';
+import { containsSecret, LoreError, type Ledger, type SaveInput, type Section } from './model.js';
 import type { SchemaSnapshot } from './schema.js';
 import type { CodesSnapshot } from './codes.js';
 import type { Issue } from './views.js';
@@ -61,75 +62,62 @@ export function guardConnection(content: string, metadata: unknown): void {
   if (field !== undefined) fail('외부 연결', reason, field);
 }
 
-export function guardSchema(project: string, snapshot: SchemaSnapshot, db?: string): void {
+function snapshotGuard(section: string) {
   const secret = (row: string, value: string) => {
-    if (containsSecret(value)) fail('스키마', '연결 문자열이나 비밀값을 제거하세요.', row);
+    if (containsSecret(value)) fail(section, '연결 문자열이나 비밀값을 제거하세요.', row);
   };
-  const unique = (seen: Set<string>, row: string, value: string) => {
-    const id = value.toLowerCase();
-    if (seen.has(id)) fail('스키마', '이름이 중복됩니다. 같은 이름은 한 번만 입력하세요.', row);
-    seen.add(id);
-  };
+  // Check fields in order before testing the first one for uniqueness.
+  function rows<K extends string, T extends Record<K, string>>(path: string, items: T[], fields: [K, ...K[]],
+    children?: (row: string, item: T) => void, duplicate = '이름이 중복됩니다. 같은 이름은 한 번만 입력하세요.', exact = false) {
+    const seen = new Set<string>();
+    for (const [index, item] of items.entries()) {
+      const row = path + '.' + index;
+      for (const field of fields) secret(row + '.' + field, item[field]);
+      const value = item[fields[0]];
+      const key = exact ? value : value.toLowerCase();
+      if (seen.has(key)) fail(section, duplicate, row + '.' + fields[0]);
+      seen.add(key);
+      children?.(row, item);
+    }
+  }
+  return { secret, rows };
+}
+
+export function guardSchema(project: string, snapshot: SchemaSnapshot, db?: string): void {
+  const { secret, rows } = snapshotGuard('스키마');
   secret('project', project);
   if (db !== undefined) secret('db', db);
   secret('source', snapshot.source);
-  const tables = new Set<string>();
-  for (const [index, table] of snapshot.tables.entries()) {
-    const row = 'tables.' + index;
-    secret(row + '.name', table.name);
-    secret(row + '.description', table.description);
-    unique(tables, row + '.name', table.name);
-    const columns = new Set<string>();
-    for (const [at, column] of table.columns.entries()) {
-      const field = row + '.columns.' + at;
-      secret(field + '.name', column.name);
-      secret(field + '.type', column.type);
-      secret(field + '.description', column.description);
-      unique(columns, field + '.name', column.name);
-    }
-    const indexes = new Set<string>();
-    for (const [at, item] of (table.indexes ?? []).entries()) {
-      const field = row + '.indexes.' + at;
-      secret(field + '.name', item.name);
-      unique(indexes, field + '.name', item.name);
-      for (const [position, column] of item.columns.entries()) secret(field + '.columns.' + position, column);
-    }
-  }
+  rows('tables', snapshot.tables, ['name', 'description'], (row, table) => {
+    rows(row + '.columns', table.columns, ['name', 'type', 'description']);
+    rows(row + '.indexes', table.indexes ?? [], ['name'], (field, index) => {
+      index.columns.forEach((column, at) => secret(field + '.columns.' + at, column));
+    });
+  });
 }
 
 export function guardCodes(project: string, snapshot: CodesSnapshot): void {
-  const secret = (row: string, value: string) => {
-    if (containsSecret(value)) fail('코드 마스터', '연결 문자열이나 비밀값을 제거하세요.', row);
-  };
+  const { secret, rows } = snapshotGuard('코드 마스터');
   secret('project', project);
   secret('source', snapshot.source);
-  const ids = new Set<string>();
-  for (const [index, group] of snapshot.groups.entries()) {
-    const row = 'groups.' + index;
-    secret(row + '.id', group.id);
-    secret(row + '.name', group.name);
-    const id = group.id.toLowerCase();
-    if (ids.has(id)) fail('코드 마스터', '중복 그룹 ID를 제거하세요.', row + '.id');
-    ids.add(id);
-    const values = new Set<string>();
-    for (const [position, code] of group.codes.entries()) {
-      const field = row + '.codes.' + position;
-      secret(field + '.value', code.value);
-      secret(field + '.name', code.name);
-      if (values.has(code.value)) fail('코드 마스터', '그룹 안에서 중복 값을 제거하세요.', field + '.value');
-      values.add(code.value);
-    }
-  }
+  rows('groups', snapshot.groups, ['id', 'name'], (row, group) => {
+    rows(row + '.codes', group.codes, ['value', 'name'], undefined, '그룹 안에서 중복 값을 제거하세요.', true);
+  }, '중복 그룹 ID를 제거하세요.');
   guardSecrets('', snapshot);
 }
 
-function visibleLength(content: string): number {
-  return [...markdownLines(content).join('\n').replace(/\s+/gu, '')].length;
+function visibleLength(lines: string[]): number {
+  return [...lines.join('\n').replace(/\s+/gu, '')].length;
 }
 
 export function guardSave(input: SaveInput, content: string, sections: Section[], current: DocRecord | undefined,
   ledger: Ledger | null, history: HistoryRow | undefined, imported = false, locations?: Map<string, Heading>,
   authored = (body: string) => body): void {
+  guardParsedSave(undefined, input, content, sections, current, ledger, history, imported, locations, authored);
+}
+
+export function guardParsedSave(parsed: ReturnType<typeof parseMarkdown> | undefined,
+  ...[input, content, sections, current, ledger, history, imported = false, locations, authored]: Parameters<typeof guardSave>): void {
   if (current) {
     if (input.initial) {
       fail('문서', '이미 문서가 있습니다. initial을 빼고 현재 base_hash를 지정하세요.');
@@ -147,22 +135,23 @@ export function guardSave(input: SaveInput, content: string, sections: Section[]
   }
   if (!content.trim()) fail('문서', '본문을 작성하세요.');
   guardSecrets(content, { title: input.title, ledger });
-  const parsed = parseMarkdown(content);
+  parsed ??= parseMarkdown(content);
   if (parsed.unclosedFence) fail('문서', '닫히지 않은 코드 블록을 닫으세요.');
   if (parsed.unclosedComment) fail('문서', '닫히지 않은 HTML 주석을 닫으세요.');
-  if (current && !input.shrink_ok && visibleLength(authored(content)) < visibleLength(authored(current.content)) / 2) {
+  if (current && !input.shrink_ok && visibleLength(authored ? markdownLines(authored(content)) : parsed.lines)
+    < visibleLength(markdownLines(authored ? authored(current.content) : current.content)) / 2) {
     fail('문서', '본문이 직전 버전의 50% 미만으로 줄었습니다. 의도한 축소라면 shrink_ok: true를 지정하세요.');
   }
   if (history && !new RegExp(`이력\\s*#${history.hist_no}(?![0-9])`, 'u').test(parsed.lines.join('\n'))) {
     fail('이력', `본문에 '이력 #${history.hist_no}'를 표시하세요.`);
   }
-  guardLedger(content, sections, ledger, imported, locations, input.type === 'project');
+  guardLedger(content, sections, ledger, imported, locations, input.type === 'project', false, parsed.lines);
 }
 
 export function guardLedger(content: string, sections: Section[], ledger: Ledger | null, imported = false,
-  locations?: Map<string, Heading>, project = false, aliases = false): void {
-  const visibleLines = markdownLines(content);
+  locations?: Map<string, Heading>, project = false, aliases = false, visibleLines = markdownLines(content)): void {
   if (project && !sections.some(item => item.title === '공통 컬럼')) {
+    visibleLines = visibleLines.slice();
     const headings = visibleHeadings(visibleLines);
     for (const heading of headings.filter(item => item.level === 2 && item.title === '공통 컬럼')) {
       visibleLines.fill('', heading.index, headingSpan(headings, heading, visibleLines.length).end);
@@ -190,16 +179,15 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
   if (!ledger && sections.length) fail('장부', '질문이 정의된 문서에는 ledger 또는 ledger_patch가 필요합니다.');
 
   const sectionsByTitle = new Map(sections.map(item => [item.title, item]));
-  const sectionNames = new Set(sectionsByTitle.keys());
   const allowedKinds = new Set(['tool', 'runtime', 'human', ...sections.flatMap(item => [...item.needs, ...(item.optional_needs ?? [])])]);
-  const findingsById = new Map<string, Finding>();
+  const ids = new Set<string>();
   const issues: Issue[] = [];
   for (const finding of ledger?.findings ?? []) {
     const { section, evidence, kind, id, row } = finding;
     const label = row ? `${row} (${id})` : id;
-    if (!sectionNames.has(section)) fail(section, '프로필에 정의되지 않은 섹션입니다.', label);
-    if (findingsById.has(id)) fail(section, '결론 ID가 중복됩니다.', label);
-    findingsById.set(id, finding);
+    if (!sectionsByTitle.has(section)) fail(section, '프로필에 정의되지 않은 섹션입니다.', label);
+    if (ids.has(id)) fail(section, '결론 ID가 중복됩니다.', label);
+    ids.add(id);
     if ((kind === 'observed' || kind === 'inferred')
       && ((!finding.negative && !evidence.length) || evidence.some(item => !item.ref || !item.where))) {
       fail(section, `${kind} 결론에는 ref와 where가 있는 근거가 필요합니다 (negative: true이며 searched를 적은 경우 제외).`, label);
@@ -230,6 +218,8 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
       issues.push({ section, reason: `행/결론 ${label}: '${completion[0]}'에는 runtime 근거가 필요합니다.` });
     }
   }
+  const markerEntries = Object.entries(markers) as [keyof typeof markers, string][];
+  const groups = findingsBySection(ledger);
   const ownedLines = new Set<number>();
   const rawLines = content.split('\n');
   for (const { section: { title, row_evidence }, heading } of requiredHeadings) {
@@ -240,8 +230,8 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
     for (let lineIndex = span.start; lineIndex < span.end; lineIndex++) ownedLines.add(lineIndex);
     const prose = visibleLines.slice(span.start, span.end)
       .map((line, index) => nested.some(child => index + span.start >= child.start && index + span.start < child.end) ? '' : markerProse(line));
-    const findings = ledger?.findings.filter(item => item.section === title) ?? [];
-    for (const [kind, marker] of Object.entries(markers) as [keyof typeof markers, string][]) {
+    const findings = groups.get(title) ?? [];
+    for (const [kind, marker] of markerEntries) {
       const ids = findings.filter(item => item.kind === kind || item.also === kind).map(item => item.id);
       const row = prose.findIndex(line => line.includes(marker));
       if (row < 0 && ids.length) {
@@ -270,7 +260,7 @@ export function guardLedger(content: string, sections: Section[], ledger: Ledger
           issues.push({ section: title, reason: `행/결론 ${rowLabel}: 누락 행: 장부에 row='${rowKey}'인 결론을 적으세요.` });
           continue;
         }
-        for (const [kind, marker] of Object.entries(markers) as [keyof typeof markers, string][]) {
+        for (const [kind, marker] of markerEntries) {
           const findingNeedsMarker = rowFindings.some(item => item.kind === kind || item.also === kind);
           const rowHasMarker = statement.includes(marker);
           if (findingNeedsMarker && !rowHasMarker) {
