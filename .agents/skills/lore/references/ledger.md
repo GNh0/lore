@@ -36,7 +36,7 @@ Use doc-type `needs` or `optional_needs`, or `tool`, `runtime` or `human`. Set `
 ## Status
 
 Never submit section or doc status. With a ledger, `answered` requires no open finding even in optional sections, every need covered by settled observed findings and one such observation unless `requires_finding: false` waives that last requirement. Otherwise a section with observed or inferred findings is `partial`, and any other is `unresolved`. Inference alone neither meets needs nor blocks answered unless open.
-Report 완료 for all answered, 미완 for all unresolved, 부분 otherwise and 근거없음 without a ledger. Inspect `ledger_status` on check and `section_issues` on save. Missing coverage permits saving, but malformed findings or a missing required ledger do not. Never cut markers, findings or useful text for status.
+Report 완료 for all answered, 미완 for all unresolved, 부분 otherwise and 근거없음 without a ledger. On check read each `sections[].status` and the `ledger_status` warning in `rules`, which lists the sections not yet answered. On save read `completeness` and `section_issues`. `docs_list` filters by the same value as `status`. Missing coverage permits saving, but malformed findings or a missing required ledger do not. Never cut markers, findings or useful text for status.
 
 ## Columns
 

@@ -33,6 +33,6 @@
 
 ## Users
 
-1. Identify the reachable [doc unit](analysis.md#doc-units) making the call, including calls through uniquely wired adapters. Fold single-owner helpers and pure client wrappers into the caller. Exclude upstream-only entries, units beyond a network hop or callback and subclasses whose overrides replace the call.
+1. Identify the reachable [doc unit](analysis.md#doc-units) making the call, including calls through uniquely wired adapters. A helper or client wrapper with one caller is that caller. One that qualifies for its own doc under [doc units](analysis.md#doc-units) rule 3 is itself the user, also when the request does not name it. Exclude upstream-only entries, units beyond a network hop or callback and subclasses whose overrides replace the call.
 2. In the calling unit's ledger link each carried field, param, result or column to the operation, or link the bare unit key as param to the operation for usage alone. Any operation link counts as usage. Never assign usage to mere producers or callers of shared routines even before the routine doc exists.
 3. In the connection ledger link each operation to a param named by the executing unit's exact doc key alone, even before documentation or outside the request. Link carried values separately.

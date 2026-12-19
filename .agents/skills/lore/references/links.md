@@ -8,7 +8,7 @@ Use [kind traces](analysis.md#kinds), profile conventions and at least one [evid
 |---|---|---|
 | Every DB table read or written | Set `column: "*"` and label what the whole table stores | No `values` or single-list label |
 | Written or filter columns including system fields | Read assignments to label columns (`CREATED_AT` set to current time → 등록일시). Prefer the visible caption when present. Use general meaning if another column determines meaning | Never copy labels or code meanings from another doc or guess from names |
-| Each stored code this unit sets or tests | Add `values` entries only for these codes with this unit’s meaning and `kind`. Mark a matching master or overview 코드 규칙 name observed. If the unit sets the code for another reason, record that observed reason (stock shortage rather than 보류) | Except without a name infer a short meaning from the fixed assignment and mark inferred |
+| Each stored code this unit sets or tests | Add `values` entries only for these codes, each `{ "value": "N", "meaning": "대기", "kind": "observed" }`: the stored code, this unit’s meaning and `observed` or `inferred`. Mark a matching master or overview 코드 규칙 name observed. If the unit sets the code for another reason, record that observed reason (stock shortage rather than 보류) | Except without a name infer a short meaning from the fixed assignment and mark inferred |
 | DB columns | Name column nodes `TABLE.COLUMN`. With multiple DBs set the owning `db` on every entry, including `*`, even before import and use `DB/TABLE.COLUMN`. Keep lookup evidence in the ledger only | No data rows |
 | File or browser state | Record findings where described | No column entries or column links |
 

@@ -7,7 +7,7 @@
 ## Project settings
 
 1. Keep the default tree where a package or module names the unit and the file does not. Set `tree: "source"` with `docs_project_set` before the first doc only when the source names its units by the file or library that holds them (a library file that holds many objects). Keys of those members then keep the container (`lib/member`). Decide once: a later change changes keys.
-2. A module code identifies a feature or package folder. Resolution prefers the longest registered path, then `{module}` in a rule, nearest naming manifest below root, then `_` (기본).
+2. A module code identifies a feature or package folder. Technical subfolders inside it (actions, components, state) belong to that module and get no code of their own. Resolution prefers the longest registered path, then `{module}` in a rule, nearest naming manifest below root, then `_` (기본).
 3. Only in a [full-scope run](batch.md), for a module folder with `module_source: "none"` and no saved doc, set `module` to the folder name on its first doc. Immediately include root-relative `module_path` in name registration. Every file under that path then resolves to that module: pass the code as `module` for the folder's remaining units without calling `docs_resolve_key` again. Use one path per code. Never retrofit paths or conflate same-named folders.
 4. Send any `module_registration` from `docs_save` to `docs_project_set` after replacing `<name>` with the display name. Names affect labels only. In small runs keep resolved codes and add names only.
 

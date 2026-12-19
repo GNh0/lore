@@ -43,7 +43,7 @@ If a schedule calls a route over the network, name the schedule as caller in the
 ## Key and member notation
 
 1. Decide [tree](settings.md#project-settings) before the first doc. Call `docs_resolve_key` with the body file, chosen type and path and content of every recognized manifest from root through the file's folder. Read and cite separate registration files too. For a fileless routine skip resolution and use type `routine`, routine name as key and module `_`.
-2. Name the unit by its source shape and pass that name as `member`, also when the file holds only this unit. The file name alone names a unit only where the table says so. Under `generic` a `routine` has no file rule: pass `member` or `key` for every routine.
+2. Name the unit by its source shape and pass that name as `member`, also when the file holds only this unit. The file name alone names a unit only where the table says so. Where a key rule takes the key from the folder because every entry file shares one name (`app/orders/entry.txt`), pass no `member` for a file with one handler: the rule's key names it. Under `generic` a `routine` has no file rule: pass `member` or `key` for every routine.
 
 | Source shape | `member` (or the key LORE returns) |
 |---|---|
@@ -51,9 +51,10 @@ If a schedule calls a route over the network, name the schedule as caller in the
 | Method of a class, whatever the language's own syntax (`Type::method`, `(*T).Method`) | `Class.method`: `Type.method`, `T.Method` |
 | Function nested in another function and registered as a timer, callback or handler | Its own identifier, never `Class.method` |
 | Overload | `name(type,type)` |
-| Route handler without a name | Method and path segments: `GET-orders-list` |
+| Route handler without a name of its own, including one exported under its method name (`POST`), in a file with several handlers or without such a key rule | Method and path segments: `GET-orders-list` |
 | Default export or unnamed function | The file name |
-| Executable that a manifest declares | The declared name |
+| Executable that a manifest declares by name (a script or binary entry mapped to a function) | The declared name |
+| Program whose manifest sets only an output type and whose entry is a named method | That method: `Program.Main` |
 | Subcommand that a parser registers on a handler | The handler's identifier. Write the command as typed in 개요 |
 | Static HTML file, or root view mounted without a router | The file rule's result, with the extension when the rule keeps it (`api.html`) |
 | Store or state-holding function | The file name the key rule gives. Without a rule, the exported identifier |
