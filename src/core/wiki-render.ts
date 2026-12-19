@@ -7,7 +7,7 @@ import { append, agreedLabel, labelList, type resolveWikiLinks } from './wiki-gr
 import type { DocRecord, HistoryRow } from '../store/store.js';
 
 type SharedKind = 'routine' | 'table';
-export type Screen = { doc: DocRecord; folder: string; title: string; summary: string; objects: Map<string, SharedObject>;
+export type Screen = { doc: DocRecord; folder: string; title: string; summary: string; introEnd: number; objects: Map<string, SharedObject>;
   tableLabels: Map<string, string>; references: Set<DocRecord> };
 export type TableRef = { db: Connection; schema: SchemaTable };
 export type SharedObject = { kind: 'routine'; name: string } | { kind: 'table'; name: string; table: TableRef };
@@ -237,16 +237,20 @@ export function overviewModules({ raw, start, end, span, rows, hasSourceCount }:
   const codes = new Set([...modules.keys()].map(code => code.toLowerCase()));
   const tableRow = (cells: (string | number)[]) => '| ' + cells.map(cell => String(cell).replace(/\|/gu, '\\|')).join(' | ') + ' |';
   const headers = ['모듈', '이름', ...(hasSourceCount ? ['화면 수'] : []), '문서', '설명'];
-  const table = [tableRow(headers), tableRow(headers.map(() => '---')), ...[...modules].map(([code, items]) => {
+  const entries = [...modules].map(([code, items]) => {
     const key = code.toLowerCase();
     const row = authored.get(key);
     const count = hasSourceCount ? items.filter(item => isScreen(item.doc)).length : items.length;
-    return tableRow([navLink(code, folder, moduleFile(folder, code)), label(names.get(key) || row?.name || (code === '_' ? '기본' : code)),
-      ...(hasSourceCount ? [row?.sourceCount ?? ''] : []), count, row?.description ?? '']);
-  }), ...rows.filter(row => !codes.has(row.code.toLowerCase()))
+    return { code, count, row, name: names.get(key) || row?.name || (code === '_' ? '기본' : code) };
+  });
+  const table = [tableRow(headers), tableRow(headers.map(() => '---')), ...entries.map(({ code, name, row, count }) =>
+    tableRow([navLink(code, folder, moduleFile(folder, code)), label(name),
+      ...(hasSourceCount ? [row?.sourceCount ?? ''] : []), count, row?.description ?? ''])),
+    ...rows.filter(row => !codes.has(row.code.toLowerCase()))
     .map(row => tableRow([row.codeCell, row.name, ...(hasSourceCount ? [row.sourceCount] : []), '', row.description]))];
-  return [...raw.slice(0, start), ...(start === end ? ['', ...(!span ? ['## 모듈', ''] : [])] : []),
+  const body = [...raw.slice(0, start), ...(start === end ? ['', ...(!span ? ['## 모듈', ''] : [])] : []),
     ...table, ...(start === end ? [''] : []), ...raw.slice(end)].join('\n').trimEnd();
+  return { entries, body };
 }
 
 function section(content: string, title: string) {
@@ -290,6 +294,8 @@ export function describe(doc: DocRecord, folder: string, findTable: (ref: string
   const headings = visibleHeadings(visible);
   const title = headings.find(heading => heading.level === 1)?.title.slice(doc.key.length).trim() || doc.title;
   const first = headings.find(heading => heading.level === 2);
+  let introEnd = first ? 0 : doc.content.length;
+  if (first) for (let i = 0; i < first.index; i++) introEnd = doc.content.indexOf('\n', introEnd) + 1;
   const end = headings.find(heading => first && heading.index > first.index)?.index ?? visible.length;
   const summary = first ? visible.slice(first.start, end).find(line => line.trim() && !/^\s*(?:[|!#<>]|[-+*]\s)/u.test(line))?.trim() : undefined;
   const objects = new Map<string, SharedObject>();
@@ -350,7 +356,7 @@ export function describe(doc: DocRecord, folder: string, findTable: (ref: string
       objects.set(objectId(object), object);
     }
   }
-  return { doc, folder, title, summary: summary ?? '개요가 없습니다.', objects, tableLabels, references };
+  return { doc, folder, title, summary: summary ?? '개요가 없습니다.', introEnd, objects, tableLabels, references };
 }
 
 export const connectionsTitle = '외부 연결';

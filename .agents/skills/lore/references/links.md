@@ -23,6 +23,8 @@ Use [kind traces](analysis.md#kinds), profile conventions and at least one [evid
 
 ## What the wiki derives
 
+Never author the at-a-glance block or the relation diagram.
+
 Never author generated 저장 매핑 and 조회 매핑 by routine, 관련, operation users or schema table lists. Common columns appear with the connection, not separately. Table pages show usage and per-unit code meanings. Descriptions prefer schema, then agreed DB-level labels from overview and connection, then unit labels. Conflicts appear by frequency unless common columns resolve conflicting column labels.
 
 ## Order
