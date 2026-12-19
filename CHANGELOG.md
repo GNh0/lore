@@ -7,6 +7,7 @@ versions refer to the package, not the internal development milestones.
 
 ### Added
 
+- `docs_check` can keep a project doc draft in server memory. Recheck with `edits` and `ledger_patch`, then pass the latest `draft` to `docs_save` instead of resending the body and ledger.
 - `docs_get` can return the same version's ledger with `ledger: true`. `docs_save` suggests registration on the first doc in an unnamed module.
 - `docs_check` warns about missing table and linked column labels without blocking saves.
 - Wiki exports show status marks in doc tables, at-a-glance summaries on doc, module and project home pages, and Mermaid relation diagrams on docs and project homes. Stored docs and plain copies are unchanged.

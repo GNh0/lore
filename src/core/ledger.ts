@@ -1,7 +1,7 @@
 import { hash, normalize } from './files.js';
 import { canonicalHeading } from './markdown.js';
 import { LoreError, type Completeness, type Evidence, type Finding, type Ledger, type LedgerPatch, type Section, type SectionState } from './model.js';
-import type { Issue } from './views.js';
+import type { DocLayout, Issue } from './views.js';
 
 export function ledgerSectionAliases(ledger: Ledger | null | undefined, sections: Section[]) {
   if (!ledger) return ledger;
@@ -34,6 +34,16 @@ function scopeIndex(scope: Ledger['scope']) {
     return file && input && file !== input ? undefined : file ?? input;
   };
   return { files, inputs, lookup };
+}
+
+// An imported doc without a ledger (null) can start with a patch, a missing doc (undefined) cannot.
+export function patchLedger(layout: DocLayout, previous: Ledger | null | undefined, patch: LedgerPatch) {
+  for (const title of patch.sections) {
+    if (!layout.locations.has(title)) throw new LoreError(`[${title}] 프로필에 정의되지 않은 섹션입니다.`);
+  }
+  const base = previous === null ? { scope: { files: [], inputs: [], not_read: [] }, findings: [] }
+    : ledgerSectionAliases(previous, layout.sections);
+  return mergeLedger(base ?? null, patch);
 }
 
 export function mergeLedger(previous: Ledger | null, patch: LedgerPatch): Ledger {

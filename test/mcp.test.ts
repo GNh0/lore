@@ -246,6 +246,104 @@ test('MCP stdio: 도구 계약, 개요·연결·스키마·코드 내역', { tim
     assert.deepEqual(together.ledger, { scope: { files: [], inputs: [], not_read: [] }, findings: [], links: [{ ...wire, via: 'Submit' }] });
 }));
 
+test('MCP 초안: 두 번 편집한 본문·장부와 전체 전송 및 저장 장부 패치 결과가 일치', () => withMcp(async call => {
+  const loc = { project, type: 'component', key: 'OrderForm', module: 'drafts' };
+  const full = { ...loc, module: 'full' };
+  const finding = (id: string, section: string, claim: string) => ({ id, section, claim, kind: 'observed',
+    evidence: [{ type: 'tool', ref: 'Order.txt', where: 'start' }] });
+  const scope = { files: [{ path: 'Order.txt', hash: hash('v1') }], not_read: ['Other.txt'] };
+  const ledger = { scope, findings: [finding('F1', '개요', '주문을 입력한다.'), finding('F2', '입력', '번호를 받는다.')] };
+  const first = await call('docs_check', { ...loc, content: summary.replaceAll('\n', '\r\n'), ledger });
+  assert.equal(first.ok, true, first.error);
+  assert.equal(typeof first.draft, 'string');
+  assert.equal((await call('docs_list', { project })).docs.length, 0);
+  const edit = { old: '주문을 입력한다.', new: '주문을 접수합니다.' };
+  const patch = { sections: ['개요'], findings: [finding('F3', '개요', edit.new)],
+    scope: { files: [{ path: 'Order.txt', hash: hash('v2') }], resolved_not_read: ['Other.txt'] } };
+  const second = await call('docs_check', { ...loc, draft: first.draft, edits: [edit], ledger_patch: patch });
+  assert.equal(second.ok, true, second.error);
+  assert.notEqual(second.draft, first.draft);
+  const body = summary.replace(edit.old, edit.new);
+  assert.equal(second.hash, hash(body));
+  const edits = [{ old: '주문 번호', new: '접수 번호' }, { old: '접수 번호', new: '접수 $& 번호' }];
+  const patch2 = { sections: ['입력'], findings: [finding('F4', '입력', '접수 번호를 받는다.')] };
+  const third = await call('docs_check', { ...loc, draft: second.draft, edits, ledger_patch: patch2 });
+  const content = body.replace('주문 번호', () => edits[1].new);
+  assert.equal(third.ok, true, third.error);
+  assert.notEqual(third.draft, second.draft);
+  assert.equal(third.hash, hash(content));
+  const saved = await call('docs_save', { ...loc, initial: true, draft: third.draft, title: '주문' });
+  assert.equal(saved.hash, third.hash, saved.error);
+  assert.equal(saved.title, '주문');
+  const whole = await call('docs_save', { ...full, content: summary, ledger, initial: true });
+  const next = await call('docs_save', { ...full, content: body, ledger_patch: patch, base_hash: whole.hash });
+  const checked = await call('docs_check', { ...full, content, ledger_patch: patch2 });
+  assert.equal(checked.ok, true, checked.error);
+  const final = await call('docs_save', { ...full, content, ledger_patch: patch2, base_hash: next.hash });
+  assert.equal(final.hash, third.hash, final.error);
+  const expected = await call('docs_get', { ...full, ledger: true });
+  assert.deepEqual(expected.ledger.scope.not_read, []);
+  assert.deepEqual(expected.ledger.findings.map((f: { id: string }) => f.id), ['F3', 'F4']);
+  assert.match((await call('docs_save', { ...full, draft: checked.draft, base_hash: whole.hash })).error, /base_hash/u);
+  assert.equal((await call('docs_save', { ...full, draft: checked.draft, base_hash: final.hash })).version, 4);
+  const direct = { ...loc, module: 'direct' };
+  assert.equal((await call('docs_save', { ...direct, content, ledger: expected.ledger, initial: true })).hash, third.hash);
+  for (const target of [loc, full, direct]) {
+    const doc = await call('docs_get', { ...target, ledger: true });
+    assert.equal(doc.content, content);
+    assert.equal(doc.hash, hash(content));
+    assert.equal(JSON.stringify(doc.ledger), JSON.stringify(expected.ledger));
+  }
+  assert.equal((await call('docs_check', loc)).draft, undefined);
+  assert.equal((await call('docs_check', { content })).draft, undefined);
+  const replaced = await call('docs_check', { ...loc, draft: first.draft, ledger: { scope: {}, findings: [] } });
+  assert.equal(replaced.hash, hash(summary));
+  assert.equal((await call('docs_save', { ...loc, draft: replaced.draft, base_hash: saved.hash })).version, 2);
+  assert.deepEqual((await call('docs_get', { ...loc, ledger: true })).ledger.findings, []);
+}));
+
+test('MCP 초안: 편집 오류와 비밀값은 보관하지 않고 대상과 저장 가드를 확인하며 아홉 번째에 처음 것만 만료', () => withMcp(async call => {
+  const loc = { project, type: 'component', key: 'OrderForm', module: 'sales' };
+  const initial = { ...loc, content: summary, ledger: { scope: {}, findings: [] } };
+  const first = await call('docs_check', initial);
+  const input = { ...loc, draft: first.draft };
+  assert.equal(typeof first.draft, 'string');
+  for (const name of ['docs_check', 'docs_save']) {
+    assert.match((await call(name, { ...input, draft: 'missing' })).error, /draft.*content.*ledger/u);
+    assert.match((await call(name, { ...input, content: summary })).error, /content/u);
+    for (const field of ['type', 'module', 'key', 'project']) {
+      assert.match((await call(name, { ...input, [field]: 'other' })).error, /draft.*대상/u);
+    }
+  }
+  const patch = { sections: ['개요'] };
+  for (const extra of [{ ledger: initial.ledger }, { ledger_patch: patch }]) {
+    assert.match((await call('docs_save', { ...input, ...extra })).error, /ledger/u);
+  }
+  assert.match((await call('docs_check', { ...input, ledger: initial.ledger, ledger_patch: patch })).error, /ledger_patch/u);
+  assert.match((await call('docs_check', { ...initial, edits: [] })).error, /edits/u);
+  assert.match((await call('docs_check', { ...input, ledger_patch: { sections: ['없는 섹션'] } })).error, /프로필/u);
+  const edit = { old: '주문 번호', new: '번호' };
+  for (const [old, reason] of [['누락', /edits\.1.*없/u], ['주문', /edits\.1.*여러/u]] as const) {
+    assert.match((await call('docs_check', { ...input, edits: [edit, { old, new: '' }] })).error, reason);
+  }
+  const secret = 'password=synthetic_draft';
+  const denied = await call('docs_check', { ...input, edits: [{ ...edit, new: secret }] });
+  assert.match(denied.error, /edits\.0\.new.*비밀값/u);
+  assert.doesNotMatch(JSON.stringify(denied), /synthetic_draft/u);
+  const rejected = await call('docs_check', { ...initial, content: summary + secret });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.draft, undefined);
+  assert.doesNotMatch(JSON.stringify(rejected), /synthetic_draft/u);
+  const invalid = await call('docs_check', { ...input, edits: [{ old: '## 개요', new: '' }] });
+  assert.equal(invalid.ok, false);
+  assert.equal(typeof invalid.draft, 'string');
+  assert.match((await call('docs_save', { ...loc, draft: invalid.draft, initial: true })).error, /개요/u);
+  for (let i = 0; i < 6; i++) assert.equal((await call('docs_check', input)).hash, hash(summary));
+  assert.equal((await call('docs_check', input)).hash, hash(summary));
+  assert.match((await call('docs_check', input)).error, /draft.*content.*ledger/u);
+  assert.equal((await call('docs_check', { ...loc, draft: invalid.draft })).ok, false);
+}));
+
 test('MCP 검사: 실패한 규칙만 반환하고 누락된 테이블과 컬럼 이름을 경고', () => withMcp(async call => {
   const content = summary.replace('## 결과', '- **데이터:** 판매 `Sales/Orders`, `Items`.\n\n<!-- 데이터: `Hidden` -->\n\n## 결과');
   const evidence = [{ type: 'sample', ref: 'Submit', where: 'save' }];
@@ -583,6 +681,8 @@ test('MCP docs_check: 번호 없는 도구 모음은 캡처가 없을 때만 허
       regions: [{ id: 'save', kind: 'button', label: '저장', bounds: [0, 0, 1, 1] }] };
     const pictured = await call('docs_check', { ...key, content, captures: [capture] });
     assert.equal(pictured.ok, false);
+    assert.deepEqual((await call('docs_check', { ...key, draft: pictured.draft })).rules, pictured.rules);
+    assert.equal((await call('docs_check', { ...key, draft: pictured.draft, captures: [] })).ok, true);
     assert.match(JSON.stringify(pictured.rules.find((rule: { rule: string }) => rule.rule === 'capture_numbers').issues), /공통 도구 모음.*번호 열/u);
   }));
 
@@ -908,6 +1008,7 @@ test('MCP stdio: 탭별 캡처·공통 도구 모음 검증', { timeout: 20_000 
       ...evidence.findings[0], evidence: [{ ...evidence.findings[0].evidence[0], quote: 'password=synthetic-sample' }],
     }] } });
     assert.equal(secret.ok, false);
+    assert.equal(secret.draft, undefined);
     assert.doesNotMatch(JSON.stringify(secret), /synthetic-sample/u);
     const screenDoc = await call('docs_save', { ...screen, content, ledger: evidence, initial: true });
     assert.equal(screenDoc.title, 'OrderForm 주문 등록');
@@ -1134,34 +1235,52 @@ test('MCP HTTP: 같은 도구를 토큰 확인 뒤에 열고, 토큰 없이 외�
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr, /토큰이 필요합니다/u);
 
-  const child = spawn(process.execPath, [bin, 'mcp', '--http', '--port', '0'],
-    { env: { ...env, LORE_MCP_TOKEN: 'test-token' }, windowsHide: true });
-  try {
-    const url = await new Promise<string>((resolve, reject) => {
-      let text = '';
-      child.stderr.on('data', chunk => {
-        text += String(chunk);
-        const found = /http:\/\/\S+\/mcp/u.exec(text);
-        if (found) resolve(found[0]);
+  const loc = { project, type: 'component', key: 'OrderForm' };
+  let draft: string | undefined;
+  for (const restart of [false, true]) {
+    const child = spawn(process.execPath, [bin, 'mcp', '--http', '--port', '0'],
+      { env: { ...env, LORE_MCP_TOKEN: 'test-token' }, windowsHide: true });
+    try {
+      const url = await new Promise<string>((resolve, reject) => {
+        let text = '';
+        child.stderr.on('data', chunk => {
+          text += String(chunk);
+          const found = /http:\/\/\S+\/mcp/u.exec(text);
+          if (found) resolve(found[0]);
+        });
+        child.once('exit', code => reject(new Error(`server exited ${code}: ${text}`)));
       });
-      child.once('exit', code => reject(new Error(`server exited ${code}: ${text}`)));
-    });
-    const connect = async (token?: string) => {
-      const client = new Client({ name: 'lore-test', version: '0.1.0' });
-      await client.connect(new StreamableHTTPClientTransport(new URL(url),
-        token ? { requestInit: { headers: { Authorization: `Bearer ${token}` } } } : {}));
-      return client;
-    };
-    await assert.rejects(connect(), /401|Unauthorized/u);
-    await assert.rejects(connect('wrong-token'), /401|Unauthorized/u);
-    const client = await connect('test-token');
-    const tools = await client.listTools();
-    assert.ok(tools.tools.some(tool => tool.name === 'docs_save'));
-    const result = await client.callTool({ name: 'docs_check',
-      arguments: { profile: 'generic', type: 'component', content: summary } }) as { content: { text: string }[] };
-    assert.equal(typeof JSON.parse(result.content[0].text).ok, 'boolean');
-    await client.close();
-  } finally {
-    child.kill();
+      const connect = async (token?: string) => {
+        const client = new Client({ name: 'lore-test', version: '0.1.0' });
+        await client.connect(new StreamableHTTPClientTransport(new URL(url),
+          token ? { requestInit: { headers: { Authorization: `Bearer ${token}` } } } : {}));
+        return client;
+      };
+      await assert.rejects(connect(), /401|Unauthorized/u);
+      await assert.rejects(connect('wrong-token'), /401|Unauthorized/u);
+      const client = await connect('test-token');
+      const tools = await client.listTools();
+      assert.ok(tools.tools.some(tool => tool.name === 'docs_save'));
+      const result = await client.callTool({ name: 'docs_check',
+        arguments: { profile: 'generic', type: 'component', content: summary } }) as { content: { text: string }[] };
+      assert.equal(typeof JSON.parse(result.content[0].text).ok, 'boolean');
+      if (!restart) {
+        await client.callTool({ name: 'docs_project_init', arguments: { project } });
+        const first = await client.callTool({ name: 'docs_check', arguments: { ...loc, content: summary } });
+        draft = JSON.parse((first.content as { text: string }[])[0].text).draft;
+        assert.equal(typeof draft, 'string');
+      }
+      const checked = await client.callTool({ name: 'docs_check', arguments: { ...loc, draft } });
+      const text = (checked.content as { text: string }[])[0].text;
+      if (restart) {
+        assert.equal(checked.isError, true);
+        assert.match(text, /draft.*content.*ledger/u);
+      } else assert.equal(JSON.parse(text).hash, hash(summary));
+      await client.close();
+    } finally {
+      const exited = new Promise<void>(resolve => child.once('exit', () => resolve()));
+      child.kill();
+      if (child.exitCode === null && child.signalCode === null) await exited;
+    }
   }
 });

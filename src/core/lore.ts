@@ -6,9 +6,10 @@ import { z } from 'zod';
 import { decodeImage, insertCapture, numberCapture, type AssetBatch, type AssetMeta, type AssetPut, type AssetWrite, type Capture, type CheckInput } from './capture.js';
 import { codeChanges, type CodesSnapshot } from './codes.js';
 import { contains, type Config, namedProject, projectConceptMap, projectTerms, projectModule, projectSettings, resolveProject, resolveSourceKey, type ResolveKeyInput } from './config.js';
+import type { DraftCache } from './drafts.js';
 import { hash, missing, normalize, readJson, writeAtomic } from './files.js';
 import { containsSecret, guardCodes, guardConnection, guardLedger, guardParsedSave, guardSchema, guardSecrets, LedgerIssues, markers } from './guard.js';
-import { isOpen, ledgerReuse, ledgerScope, ledgerSectionAliases, mergeLedger, state } from './ledger.js';
+import { isOpen, ledgerReuse, ledgerScope, ledgerSectionAliases, patchLedger, state } from './ledger.js';
 import { libraryChanges, renderLibraryBlock, scanLibraries, withoutLibraryBlock, type ManifestSource } from './libraries.js';
 import { conceptKey, conceptMapSchema, docKey, ledgerSchema, legacyDocAlias, LoreError, parse, withoutChecklist, sameId, saveSchema, scopedDocKey, segment, type DocType, type HistoryInput, type Ledger, type Locator, type Profile, type SaveInput } from './model.js';
 import { matchesHistoryTarget } from './history.js';
@@ -42,7 +43,8 @@ function docType(profile: Profile, selected?: string) {
 }
 
 function checkContent(content: string, parsed: ParsedMarkdown, type: DocType, profile: Profile, key: string,
-  stored: AssetMeta[], captures?: Capture[], ledger?: Ledger | null, typeId?: string, aliases = false, keyAlias = key) {
+  stored: AssetMeta[], captures?: Capture[], ledger?: Ledger | null, typeId?: string, aliases = false, keyAlias = key,
+  patch?: SaveInput['ledger_patch']) {
   const pending = new Set<string>();
   const captureProblems: { section: string; reason: string }[] = [];
   const assets = [...stored];
@@ -72,6 +74,7 @@ function checkContent(content: string, parsed: ParsedMarkdown, type: DocType, pr
     }
   }
   const { layout, quality } = evaluateParsedDoc(parsed, content, type, profile.quality, key, assets, pending, aliases, keyAlias);
+  if (patch) ledger = patchLedger(layout, ledger, patch);
   if (aliases) ledger = ledgerSectionAliases(ledger, layout.sections);
   const captureRule = quality.rules.find(rule => rule.rule === 'capture_numbers')!;
   captureRule.issues.push(...captureProblems);
@@ -109,7 +112,7 @@ function checkContent(content: string, parsed: ParsedMarkdown, type: DocType, pr
   if (status) quality.rules.push({ rule: 'ledger_status', severity: 'warning',
     pass: !status.section_issues.length, issues: status.section_issues });
   if (status && ledger) quality.rules.push(...mappingWarnings(ledger, typeId && isUnit(typeId) ? parsed.lines : []));
-  return { ...quality, sections: status?.sections };
+  return { quality: { ...quality, sections: status?.sections }, ledger };
 }
 
 export function checkDraft(input: Exclude<CheckInput, { project: string }>, store?: Store) {
@@ -120,7 +123,7 @@ export function checkDraft(input: Exclude<CheckInput, { project: string }>, stor
   const content = normalize(input.content);
   const parsed = parseMarkdown(content);
   const key = visibleHeadings(parsed.lines).find(item => item.level === 1)?.title.split(/\s+/u)[0] ?? '';
-  const quality = checkContent(content, parsed, type, bundle.body, key, [], input.captures, input.ledger, typeId);
+  const { quality } = checkContent(content, parsed, type, bundle.body, key, [], input.captures, input.ledger, typeId);
   return { profile: bundle.body.id, profile_version: bundle.body.version, type: typeId, ...quality };
 }
 
@@ -443,22 +446,31 @@ export class Lore {
     return previous && Object.hasOwn(previous.doc_types, doc.type) ? previous : profile;
   }
 
-  check(input: Extract<CheckInput, { project: string }>) {
+  check(input: Extract<CheckInput, { project: string }>, drafts?: DraftCache) {
+    if (input.draft && !drafts) throw new LoreError('[draft] 초안을 사용할 수 없습니다. content와 ledger를 다시 보내세요.');
+    const edited = input.draft ? drafts!.edit(input) : undefined;
+    if (!edited && input.ledger_patch) guardSecrets('', { ledger_patch: input.ledger_patch });
     const project = this.project(input.project);
-    const stored = input.content === undefined;
-    const doc = stored ? this.requireDoc(input) : this.find(input);
+    const stored = input.content === undefined && !edited;
+    const doc = stored ? this.requireDoc(input) : this.find(edited ? { ...input, module: edited.resolvedModule } : input);
     const bundle = getProfile(this.store, project.profile);
     const profile = stored && doc ? this.storedProfile(bundle.body, doc) : bundle.body;
     const { id, type } = docType(profile, doc?.type ?? input.type);
     const key = doc?.key ?? scopedDocKey(id, input.key);
-    const content = normalize(input.content ?? doc!.content);
+    const content = normalize(edited?.content ?? input.content ?? doc!.content);
     const parsed = parseMarkdown(content);
-    const quality = checkContent(content, parsed, type, profile, key,
-      doc ? this.store.listAssets(doc.id, doc.version) : [], input.captures,
-      input.ledger ?? (stored ? doc?.ledger : undefined), id, stored, input.key);
+    const captures = edited?.captures ?? input.captures;
+    const base = edited ? edited.ledger : input.ledger ?? (stored || input.ledger_patch ? doc?.ledger : undefined);
+    const { quality, ledger } = checkContent(content, parsed, type, profile, key,
+      doc ? this.store.listAssets(doc.id, doc.version) : [], captures, base, id, stored, input.key, input.ledger_patch);
     quality.rules.push(this.sharedSentences(project.id, parsed.lines, doc?.id, bundle.files));
+    const draft = !stored && input.type && drafts ? drafts.keep({
+      project: project.id, type: id, key: input.key, module: input.module, resolvedModule: doc?.module ?? input.module ?? '_',
+      content, captures, ledger: ledger ?? undefined,
+    }) : undefined;
     return { project: project.id, key, type: id, module: doc?.module ?? input.module,
-      version: stored ? doc?.version : undefined, hash: stored ? doc?.hash : undefined,
+      version: stored ? doc?.version : undefined, hash: edited ? hash(content) : stored ? doc?.hash : undefined,
+      ...(draft ? { draft } : {}),
       profile: profile.id, profile_version: profile.version,
       completeness: stored ? doc?.completeness : undefined,
       open_count: stored ? doc?.open_count : undefined, ...quality };
@@ -711,16 +723,8 @@ export class Lore {
       const parsed = parseMarkdown(content);
       const { layout, quality } = evaluateParsedDoc(parsed, content, type, profile.quality, key, assets, undefined, false, input.key);
       guardQuality(quality);
-      if (input.ledger_patch) {
-        for (const title of input.ledger_patch.sections) {
-          if (!layout.locations.has(title)) {
-            throw new LoreError(`[${title}] 프로필에 정의되지 않은 섹션입니다.`);
-          }
-        }
-      }
-      const previous = ledgerSectionAliases(current?.ledger, layout.sections);
-      const empty = { scope: { files: [], inputs: [], not_read: [] }, findings: [] };
-      const ledger = input.ledger_patch ? mergeLedger(previous ?? (current ? empty : null), input.ledger_patch) : input.ledger ?? previous ?? null;
+      const ledger = input.ledger_patch ? patchLedger(layout, current?.ledger, input.ledger_patch)
+        : input.ledger ?? ledgerSectionAliases(current?.ledger, layout.sections) ?? null;
       if (input.type === 'connection') guardConnection(content, { key, title: input.title, ledger });
       const history = input.history_id === undefined ? undefined : this.store.getHistory(project.id, input.history_id);
       if (input.history_id !== undefined && !history) {
