@@ -352,6 +352,12 @@ export class Lore {
       draft === undefined ? definition : docType, commonToolbar, true, draft === undefined) : undefined;
     if (viewNames?.length && scoped?.views.length !== viewNames.length) throw new LoreError('[뷰]: 뷰 이름을 한 줄로 중복 없이 적으세요.');
     const requested = new Set(include ?? (!doc || draft !== undefined ? ['template'] : []));
+    const template = requested.has('template') ? docTemplate(bundle, docType,
+      scoped?.views.map(view => view.heading.title) ?? [], !!(commonToolbar || scoped?.toolbarTable)) : undefined;
+    if (template && scoped?.views.length && docType.view_template) {
+      const { locations } = docViews(markdownLines(template), docType);
+      scoped.sections.sort((a, b) => (locations.get(a.title)?.index ?? Infinity) - (locations.get(b.title)?.index ?? Infinity));
+    }
     const exampleName = docType.example ?? (definition.views ? bundle.body.example : undefined);
     const example = requested.has('example') && exampleName ? bundle.files[exampleName] : undefined;
     const exampleJson = example && exampleName ? bundle.files[exampleName.replace(/\.md$/u, '.ledger.json')] : undefined;
@@ -372,7 +378,7 @@ export class Lore {
       views, view_heading: views ? pattern : undefined,
       concept_map, terms: projectTerms(project),
       ...(requested.has('template') ? {
-        template: docTemplate(bundle, docType, scoped?.views.map(view => view.heading.title) ?? [], !!(commonToolbar || scoped?.toolbarTable)),
+        template,
         template_scope: scoped?.views.length && docType.view_template ? 'views' : 'single',
       } : {}),
       guide: requested.has('guide') ? bundle.files['guide.md'] : undefined,
@@ -671,12 +677,12 @@ export class Lore {
     };
   }
 
-  history(project: string, target?: string, type?: string, limit?: number) {
+  history(project: string, target?: string, type?: string, limit?: number, module?: string) {
     const id = this.project(project).id;
-    const matches = target?.includes('/') ? this.findHeads({ project: id, key: target, type }) : [];
-    const key = matches.length === 1 ? matches[0].key : target === undefined ? undefined
+    const matches = target?.includes('/') ? this.findHeads({ project: id, key: target, type, module }) : [];
+    const key = matches.length === 1 ? matches[0].key : target === undefined || (module && module !== '_') ? target
       : scopedDocKey(type ?? (target.toLowerCase().endsWith('/common-columns') ? 'columns' : 'connection'), target);
-    const history = this.store.listHistory(id, key, type, limit === undefined ? undefined : Math.min(limit + 1, Number.MAX_SAFE_INTEGER));
+    const history = this.store.listHistory(id, key, type, limit === undefined ? undefined : Math.min(limit + 1, Number.MAX_SAFE_INTEGER), module);
     return limit === undefined ? { project: id, history }
       : { project: id, history: history.slice(0, limit), truncated: history.length > limit };
   }

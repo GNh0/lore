@@ -88,6 +88,14 @@ test('품질: 제목과 필수 섹션 순서만 차단하고 인용·코드·버
   assert.match(order.rules.find(rule => rule.rule === 'sections')!.issues[0].reason, /순서/u);
 });
 
+test('문장 수: 문자나 숫자 바로 앞의 점은 문장 끝에서 제외', () => {
+  const text = 'report_20240101.csv와 Order.Save, v1.2를 확인합니다. Order().Save로 저장합니다.';
+  const check = (intro: string) => checkDraft({ content: '# OrderForm 주문\n\n## 개요\n' + intro + genericResult })
+    .rules.find(rule => rule.rule === 'paragraph_sentences')!.pass;
+  assert.equal(check(text), true);
+  assert.equal(check(text + ' 결과를 봅니다.'), false);
+});
+
 test('가독성 임계값: 프로필별 문장 수 기준', () => {
   const type = { role: 'component', template: 'component.md', sections: [{ title: '개요', question: 'What does it do?', needs: [] }] };
   const content = '## 개요\n`A`와 `B`를 읽는다. 변경을 확인한다.\n\n- 읽는다. 내보낸다.\n';
@@ -196,7 +204,7 @@ test('범용 구성요소 체크리스트: 뷰마다 입출력 섹션을 두고 
   const names = views.map(name => `${name} 뷰`);
   const sections = ['입력', '동작', '결과', '제한 및 오류'];
   assert.deepEqual(checklist.sections.map(section => section.id),
-    ['개요', '개발 참고', '변경 이력', ...names.flatMap(name => sections.map(title => `${name} / ${title}`))]);
+    ['개요', ...names.flatMap(name => sections.map(title => `${name} / ${title}`)), '개발 참고', '변경 이력']);
   const content = checklist.template!;
   const layout = evaluateDoc(content, type, undefined, '{key}', []).layout;
   assert.deepEqual(layout.views.map(view => view.name), views);

@@ -18,7 +18,7 @@ const help = `사용법:
   lore asset list --key <키> [--version <버전>] [--project <id>] [--type <종류>] [--module <모듈>]
   lore brief <키> | get <키> [--project <id>] [--type <종류>] [--module <모듈>]
   lore list [--project <id>] [--type <종류>] [--status <상태>] [--ref <근거 이름>]
-  lore history [--project <id>] [--target <키>] [--type <종류>] [--limit <건수>]
+  lore history [--project <id>] [--target <키>] [--type <종류>] [--module <모듈>] [--limit <건수>]
   lore pending list | pending retry <파일명>
   lore export [--project <id>] [--wiki <폴더>]
   lore setup [--yes] [--worker <이름>] [--export-root <폴더>] | uninstall [--yes] [--purge]`;

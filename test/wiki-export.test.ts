@@ -147,6 +147,49 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
   assert.ok(pending.copies.every((copy: { status: string }) => copy.status === '완료'));
 });
 
+test('위키 경로: 같은 이름의 문서와 라이브러리를 별도 페이지로 연결', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-library-'));
+  const root = join(temp.path, 'wiki');
+  withStore(() => new SQLiteStore(temp.path), store => {
+    store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} });
+    const lore = new Lore(store, temp.path, { store: 'sqlite' });
+    for (const key of ['Lib', 'Lib/Name']) {
+      lore.save({ project, module: 'Sales', type: 'component', key, initial: true, content: summary.replace('OrderForm', key) }, true);
+    }
+    assert.equal(lore.exportAll(project, root).wiki?.status, '완료');
+  });
+  const dir = join(root, project, 'Sales');
+  const page = readFileSync(join(dir, 'Sales.md'), 'utf8');
+  const paths = [...page.matchAll(/data-href="([^"]+)" href="[^"]+">Lib<\/a>/gu)].map(match => match[1]);
+  assert.equal(new Set(paths).size, 2);
+  const [library, doc] = paths.map(path => readFileSync(join(dir, path), 'utf8'));
+  assert.match(doc, /^# Lib 주문$/mu);
+  assert.match(library, /data-href="Name\/Name.md"/u);
+  const member = readFileSync(join(dir, 'Lib', 'Name', 'Name.md'), 'utf8');
+  assert.ok(member.includes('[Lib](../' + paths[0].split('/').at(-1) + ')'));
+});
+
+test('위키 요약: 완료 문서에서도 추정 결론 수를 확인 필요와 구분', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-inferred-'));
+  const root = join(temp.path, 'wiki');
+  withStore(() => new SQLiteStore(temp.path), store => {
+    store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} });
+    const lore = new Lore(store, temp.path, { store: 'sqlite' });
+    const facts = ['개요', '입력', '동작', '결과', '제한 및 오류'].map((section, i) => ({
+      section, id: 'F' + i, claim: '주문 처리', kind: 'observed' as const,
+      evidence: [{ type: ['entry', 'input', 'data_flow', 'output', 'error'][i], ref: 'form.ts', where: section }],
+    }));
+    const inferred = ['A', 'B'].map(id => ({ ...facts[0], id, kind: 'inferred' as const, reason: '이름에 따른 추정' }));
+    const doc = lore.save({ project, key: 'OrderForm', type: 'component', initial: true,
+      content: summary.replace('입력한다.', '입력한다. 주문용입니다 (추정).'),
+      ledger: { scope: { files: [], inputs: [], not_read: [] }, findings: [...facts, ...inferred] } });
+    assert.equal(doc.completeness, '완료');
+    assert.equal(lore.exportAll(project, root).wiki?.status, '완료');
+  });
+  assert.match(readFileSync(join(root, project, '_/OrderForm/OrderForm.md'), 'utf8'),
+    /완료\*\* · 확인 필요 없음 · 추정 \*\*2건\*\* · v1/u);
+});
+
 test('위키 한눈에 보기: 본문과 일반 사본을 보존하고 관계와 확인할 점만 정해진 수만큼 반복 출력', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-wiki-glance-'));
   const root = join(temp.path, 'wiki');

@@ -34,8 +34,15 @@ export function listDocs(store: Store, { hashes, missing, ...filters }: z.infer<
     }
     return stale;
   };
-  const docs = rows.map(({ scope_files, ...doc }) => ({
-    ...doc, ...(checking ? { stale: isStale(scope_files) } : {}),
-  }));
+  const docs = rows.map(({ scope_files, evidence_hashes, ...doc }) => {
+    if (!checking) return doc;
+    // Collect unhashed paths even when retained evidence already proves the doc stale.
+    const stale = isStale(scope_files);
+    const changed = evidence_hashes?.some(([ref, hash]) => {
+      const path = normPath(ref);
+      return files.has(path) && files.get(path) !== hash;
+    });
+    return { ...doc, stale: changed || stale };
+  });
   return { project: project.id, docs, ...(unhashed.size ? { unhashed: [...unhashed].sort() } : {}) };
 }

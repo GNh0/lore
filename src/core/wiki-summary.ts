@@ -29,7 +29,9 @@ export function totals(docs: DocRecord[], body = '') {
 
 export function docBody({ doc, folder, introEnd }: Screen, unknowns: string, map: string[]) {
   const count = doc.open_count ? '확인 필요 **' + doc.open_count + '건**' : '확인 필요 없음';
+  const inferred = doc.ledger?.findings.reduce((n, finding) => n + Number(finding.kind === 'inferred'), 0);
   const summary = marks[doc.completeness] + ' **' + doc.completeness + '** · ' + count
+    + (inferred ? ' · 추정 **' + inferred + '건**' : '')
     + ' · v' + doc.version + ' · ' + doc.created_at.slice(0, 10);
   const details: string[] = [];
   if (doc.open_count) {

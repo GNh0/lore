@@ -16,6 +16,7 @@ export type DocRecord = DocHead & {
 export type DocumentWrite = Omit<DocRecord, 'id' | 'reviewed_by' | 'reviewed_at'> & { current: DocRecord | undefined; pc: string };
 export type DocSummary = Pick<DocHead, 'project' | 'type' | 'module' | 'key' | 'title' | 'version' | 'open_count'> & {
   status: Completeness; updated: string; scope_files?: Ledger['scope']['files'];
+  evidence_hashes?: [ref: string, hash: string | null][];
 };
 export type DocFilters = { project: string; type?: string; status?: Completeness; ref?: string };
 export type HistoryTarget = { type: string; key: string; part?: string; module?: string; doc_id?: number };
@@ -54,7 +55,7 @@ export interface Store {
   readAssets(id: number, version: number): AssetRecord[];
   writeAsset(id: number, version: number, asset: AssetWrite): void;
   getHistory(project: string, id: number): HistoryRow | undefined;
-  listHistory(project: string, target?: string, type?: string, limit?: number): HistoryRow[];
+  listHistory(project: string, target?: string, type?: string, limit?: number, module?: string): HistoryRow[];
   countHistorySince(doc: DocRecord): number;
   findRecentHistory(project: string, fingerprint: string, since: string): HistoryRow | undefined;
   writeHistory(row: HistoryWrite): HistoryRow;

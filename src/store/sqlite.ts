@@ -191,9 +191,12 @@ export class SQLiteStore implements Store {
   }
 
   listDocSummaries({ project, type, status, ref }: DocFilters, includeScopeFiles: boolean): DocSummary[] {
-    const scope = includeScopeFiles ? ", JSON_EXTRACT(L.LEDGER, '$.scope.files') AS scope_files" : '';
+    const scope = includeScopeFiles ? `, JSON_EXTRACT(L.LEDGER, '$.scope.files') AS scope_files,
+      (SELECT JSON_GROUP_ARRAY(DISTINCT JSON_ARRAY(E.value ->> '$.ref', E.value ->> '$.hash'))
+       FROM JSON_EACH(L.LEDGER) G, JSON_EACH(G.value) I, JSON_EACH(I.value, '$.evidence') E
+       WHERE G.key IN ('findings', 'columns', 'links') AND JSON_TYPE(E.value, '$.hash') IS NOT NULL) AS evidence_hashes` : '';
     const ledger = includeScopeFiles ? 'LEFT JOIN DOC_LEDGER L ON L.DOC_ID = D.DOC_ID AND L.VERSION_NO = D.HEAD_VERSION' : '';
-    return this.all<Omit<DocSummary, 'scope_files'> & { scope_files?: string | null }>(
+    return this.all<Omit<DocSummary, 'scope_files' | 'evidence_hashes'> & { scope_files?: string | null; evidence_hashes?: string }>(
       `SELECT D.PROJECT_ID AS project, D.DOC_TYPE AS type, D.MODULE AS module, D.DOC_KEY AS key,
         D.TITLE AS title, D.HEAD_VERSION AS version, D.COMPLETENESS AS status, D.OPEN_COUNT AS open_count,
         V.CREATED_AT AS updated${scope}
@@ -203,7 +206,10 @@ export class SQLiteStore implements Store {
         AND (? IS NULL OR D.DOC_TYPE = ?) AND (? IS NULL OR D.COMPLETENESS = ?)
         AND (? IS NULL OR D.DOC_ID IN (SELECT R.DOC_ID FROM DOC_EVIDENCE_REF R WHERE R.REF_NAME = ? COLLATE NOCASE))
       ORDER BY D.MODULE, D.DOC_KEY`, project, type ?? null, type ?? null, status ?? null, status ?? null, ref ?? null, ref ?? null)
-      .map(({ scope_files, ...doc }) => scope_files ? { ...doc, scope_files: JSON.parse(scope_files) } : doc);
+      .map(({ scope_files, evidence_hashes, ...doc }) => ({
+        ...doc, scope_files: scope_files ? JSON.parse(scope_files) : undefined,
+        evidence_hashes: evidence_hashes ? JSON.parse(evidence_hashes) : undefined,
+      }));
   }
 
   readHead(id: number) {
@@ -305,14 +311,16 @@ export class SQLiteStore implements Store {
     return row && this.history(row);
   }
 
-  listHistory(project: string, target?: string, type?: string, limit?: number) {
+  listHistory(project: string, target?: string, type?: string, limit?: number, module?: string) {
     return this.all<Parameters<SQLiteStore['history']>[0]>(
       `SELECT ${historyColumns}, ${historyTargets} FROM HISTORY H
        WHERE H.PROJECT_ID = ? AND H.HISTORY_ID IN (
          SELECT T.HISTORY_ID FROM HISTORY_TARGET T
          WHERE (? IS NULL OR T.TARGET_KEY = ?) AND (? IS NULL OR T.TARGET_TYPE = ?)
+           AND (? IS NULL OR COALESCE(T.TARGET_MODULE, (SELECT MODULE FROM DOC WHERE DOC_ID = T.DOC_ID)) = ? COLLATE NOCASE)
        )
-       ORDER BY H.HIST_NO DESC LIMIT ?`, project, target ?? null, target ?? null, type ?? null, type ?? null, limit ?? -1)
+       ORDER BY H.HIST_NO DESC LIMIT ?`, project, target ?? null, target ?? null, type ?? null, type ?? null,
+    module ?? null, module ?? null, limit ?? -1)
       .map(row => this.history(row));
   }
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { hash } from './files.js';
 import { headingSpan, isNumbered, tableCells, tableEnd, tableStarts } from './markdown.js';
-import { ledgerPatchSchema, ledgerSchema, locatorShape, LoreError, parse, segment, sha256, text } from './model.js';
+import { docKey, ledgerPatchSchema, ledgerSchema, locatorShape, LoreError, parse, segment, sha256, text } from './model.js';
 import { viewLabel, type DocLayout, type Issue } from './views.js';
 
 export const maxAssetBytes = 8 * 1024 * 1024;
@@ -10,7 +10,7 @@ const viewName = text.refine(value => value.length <= 120 && !/[\x00-\x1f]/u.tes
 const size = z.number().int().min(1).max(100_000);
 const position = z.number().int().min(0).max(100_000);
 const captureSchema = z.strictObject({
-  format: z.literal('lore-capture/1'), doc_key: segment, view: viewName, image: segment,
+  format: z.literal('lore-capture/1'), doc_key: docKey, view: viewName, image: segment,
   size: z.tuple([size, size]),
   regions: z.array(z.strictObject({
     id: text.max(200), label: z.string().trim().max(500), kind: z.enum(['button', 'grid', 'input', 'group', 'area', 'other']),
@@ -206,7 +206,8 @@ const plainRegion = (value: string) => plainNumber.test(value) && (
 const markerPrefix = (view: string) => '<!-- lore:screen view=' + hash(view) + ' ';
 const assetMarker = (prefix: string, capture: Capture) => prefix + 'capture=' + hash(JSON.stringify(capture)) + ' -->';
 const endMarker = '<!-- /lore:screen -->';
-export const assetLink = (key: string, filename: string) => encodeURIComponent(key).replace(/[()]/gu, ch => ch === '(' ? '%28' : '%29') + '.assets/' + filename;
+export const assetLink = (key: string, filename: string) => encodeURIComponent(key.split('/').at(-1)!)
+  .replace(/[()]/gu, ch => ch === '(' ? '%28' : '%29') + '.assets/' + filename;
 
 function captureSlot(layout: DocLayout, lineCount: number, view: string) {
   if (layout.views.length) {
