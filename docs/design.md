@@ -259,8 +259,8 @@ profiles/<id>/
 | `docs_guide` | 서버에 든 LORE 스킬을 읽습니다. `path` 없이 부르면 SKILL.md와 파일 목록, `path`로 참조 파일 하나 |
 | `docs_project_get` | `project`(ID)나 `marker`(`.lore.json` 내용)로 프로젝트, 프로필의 경로·문서 종류·의존성 파일 패턴을 돌려줍니다. 둘 다 없으면 후보 목록을 돌려줍니다. |
 | `docs_resolve_key` | 프로젝트 기준 파일 경로를 문서 종류, 키, 모듈로 바꿉니다. 한 파일에 문서 대상이 여럿이면 `member`(소스의 이름)나 `key`로 고르고, `type`으로 문서 종류를 정합니다. `manifests`로 모듈 이름을, `paths`로 키 충돌을 확인합니다. 서로 다른 파일이 같은 키가 되면 두 파일을 적은 오류를 내고, `paths`가 없으면 `collisions: "not_checked"`로 알립니다. |
-| `docs_checklist` | 대상의 `key`와 `module`, 진입점, 섹션별 질문과 근거, 표기 문자열, 기준값, 개념 맵, `exists`와 현재 상태를 돌려줍니다. `include`로 `guide`, `example`, `template`를 고릅니다. 예시에 장부가 있으면 `example_ledger`로 함께 주고, 그 종류에 예시가 없으면 `example_warning`으로 알립니다. 개념 맵의 `view`가 `none`이면 `views`는 `false`입니다. |
-| `docs_ledger_get` | 저장된 장부와 재사용 여부를 돌려줍니다. `sections`로 섹션을 고르고, `scope_only: true`로 보낸 `hashes`와 `inputs`에서 저장할 `scope`를 만듭니다. |
+| `docs_checklist` | 대상의 `key`와 `module`, 진입점, 섹션별 질문과 근거, 표기 문자열, 기준값, 개념 맵, `exists`와 현재 상태를 돌려줍니다. `include`로 `guide`, `example`, `template`를 고릅니다. 생략하면 새 문서나 `view_names`로 요청한 뷰 초안에는 `template`를 주고, 기존 문서를 조회할 때는 주지 않습니다. `include: []`는 항상 추가 항목을 제외합니다. 예시에 장부가 있으면 `example_ledger`로 함께 주고, 그 종류에 예시가 없으면 `example_warning`으로 알립니다. 개념 맵의 `view`가 `none`이면 `views`는 `false`입니다. |
+| `docs_ledger_get` | 저장된 장부와 재사용 여부를 돌려줍니다. `sections`로 섹션을 고르면 `columns`와 `links`가 빠지므로 응답을 전체 장부로 저장하면 안 됩니다. `scope_only: true`는 보낸 `hashes`와 `inputs`에서 저장할 `scope`를 만들며 `sections`와 함께 쓸 수 없습니다. |
 | `docs_brief` | 40줄 이하 요약, 상태, 확인 필요 건수, 갱신 후 이력 수 |
 | `docs_get` | 최신 본문, 버전, 해시, 섹션 상태를 돌려줍니다. `ledger: true`이면 같은 버전의 저장 장부(없으면 `null`)를 재사용 검사 없이 함께 줍니다. |
 | `docs_save` | 본문과 장부를 직접 보내거나 둘 대신 `draft`를 보냅니다. 가드를 거쳐 버전·장부·섹션 상태를 저장하고 사본을 내보냅니다. 최초 저장은 `initial: true`, 갱신은 `base_hash`를 씁니다. 이름이 등록되지 않은 모듈 코드에 첫 구성요소나 루틴을 저장할 때만 `module_registration`에 `docs_project_set` 인수(예: `{"project":"shop-web","module":"Sales=<name>"}`)를 줍니다. `<name>`을 표시 이름으로 바꿔 등록합니다. |
@@ -269,8 +269,8 @@ profiles/<id>/
 | `docs_asset_put` / `docs_asset_list` | 뷰 이미지를 한 버전으로 등록·교체 / 버전의 이미지 메타데이터 조회 |
 | `docs_history_add` / `docs_history_list` | 이력 추가 / 대상·종류별 조회(최신순, `limit`). `module`을 지정하면 해당 모듈의 대상만 골라 건수를 제한하고, 생략하면 모든 모듈에서 찾습니다. |
 | `docs_libs_put` | 보낸 매니페스트로 라이브러리 스냅샷 저장. 읽은 매니페스트 경로(`manifests`)를 함께 돌려줍니다. |
-| `docs_project_init` / `docs_project_set` | 프로젝트 등록(표식 파일 내용을 돌려줌) / 설정 변경(`lore project set`과 같고, `schema_unavailable`로 스키마 조회 실패 사유도 기록) |
-| `docs_export` | 서버에 설정된 폴더(`export_root`, `wiki_root`)로 사본과 위키를 다시 만듭니다. |
+| `docs_project_init` / `docs_project_set` | 프로젝트 등록(표식 파일 내용을 돌려줌) / 설정 변경(`lore project set`과 같고, `schema_unavailable`로 스키마 조회 실패 사유도 기록). `concepts`, `terms`, `key_rules`에는 항목 수 제한이 없습니다. 키 규칙은 `type`과 `{key}`를 포함한 `file`이 필수이고 `extension`은 선택입니다. |
+| `docs_export` | 서버에 사본과 위키를 모두 다시 만듭니다. 일부가 `대기`여도 도구 오류가 아니라 `copies`와 `wiki`에 각각 결과를 돌려줍니다. |
 | `docs_schema_put` | DB 스키마 스냅샷 저장 |
 | `docs_codes_put` | 코드 마스터 스냅샷 저장 |
 
@@ -347,8 +347,8 @@ stdio와 HTTP 모두 서버별로 최근 초안 8개만 메모리에 둡니다. 
 사본은 저장된 문서를 Markdown으로 내보낸 것이고, 위키 사본은 문서를 링크로 엮은 별도 폴더입니다.
 
 - 사본 경로는 `<export_root>/<프로젝트>/<모듈>/<키>.md`이고 이미지는 옆의 `<키>.assets/`에 둡니다. 키가 `Lib/Name`이면 캡처의 `doc_key`도 `Lib/Name`이고 사본은 모듈 아래 `Lib~/Name.md`입니다. 사본과 위키 모두 문서 옆의 `Name.assets/`로 이미지를 연결합니다. 저장할 때마다 내보내고, `lore export`가 전체를 다시 만듭니다.
-- `lore export --wiki <폴더>`가 위키 사본을 만듭니다. `wiki_root`를 설정하면 일반 내보내기가 사본과 위키를 함께 만듭니다. 두 폴더는 서로 달라야 합니다.
-- 위키 폴더에는 사람이 볼 페이지와 이미지만 둡니다. 내보낸 파일 목록은 저장소 폴더의 `wiki/`에 기록합니다.
+- `lore export`는 기본으로 사본만 만들고, `wiki_root`를 설정하면 위키도 만듭니다. `--wiki <폴더>`를 주면 지정한 폴더에 위키만 만듭니다. 사본과 위키 폴더는 서로 달라야 합니다.
+- `docs_export`는 `wiki_root`가 없으면 `<LORE_HOME>/wiki/`에 위키를 만듭니다. 내보낸 파일 목록과 해시도 이곳에 기록하므로, 별도 위키 폴더에는 페이지와 이미지만 둡니다.
 - 파일 이름은 그 페이지의 이름입니다. 그래프로 보는 도구에서 점 이름이 그대로 읽힙니다.
   - 트리 페이지: 프로젝트 홈 `<프로젝트>.md`, 모듈 `<모듈>/<모듈>.md`, 라이브러리 `<모듈>/<라이브러리>/<라이브러리>.md`, 문서 `<모듈>/<키>/<키>.md`(키가 `라이브러리/객체`면 `<모듈>/<라이브러리>/<객체>/<객체>.md`), 연결 `_objects/connections/<종류>/<이름>/<종류>-<이름>.md`, 테이블 `…/tables/<테이블>.md`
   - 같은 모듈에 `Lib` 문서와 `Lib/Name` 문서가 있으면 라이브러리는 `Lib/Lib.md`에, `Lib` 문서는 `~doc-Lib/~doc-Lib.md`에 둡니다.
@@ -462,9 +462,9 @@ MCP 도구는 에이전트가 보낸 `.lore.json` 내용(`marker`)이나 프로�
 
 - `lore setup --yes`는 설정 파일을 만들고, 스킬을 `~/.claude/skills/lore/`에 복사하고, Claude Code에 MCP 서버를 사용자 범위로 등록합니다. `--worker`, `--export-root`로 설정값을 정합니다.
 - 다시 실행하면 설치한 뒤 바뀌지 않은 스킬 파일만 새 내용으로 바꿉니다. 사용자가 고친 파일은 그대로 두고 알립니다.
-- 같은 이름의 MCP 등록이 다른 실행 경로를 가리키면 덮어쓰지 않습니다.
+- 같은 이름의 MCP 등록은 실행 명령이 `node`이고 인수가 해당 설치의 `bin/lore.mjs` 전체 경로와 `mcp`일 때만 같은 실행으로 봅니다. 기존 수동 등록은 인수하지 않으며, 제거할 때는 설치 기록의 소유 표식도 확인합니다.
 - 쓴 항목은 `install-manifest.json`에 해시와 함께 기록합니다. `lore uninstall --yes`는 기록에 있고 해시가 그대로인 항목만 되돌립니다.
-- `--purge`는 LORE 데이터 폴더로 확인될 때만 폴더를 지웁니다. 모르는 파일이 있으면 지우지 않습니다.
+- `--purge`는 LORE 데이터 폴더로 확인될 때만 폴더를 지웁니다. 모르는 파일이 있으면 지우지 않습니다. 홈의 `wiki/`에서는 위키 기록과 해시가 일치하는 생성 파일, 원래 내용과 같은 프로젝트 목록만 인정합니다. 홈 밖의 위키는 지우지 않습니다.
 - 플러그인 매니페스트(`.claude-plugin`, `.codex-plugin`)는 스킬 폴더와 MCP 서버 정의를 함께 싣습니다.
 - 버전은 `package.json` 한 곳에서 읽습니다. `lore --version`과 MCP 서버가 같은 값을 씁니다.
 
@@ -481,12 +481,12 @@ MCP 도구는 에이전트가 보낸 `.lore.json` 내용(`marker`)이나 프로�
 | `lore import <md> --project … --type … --key …` | 기존 Markdown을 장부 없이 최초 등록 |
 | `lore check <file> [--captures <json>] [--ledger <json>]` | 저장 없이 검사. 오류가 있으면 종료 코드 1 |
 | `lore brief <키>`, `lore get <키>` | 요약과 본문 조회 |
-| `lore list [--type] [--status] [--ref]` | 문서 목록 |
+| `lore list [--type] [--status] [--ref]` | 문서 목록. `status`는 저장 결과의 `completeness`와 같은 값입니다. |
 | `lore history [--target] [--type] [--module] [--limit]` | 이력 조회 |
 | `lore asset put <image> <capture.json> …`, `lore asset list …` | 뷰 이미지 등록과 조회 |
 | `lore libs scan <폴더> --project <id>`, `lore schema import`, `lore codes import` | 스냅샷 저장(§7) |
 | `lore schema unavailable --project <id> --db <name> --reason <사유>` | 스키마 메타데이터를 읽지 못한 사유 기록 |
-| `lore export [--project <id>] [--wiki <폴더>]` | 사본과 위키 사본 내보내기 |
+| `lore export [--project <id>] [--wiki <폴더>]` | 사본 내보내기(§12). `--wiki`를 주면 위키만 내보냅니다. 하나라도 `대기`면 결과를 출력하고 종료 코드 1을 반환합니다. |
 | `lore pending list`, `lore pending retry <파일명>` | 저장 실패 입력 목록과 재저장 |
 
 같은 일을 하는 MCP 도구와 CLI 명령은 같은 코어 함수를 부릅니다.

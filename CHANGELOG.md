@@ -26,6 +26,11 @@ versions refer to the package, not the internal development milestones.
 - View checklists follow template heading order and include the requested shared toolbar in the first view.
 - Wiki connection users list a unit once when both the unit and its members link to the same operation.
 - Wiki doc summaries show inferred findings separately from open findings, even on complete docs.
+- `docs_project_set` accepts the same number of concepts, terms and key rules as the CLI.
+- `tools/list` shows the required and optional fields of each project key rule.
+- `lore uninstall --purge` recognizes wiki records and unchanged generated pages and images without deleting unrelated wiki files.
+- Setup and uninstall accept an MCP registration only when it names this installation's entry as a whole argument, not as part of a longer path.
+- The version check now rejects a mismatched marketplace package version.
 
 ## [0.4.1] - 2026-12-17
 

@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readFileSync, rmdirSync, unlinkSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, unlinkSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { hash, missing, readJson, writeAtomic } from './files.js';
@@ -41,6 +41,38 @@ function readManifest(home: string, folder: string) {
   if (!realDirectory(folder, false)) return undefined;
   // Older exports kept the record inside the wiki folder; it is read once and removed on the next write.
   return readRecord(manifestPath(home, folder)) ?? readRecord(join(folder, manifestName));
+}
+
+// The default wiki shares its root with the records for all exports, including external ones.
+export function wikiHomeFiles(home: string, root: string) {
+  const files = new Map<string, string>();
+  const records = new Map<string, z.infer<typeof manifestSchema>>();
+  const projects: string[] = [];
+  for (const name of readdirSync(root)) {
+    const path = join(root, name);
+    const stat = lstatSync(path);
+    if (stat.isDirectory()) projects.push(name.replace(/^~/u, ''));
+    if (!stat.isFile() || !/^[a-f0-9]{64}\.json$/u.test(name)) continue;
+    const record = readRecord(path)!;
+    // Every project export includes its home, history and open findings, even with no docs.
+    if (!Object.keys(record.files).some(file => !file.includes('/') && file.endsWith('.md')
+      && record.files['_' + file.slice(0, -3) + '-history.md'] && record.files['_' + file.slice(0, -3) + '-unknowns.md'])) continue;
+    records.set(path, record);
+    files.set(path, hash(JSON.stringify(record, null, 2) + '\n'));
+  }
+  // Match the project list's case-insensitive ASCII ordering.
+  const sortKey = (id: string) => Buffer.from(id.replace(/[A-Z]/gu, ch => ch.toLowerCase()));
+  const indexes: string[] = [];
+  for (const id of projects.sort((a, b) => sortKey(a).compare(sortKey(b)))) {
+    const folder = projectFolder(root, id);
+    const record = records.get(manifestPath(home, folder));
+    if (!record) continue;
+    for (const [file, checksum] of Object.entries(record.files)) files.set(join(folder, file), checksum);
+    const page = projectHomeFile(folder);
+    if (files.has(page)) indexes.push('- ' + link(id, root, page));
+  }
+  if (indexes.length > 1) files.set(join(root, 'index.md'), hash(navPage('프로젝트 위키', indexes)));
+  return files;
 }
 
 export function exportWiki(store: Store, root: string, projectId?: string, rawRoot?: string) {

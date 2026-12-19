@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { test } from 'node:test';
@@ -24,7 +24,7 @@ test('설치·제거: 임시 홈, 미리보기, 적용, manifest, 모의 Claude'
     assert.equal(runEnv.HOME, claudeHome);
     steps.push(args);
     if (args[1] === 'get') return entry ? { available: true, ok: true, output: entry } : { available: true, ok: false, output: '' };
-    if (args[1] === 'add') entry = args.join(' ');
+    if (args[1] === 'add') entry = 'Command: ' + args[10] + '\nArgs: ' + args.slice(11).join(' ') + '\n' + args[7];
     if (args[1] === 'remove') entry = '';
     return { available: true, ok: true, output: entry };
   };
@@ -117,7 +117,11 @@ test('CLI 설치·제거: PATH의 모의 실행 파일만 호출', () => {
   assert.match(run('setup'), /미리보기/u);
   assert.equal(existsSync(capture), false);
   assert.match(run('setup', '--yes'), /Claude MCP 등록/u);
-  assert.ok(readFileSync(capture, 'utf8').includes(bin));
+  const added = readFileSync(capture, 'utf8');
+  assert.ok(added.includes(bin));
+  const owner = /LORE_SETUP_OWNER=[0-9a-f-]{36}/u.exec(added)?.[0];
+  assert.ok(owner);
+  writeFileSync(capture, 'Command: node\nArgs: "' + bin + '" mcp\n' + owner + '\n');
   writeFileSync(join(home, 'config.json'), '사용자 변경 내용');
   assert.match(run('uninstall', '--yes'), /Claude MCP 등록 제거/u);
   assert.equal(readFileSync(capture, 'utf8').trim(), 'removed');
@@ -205,7 +209,8 @@ test('기존 config.json에 --worker/--export-root 병합, 기존 MCP 덮어쓰�
   // 2) claude mcp get 출력이 슬래시/대소문자 변형되어도 uninstall 정상 통과
   const owner = JSON.parse(readFileSync(join(home, 'install-manifest.json'), 'utf8')).mcp_owner;
   // Only Windows compares these paths without case; elsewhere the case must match.
-  writeFileSync(marker, 'LORE_SETUP_OWNER=' + owner + '\n' + (windows ? bin.replace(/\\/gu, '/').toLowerCase() : bin.replace(/\\/gu, '/')) + '\n');
+  writeFileSync(marker, 'LORE_SETUP_OWNER=' + owner + '\nCommand: node\nArgs: '
+    + (windows ? bin.replace(/\\/gu, '/').toLowerCase() : bin) + ' mcp\n');
   const uninstPreview = runCli('uninstall', '--purge');
   assert.equal(uninstPreview.status, 0, uninstPreview.stderr);
   assert.match(uninstPreview.stdout, /미리보기/u);
@@ -267,6 +272,76 @@ test('--purge는 LORE 폴더 확인과 알려진 항목만 삭제하며 모르�
   writeFileSync(join(clean, 'export', 'doc.md'), '# 문서');
   install(clean, true, true, config, { LORE_HOME: clean, LORE_CLAUDE_HOME: claudeHome }, fake, { purge: true });
   assert.equal(existsSync(clean), false);
+});
+
+test('purge는 위키 기록과 원본 그대로인 생성 파일만 지움', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-purge-wiki-'));
+  const home = join(temp.path, 'home');
+  const wiki = join(home, 'wiki');
+  const env = { ...process.env, LORE_HOME: home, LORE_CLAUDE_HOME: join(temp.path, 'client') };
+  const bin = fileURLToPath(new URL('../../bin/lore.mjs', import.meta.url));
+  const run = (...args: string[]) => spawnSync(process.execPath, [bin, ...args],
+    { cwd: temp.path, env, encoding: 'utf8', timeout: 60000, windowsHide: true });
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.json'), JSON.stringify(config));
+  for (const project of ['orders', 'shop']) {
+    mkdirSync(join(temp.path, project));
+    assert.equal(run('init', project, '--folder', project).status, 0);
+  }
+  const external = join(temp.path, 'external');
+  for (const root of [external, wiki]) assert.equal(run('export', '--wiki', root).status, 0);
+  const purge = (...args: string[]) => run('uninstall', '--purge', ...args);
+  assert.equal(purge().status, 0);
+  const page = join(wiki, 'shop', 'shop.md');
+  for (const path of [join(wiki, 'notes.md'), join(wiki, 'shop', 'notes.md'), join(wiki, 'a'.repeat(64) + '.json'),
+    page, join(wiki, 'index.md')]) {
+    const previous = existsSync(path) ? readFileSync(path) : undefined;
+    const contents = path.endsWith('.json') ? JSON.stringify({ version: 1, files: { 'note.md': hash('보존') } }, null, 2) + '\n' : '보존';
+    writeFileSync(path, contents);
+    for (const args of [[], ['--yes']]) {
+      const result = purge(...args);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /알 수 없는/u);
+      assert.equal(readFileSync(path, 'utf8'), contents);
+      assert.ok(existsSync(join(home, 'store.db')));
+    }
+    if (previous) writeFileSync(path, previous);
+    else unlinkSync(path);
+  }
+  const removed = purge('--yes');
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.equal(existsSync(home), false);
+  assert.ok(existsSync(join(external, 'shop', 'shop.md')));
+});
+
+test('설치·제거: MCP 등록의 실행 경로는 인수 전체가 같아야 함', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-mcp-match-'));
+  const home = join(temp.path, 'home');
+  const env = { LORE_HOME: home, LORE_CLAUDE_HOME: join(temp.path, 'client') };
+  const bin = fileURLToPath(new URL('../../bin/lore.mjs', import.meta.url));
+  let output = '';
+  const fake = (args: string[]) => {
+    assert.notEqual(args[1], 'remove');
+    return { available: true, ok: args[1] !== 'get' || !!output, output };
+  };
+  const mismatches = [
+    'Command: node\nArgs: ' + bin + '.other mcp',
+    'Command: node\nArgs: ' + bin + '-old mcp',
+    'Command: node\nArgs: copy' + bin + ' mcp',
+  ];
+  for (output of mismatches) {
+    assert.throws(() => install(home, true, false, config, env, fake), /기존.*MCP/u);
+    assert.equal(existsSync(home), false);
+  }
+  output = '';
+  install(home, true, false, config, env, fake);
+  const manifest = join(home, 'install-manifest.json');
+  const owner = JSON.parse(readFileSync(manifest, 'utf8')).mcp_owner;
+  for (const mismatch of mismatches) {
+    output = mismatch + '\nLORE_SETUP_OWNER=' + owner;
+    assert.throws(() => install(home, true, true, config, env, fake), /일치하지 않아/u);
+    assert.ok(existsSync(manifest));
+  }
 });
 
 test('setup은 기존 MCP를 먼저 확인하고 수동 등록은 제거하지 않습니다.', () => {

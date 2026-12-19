@@ -18,9 +18,22 @@ export type InstallOptions = {
   purge?: boolean;
 };
 
-function normalizeMatch(value: string): string {
-  const slashed = value.replace(/\\+/gu, '/');
-  return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
+// The registration must name this entry as a whole argument, not as part of a longer path.
+// The client's output layout differs between versions, so only the argument boundary is checked.
+function launchesEntry(output: string, path: string): boolean {
+  const normalize = (value: string) => {
+    const slashed = value.replace(/\\+/gu, '/');
+    return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
+  };
+  const text = normalize(output);
+  const entry = normalize(path);
+  const edge = /[\s"'`=,[\]]/u;
+  for (let at = text.indexOf(entry); at >= 0; at = text.indexOf(entry, at + 1)) {
+    const before = at === 0 || edge.test(text[at - 1]);
+    const end = at + entry.length;
+    if (before && (end === text.length || edge.test(text[end]))) return true;
+  }
+  return false;
 }
 
 function runClaude(args: string[], env: NodeJS.ProcessEnv): ReturnType<ClaudeRunner> {
@@ -138,10 +151,10 @@ export function install(home: string, apply: boolean, remove: boolean, config: C
   if (remove) {
     if (manifest.mcp && manifest.mcp_owner) {
       const check = claude(['mcp', 'get', 'lore'], childEnv);
-      const registered = normalizeMatch(check.output ?? '');
+      const registered = check.output ?? '';
       const ownerMatch = new RegExp('(?:^|[^a-z0-9_])' + marker.toLowerCase() + '\\s*[:=]\\s*'
         + manifest.mcp_owner.toLowerCase() + '(?![a-z0-9-])', 'iu');
-      if (!check.available || !check.ok || !ownerMatch.test(registered) || !registered.includes(normalizeMatch(manifest.entry))) {
+      if (!check.available || !check.ok || !ownerMatch.test(registered) || !launchesEntry(registered, manifest.entry)) {
         throw new LoreError('설치 기록과 MCP 등록이 일치하지 않아 제거하지 않았습니다. 필요하면 직접 제거하세요.');
       }
       const response = claude(removeArgs, childEnv);
@@ -168,7 +181,7 @@ export function install(home: string, apply: boolean, remove: boolean, config: C
   if (!manifest.mcp) {
     existingMcp = claude(['mcp', 'get', 'lore'], childEnv);
     if (existingMcp.available && existingMcp.ok && existingMcp.output?.trim()) {
-      if (normalizeMatch(existingMcp.output).includes(normalizeMatch(entry))) {
+      if (launchesEntry(existingMcp.output, entry)) {
         preserveExistingMcp = true;
       } else {
         throw new LoreError('기존 lore MCP 등록이 이미 있어 덮어쓰지 않았습니다. 기존 등록을 확인한 뒤 필요하면 수동으로 변경하세요.');

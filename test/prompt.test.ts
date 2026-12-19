@@ -96,11 +96,15 @@ test('프롬프트: 스킬·가이드가 부르는 도구와 인자는 서버에
 
 test('프롬프트: 스킬·가이드의 lore 명령은 CLI에 있음, 코어 오류에는 CLI 옵션을 쓰지 않음', () => {
   const help = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8', timeout: 60000 }).stdout;
-  const commands = new Set([...help.matchAll(/^\s+lore ([a-z-]+)/gmu)].map(match => match[1]));
-  assert.ok(commands.has('init') && commands.has('export'));
+  const commands = new Set([...help.matchAll(/^\s+lore (.+)$/gmu)].flatMap(([, line]) =>
+    line.split(/ \| (?=[a-z])/u).flatMap(part => part.match(/^[a-z-]+(?: [a-z][a-z-]*)?/u) ?? [])));
+  assert.ok(commands.has('init') && commands.has('export') && commands.has('--version'));
+  assert.ok(commands.has('get') && commands.has('uninstall'));
+  assert.ok(commands.has('profile show') && commands.has('pending retry'));
   for (const path of agentText) {
-    for (const match of read(path).matchAll(/`lore ([a-z-]+)[^`]*`/gu)) {
-      assert.ok(commands.has(match[1]), `${path}: 없는 CLI 명령 lore ${match[1]}`);
+    for (const match of read(path).matchAll(/`lore ([a-z-]+)( [a-z][a-z-]*)?[^`]*`/gu)) {
+      const command = commands.has(match[1]) ? match[1] : match[1] + (match[2] ?? '');
+      assert.ok(commands.has(command), `${path}: 없는 CLI 명령 lore ${command}`);
     }
   }
   // The same core error reaches MCP callers, who pass parameters, never CLI options.
