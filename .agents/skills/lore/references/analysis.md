@@ -1,62 +1,62 @@
 # Analysis
 
-1. Read registration → kind → doc unit → key. Prefer profile guide.
-2. Get checklist before deeper reading ([write](write.md) or [change](change.md)); follow section questions/needs. Apply [reading rules](contract.md#reading-rules), [language notes](#language-notes) and the trace below; extract all items.
-3. Large unit: analyze one section question at a time; save once.
+1. Read the registration, not just the folder name. Identify [kind](#kinds), [doc unit](#doc-units), then [key](#key-and-member-notation). Prefer the profile guide over general habits.
+2. Before opening more files get the checklist per [write](write.md) or [change](change.md). Follow section questions and `needs`. Apply [reading rules](contract.md#reading-rules) and [language notes](#language-notes), then the kind trace. Extract every contract item.
+3. For large units analyze one section question at a time and save once.
 
-No source: follow checklist `no_source` route; cite analysis results as `tool`, missing answers as `unknown`.
+Without source follow the checklist `no_source` route. Cite analysis results as `tool` evidence and classify missing answers as `unknown`.
 
 ## Kinds
 
-First match wins. Type cell: `generic` type / `web-app` type. `default` or an empty left side = `component`; `views` = `component`, with `view_names` when it has several views; `inline` = no doc, describe it in the docs that use it; `rule 3` = `routine` only under doc-unit rule 3. For other profiles use matching `routes.when` → target. [Links](links.md) (F field, P param, C column, R result, G code_group, O operation).
+Choose the first matching entry in display order. Type gives the `generic` type first and any `web-app` override second. Use the matching `routes.when` target from `docs_project_get` for other profiles. Use `component` with [view handling](write.md) for “views”, describe “inline” units in caller docs without separate docs and apply [doc-unit rule 3](#doc-units) to “rule 3”. Trace in arrow order and record [links](links.md) for actual flows (F field, P param, C column, R result, G code_group, O operation).
 
-| # | Entry evidence | Type | Trace | Links |
+| # | Entry evidence | Type (generic then web-app) | Trace | Links |
 |---|---|---|---|---|
-|1|Web view: router path or file route|views / `page`|path inputs → render conditions → events → state/calls → display|F→P/O/G, R→F|
-|2|HTTP method/path registration, route file or API spec|/ server-route|prefix/middleware → validation → branches → data/external I/O → responses/errors|F→P→C, C→R→F, O|
-|3|Client-callable export, RPC/IPC, command/tool registry|/ server-action|UI → arguments → validation → writes → return/navigation/refresh|as 2|
-|4|In-process job: schedule, timer, hosted service or deployment|default|schedule → selection → per-item work → writes/logs → stop/retry|P→C, O|
-|5|Queue/topic/channel subscription or messaging spec|default|subscription → message fields → handling → writes/republish → ack/retry/discard|O, P→C|
-|6|CLI parser, manifest executable or main|/ server-action|registration → arguments/options/env → order → outputs/files/exit|option F→P, O|
-|8|Profile screen route|route target|profile guide|as 7 + F→G|
-|7|Native window/dialog class and opener|views|declaration → wiring → handlers → calls → display/saves|F(control)→P→C|
-|9|Public package call without internal entry|default|exports → signature → rules → return/effects → exceptions|P→C/O|
-|10|Store/provider/function with ≥2 subscribers|inline / store|initial state → readers → mutations → subscribers → persistence|O per action|
-|11|UI with own properties/events and ≥2 parents|inline / component|properties/slots → render conditions → events → parent handling|in parents|
-|12|Export assembling request|rule 3 / api-client|arguments → request fields → response mapping → errors|P/R→O|
-|13|DB procedure/function/trigger meeting rule 3|routine|parameters/modes → branches → checks/errors → reads/writes → results → transaction|P→C via, C→R|
-|14|Other internal call meeting rule 3|routine|callers → declaration → results/errors per path|P→C, C→R, O|
+|1|Web view: router path or file route|views, `page`|path inputs → render conditions → events → state and calls → display|F→P, F→O, F→G, R→F|
+|2|HTTP method and path in registration, route file or API specification|component, server-route|prefix and middleware → validation → branches → reads, writes and outside calls → response → errors|F→P→C, C→R→F, O|
+|3|Client-callable export, RPC or IPC command, command or tool registry|component, server-action|calling UI → arguments → validation → writes → return, navigation and refresh|F→P→C, C→R→F, O|
+|4|In-process job: schedule in code or deployment, timer or hosted service|component|schedule → selection → per-item work → writes and logs → stop and retry|P→C, O|
+|5|Queue, topic or channel subscription in code or messaging specification|component|subscription → message fields → handling → writes and republication → acknowledge, retry or discard|O, P→C|
+|6|CLI parser registration, manifest executable or main|component, server-action|registration → arguments, options and environment → execution order → output, files and exit code|option F→P, O|
+|8|Matching profile screen route|route target|Follow the profile guide|F(control)→P→C, F→G|
+|7|Native window or dialog class and opener|views|declaration → event wiring → handlers → calls → display and saves|F(control)→P→C|
+|9|Public package export without entry inside repository|component|exports → signature → processing rules → return and effects → exceptions|P→C, P→O|
+|10|State store, provider or function with ≥2 subscribers|inline, store|initial state → readers → mutations → subscribers → persistence|O per action|
+|11|UI with own properties and events and ≥2 parents|inline, component|properties and slots → render conditions → events → parent handling|Record links in parent docs|
+|12|Export assembling a request|rule 3, api-client|arguments → request fields → response mapping → errors|P→O, R→O|
+|13|DB procedure, function or trigger meeting rule 3|routine|parameters and modes → branches → checks and errors → reads and writes → result sets → transaction|P→C with `via`, C→R|
+|14|Other internal call meeting rule 3|routine|callers → declaration → results and errors per path|P→C, C→R, O|
 
-Network schedule: name it as caller of #2, not #4. No file resolution for [overview](project.md), [connection](connections.md) or [columns](imports.md).
+If a schedule calls a route over the network, name the schedule as caller in the endpoint doc (row 2), not as a job (row 4). Follow [overview](project.md), [connection](connections.md) or [columns](imports.md) rules for non-component docs.
 
 ## Doc units
 
-1. One component per external entry (person, network, schedule, public API), at registration granularity: path, method/path, command/subcommand, job, subscription, window or public call.
-2. Tabs/steps/modes are views within one doc. Split only for different controls or behavior, not simultaneous regions.
-3. Internal unit called by name with named inputs/outputs: `routine` only for supplied non-file bodies or ≥2 distinct doc-unit callers. Count actual entries/routines even outside request or not yet documented; exclude tests. Search call sites; cite scope. Otherwise include its **whole** contract under caller 동작 and caller tables; give dispatched units separate subsections. Report embedding a requested unit.
-4. Library: one doc per public call/method. Constructor and settings object under 입력 only for #9; apply [input rules](contract.md#input-rows). Private members follow 3.
-5. Never split setters from #10.
-6. Multiple registrations in one file: separate units by `member`.
-7. Exclude unshared private helpers, pure dispatch/read loops (own message work such as writes/calls makes #5 even in-process), settings files, tests and generated code. Types/DTOs/schemas → user's 입력; middleware/layouts → overview 공통 구성요소.
-8. Enumerate from registration points including exports and schedules, never folder scans.
+1. Write one doc per external entry (person, network, schedule or public API) as registered: path, method and path, command or subcommand, job, subscription, window or public call.
+2. Keep tabs, steps and modes as views within one doc. Split views only for different controls or behavior, not simultaneous regions.
+3. Give an internal unit called by name with named inputs and outputs a `routine` doc only for a supplied non-file body or ≥2 distinct doc-unit callers. Search call sites, record search scope in the finding and count only callers qualifying for their own docs (entries and routines) even outside the request or not yet documented. Exclude tests. If the called unit does not qualify, cover the whole contract under the caller’s 동작 and merge inputs, reads, writes, calls and errors into caller tables. Give dispatched units separate subsections. Report embedding a requested unit.
+4. Write one library doc per exported call or public method of an exported class. Only for library public APIs list constructor and settings object inputs under 입력 per [input rules](contract.md#input-rows). Apply rule 3 to non-public members.
+5. Never split setters from the state owner into routines.
+6. For multiple units registered in one file write separate docs distinguished by `member`.
+7. Exclude unshared private helpers, pure dispatch or read loops, settings files, tests and generated code. Treat receivers doing their own work per message (writes or outside calls) as consumers even in-process. Cover types, data transfer objects and schemas in the using doc's 입력 and middleware and layouts in overview 공통 구성요소.
+8. For batch work enumerate from registration points including exports and schedules, never folder scans.
 
 ## Key and member notation
 
-1. Decide [tree](settings.md#project-settings) before first doc. Resolve the body file with chosen type and recognized manifests (path/content per tool) along root-to-file folders; cite separate registration too. For `routine` without file use routine name as key and `_` as module.
-2. Pass source identifier as `member` for file routines (required under generic without explicit key) and multi-unit files. Class/window: `Panel`; methods: `Class.method` regardless of language syntax; nested handler: own name; overload: `name(type,type)`.
-3. Unnamed route: `GET-orders-list`; other anonymous/default export: filename; executable: declared name; subcommand: handler ID. Put literal command or route in opening section. Static HTML/root without router and state owners use file rule (retain extension if matched); absent state rule use exported ID.
-4. For `collisions: "not_checked"` repeat with all `collision_globs` matches as `paths`. On collision retry with distinct member **or** explicit `key` (e.g. `api.html`). Still unresolved: show candidates and stop for that target.
-5. Use returned type/key/module unchanged even in links (sole [module exception](settings.md#project-settings)). In `member`, LORE replaces each run outside letters/numbers/`_.-` with a hyphen and trims outer hyphens. Keep returned container (`lib/member`); `items/qty` denotes a nested **link** member.
+1. Decide [tree](settings.md#project-settings) before the first doc. Call `docs_resolve_key` with the body file, chosen type and path and content of every recognized manifest from root through the file's folder. Read and cite separate registration files too. For a fileless routine skip resolution and use type `routine`, routine name as key and module `_`.
+2. Pass the source identifier as `member` for file routines and multi-unit files (generic routines need `member` or `key`). Use the class or window name (`Panel`), `Class.method` for methods even in other syntax, a nested handler's own name and `name(type,type)` for overloads.
+3. For unnamed routes use method and path segments (`GET-orders-list`), for other anonymous or default exports the filename, for executables the declared name and for subcommands the handler identifier. Write the literal command or route in 개요, not as a routine key. For static HTML, root views without routers and state owners keep the file rule's result including any retained extension. Without a state rule use the exported identifier.
+4. For `collisions: "not_checked"` repeat with all `collision_globs` matches as `paths`. On collision retry with distinct `member` or explicit `key` such as the full filename `api.html`. If unresolved show candidates and stop for that target.
+5. Keep returned type, key (including any container such as `lib/member`) and module in all later calls and [links](links.md#links), except for the [module exception](settings.md#project-settings). LORE converts runs outside letters, digits and `_.-` in `member` to hyphens and trims outer hyphens.
 
 ## Finding classes
 
-See [confirmation](contract.md#confirmed-or-candidate) and [findings](ledger.md#findings).
+[Classify each claim](contract.md#confirmed-or-candidate) and [record the finding](ledger.md#findings).
 
 ## Concept map and views
 
-1. Use checklist `concept_map` (project over profile) consistently. Follow sentences; for `none` answer 없음 with unit-specific negative evidence. Investigate nulls and correct conflicts per [settings](settings.md#concept-map).
-2. Write each view under its own heading with the sections the checklist lists for it; shared behavior once in unprefixed sections, shared controls once in first view with per-view columns only for differences.
+1. Locate each construct using checklist `concept_map` (project over profile) and name the construct consistently across docs. Follow each sentence to the stated declaration. For `none` answer 없음 with a negative finding from this unit. Before writing investigate `null` (unchecked, not absent) and correct conflicts per [settings](settings.md#concept-map).
+2. Give each view its own heading and checklist sections. Write shared behavior once in unprefixed sections. Put shared controls in one table in the first view with per-view columns only for differences.
 
 ## Language notes
 
-Only for languages/platforms seen in manifests or source: [csharp](lang/csharp.md), [powerbuilder](lang/powerbuilder.md), [python](lang/python.md), [js-ts](lang/js-ts.md), [java](lang/java.md), [go](lang/go.md), [rust](lang/rust.md), [sql/ORM/driver](lang/sql.md), [API/messaging specs, routes, schedules, DDL](lang/declarations.md).
+Read each note whose language or platform appears in manifests or source and no others: [csharp](lang/csharp.md), [powerbuilder](lang/powerbuilder.md), [python](lang/python.md), [js-ts](lang/js-ts.md), [java](lang/java.md), [go](lang/go.md), [rust](lang/rust.md), [SQL, ORM or driver](lang/sql.md), [API or messaging specs, routes, schedules or DDL](lang/declarations.md).
