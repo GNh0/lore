@@ -33,7 +33,7 @@
 ## Attach
 
 1. For replacement inspect `docs_asset_list`. Preserve numbers when possible. Stop and report if old assets block new tables and renumbering is unavoidable because body and image cannot be swapped atomically.
-2. Add parsed `captures` to draft `docs_check`. Save a [new doc](write.md) or [changed body](change.md) first if needed and keep the current hash.
+2. [Check](ledger.md#check-and-save) with parsed `captures` even if the body is unchanged. Save a [new doc](write.md) or [changed body](change.md) first if needed and keep the current saved hash.
 3. Call `docs_asset_put` with the latest hash as `base_hash`, parsed capture, `view` matching `capture.view` and image bytes encoded per tool schema. For multiple views send `assets` in one call with one hash.
 4. For one view with a local server you may instead run `lore asset put <image> <capture.json> --key <key> --view <view> --base-hash <hash>`.
 5. On number rejection fix table or capture and retry the whole batch. On conflict refresh `docs_get`, recheck and retry with the current hash. Read version, hash and `export.status`. Treat `duplicate: true` as unchanged. For portable copies move exported Markdown with its `<key>.assets/` folder.

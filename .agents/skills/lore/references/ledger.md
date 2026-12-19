@@ -61,8 +61,10 @@ For a settled user answer switch to observed and remove `open`, any `also` and t
 
 ## Check and save
 
-1. Run `docs_check` with final content and the full resulting ledger if available. Content alone does not check the stored ledger or a patch. Read `rules`: it lists only what did not pass. Fix errors and mapping warnings (`table_label`, `column_label`) and recheck. Require `ok: true`. Treat style warnings as advice. Never force tables, split related facts or rename numbers to clear warnings.
-2. Call `docs_save` on the checked content. Correct merged-state rejections, recheck and retry. Keep version and body hash. Ledger-only edits advance only the version. On conflict reread latest body and ledger, reapply and recheck.
+1. Start `docs_check` with `project`, `type`, `key`, the applicable `module`, full `content`, full `ledger` and any `captures`. Keep the same target throughout. If the server reports an unknown or expired `draft`, restart with the latest full inputs.
+2. Read `rules`: it lists only what did not pass. Fix errors and mapping warnings (`table_label`, `column_label`) and recheck. Require `ok: true`. Treat style warnings as advice. Never force tables, split related facts or rename numbers to clear warnings.
+3. Recheck with the latest `draft` instead of `content`. Send body changes as ordered `edits: [{ old, new }]`. Each `old` must match exactly once after earlier edits. For ledger changes send [`ledger_patch`](#ledger-patch) or the full `ledger` for a replacement. Resend `captures` only when they change.
+4. Call `docs_save` with the latest `draft` instead of the body and ledger. Correct merged-state rejections, recheck and retry. Keep the saved version and body hash. Ledger-only edits advance only the version. On conflict reread the latest body and ledger, reapply and restart.
 
 ## Complete example
 

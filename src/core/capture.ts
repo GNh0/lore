@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { hash } from './files.js';
 import { headingSpan, isNumbered, tableCells, tableEnd, tableStarts } from './markdown.js';
-import { ledgerSchema, locatorShape, LoreError, parse, segment, sha256, text } from './model.js';
+import { ledgerPatchSchema, ledgerSchema, locatorShape, LoreError, parse, segment, sha256, text } from './model.js';
 import { viewLabel, type DocLayout, type Issue } from './views.js';
 
 export const maxAssetBytes = 8 * 1024 * 1024;
@@ -42,7 +42,18 @@ const assetBatchSchema = z.strictObject({
 export const assetRequestSchema = z.union([assetPutSchema, assetBatchSchema]);
 export type Capture = z.infer<typeof captureSchema>;
 const draftChecks = { captures: z.array(captureSchema).max(50).optional(), ledger: ledgerSchema.optional(), verbose: z.boolean().optional() };
-const checkLocated = z.strictObject({ ...locatorShape, content: z.string().optional(), ...draftChecks });
+const checkLocated = z.strictObject({
+  ...locatorShape, content: z.string().optional(), ...draftChecks, draft: text.optional(),
+  edits: z.array(z.strictObject({ old: z.string().min(1, '바꿀 원문을 지정하세요.'), new: z.string() })).optional(),
+  ledger_patch: ledgerPatchSchema.optional(),
+}).superRefine((arg, ctx) => {
+  const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  if (arg.draft && arg.content !== undefined) issue('draft', 'draft와 content 중 하나만 지정하세요.');
+  if (arg.edits && !arg.draft) issue('edits', '본문 편집에는 draft를 지정하세요.');
+  if (arg.ledger_patch && arg.ledger) issue('ledger_patch', 'ledger와 ledger_patch 중 하나만 지정하세요.');
+  if (arg.ledger_patch && !arg.draft && arg.content === undefined) issue('ledger_patch', 'content 또는 draft를 지정하세요.');
+  if ((arg.draft || arg.ledger_patch) && !arg.type) issue('type', '초안의 문서 종류를 지정하세요.');
+});
 const checkDraftOnly = z.strictObject({ content: z.string(), profile: segment.optional(), type: segment.optional(), ...draftChecks });
 export const checkSchema = z.union([checkLocated, checkDraftOnly]);
 export type CheckInput = z.infer<typeof checkSchema>;

@@ -263,9 +263,9 @@ profiles/<id>/
 | `docs_ledger_get` | 저장된 장부와 재사용 여부를 돌려줍니다. `sections`로 섹션을 고르고, `scope_only: true`로 보낸 `hashes`와 `inputs`에서 저장할 `scope`를 만듭니다. |
 | `docs_brief` | 40줄 이하 요약, 상태, 확인 필요 건수, 갱신 후 이력 수 |
 | `docs_get` | 최신 본문, 버전, 해시, 섹션 상태를 돌려줍니다. `ledger: true`이면 같은 버전의 저장 장부(없으면 `null`)를 재사용 검사 없이 함께 줍니다. |
-| `docs_save` | 가드를 거쳐 버전·장부·섹션 상태를 저장하고 사본을 내보냅니다. 최초 저장은 `initial: true`, 갱신은 `base_hash`를 씁니다. 이름이 등록되지 않은 모듈 코드에 첫 구성요소나 루틴을 저장할 때만 `module_registration`에 `docs_project_set` 인수(예: `{"project":"shop-web","module":"Sales=<name>"}`)를 줍니다. `<name>`을 표시 이름으로 바꿔 등록합니다. |
+| `docs_save` | 본문과 장부를 직접 보내거나 둘 대신 `draft`를 보냅니다. 가드를 거쳐 버전·장부·섹션 상태를 저장하고 사본을 내보냅니다. 최초 저장은 `initial: true`, 갱신은 `base_hash`를 씁니다. 이름이 등록되지 않은 모듈 코드에 첫 구성요소나 루틴을 저장할 때만 `module_registration`에 `docs_project_set` 인수(예: `{"project":"shop-web","module":"Sales=<name>"}`)를 줍니다. `<name>`을 표시 이름으로 바꿔 등록합니다. |
 | `docs_list` | 프로젝트의 문서를 종류, 상태, 근거 이름(`ref`)으로 찾습니다. 현재 파일 해시(`hashes`)와 지운 근거 파일(`missing`)을 주면 근거가 바뀐 문서를 `stale`로, 해시를 받지 못한 파일을 `unhashed`로 알려 줍니다. |
-| `docs_check` | 초안이나 저장본의 본문, 캡처 번호, 장부를 검사합니다. 초안은 함께 보낸 장부만 검사합니다. `passed`는 통과한 규칙 수이고 `rules`는 오류·경고가 난 규칙만 담습니다. `verbose: true`이면 모든 규칙을 담습니다. `lore check`는 계속 모든 규칙을 표시합니다. |
+| `docs_check` | 초안이나 저장본의 본문, 캡처 번호, 장부를 검사합니다. `project`, `type`, `key`와 `content`를 함께 보내면 검사한 초안의 ID(`draft`)를 줍니다. `passed`는 통과한 규칙 수이고 `rules`는 오류·경고가 난 규칙만 담습니다. `verbose: true`이면 모든 규칙을 담습니다. `lore check`는 초안을 보관하지 않고 모든 규칙을 표시합니다. |
 | `docs_asset_put` / `docs_asset_list` | 뷰 이미지를 한 버전으로 등록·교체 / 버전의 이미지 메타데이터 조회 |
 | `docs_history_add` / `docs_history_list` | 이력 추가 / 대상·종류별 조회(최신순, `limit`) |
 | `docs_libs_put` | 보낸 매니페스트로 라이브러리 스냅샷 저장. 읽은 매니페스트 경로(`manifests`)를 함께 돌려줍니다. |
@@ -276,12 +276,20 @@ profiles/<id>/
 
 도구는 서버가 도는 PC에서 프로젝트 소스를 읽지 않으므로 stdio로 붙든 원격 HTTP로 붙든 같게 동작합니다. 에이전트가 읽은 것을 보냅니다: 프로젝트는 `marker`나 `project`, 파일은 프로젝트 기준 경로(`paths`), 원본 바이트의 SHA-256(`hashes`), 매니페스트 내용(`manifests`), 루틴 본문(`inputs`), 지운 파일(`missing`). 폴더를 받는 일은 같은 PC에서 도는 CLI만 합니다.
 
-도구 설명은 영어 한 문장입니다. `docs_check`와 `docs_asset_put`은 입력 두 형식의 필드를 하나의 객체로 안내하고 공통 필수 필드만 `required`에 둡니다. 필드 조합은 설명에 밝히고 서버에서는 각 형식을 따로 검사합니다. 정상 응답의 본문은 들여쓰기 없는 JSON입니다.
+도구 설명은 영어 한 문장입니다. `docs_check`, `docs_save`, `docs_asset_put`은 입력 두 형식의 필드를 하나의 객체로 안내하고 공통 필수 필드만 `required`에 둡니다. 필드 조합은 설명에 밝히고 서버에서는 각 형식을 따로 검사합니다. 정상 응답의 본문은 들여쓰기 없는 JSON입니다.
 
 - 응답은 질문에 필요한 필드와 대상 식별(프로젝트, 종류, 키, 버전), 상태, 확인 필요 건수만 담습니다. 저장 응답은 보낸 본문과 장부를 되돌려주지 않습니다.
 - 저장소 저장에 성공하고 사본만 실패하면 성공으로 응답하고 사본 상태를 `대기`로 알립니다. `lore export`가 사본을 다시 만듭니다.
 - 저장소 저장에 실패하면 입력을 `pending/` 폴더에 보관하고 파일 이름을 알립니다. `lore pending retry <파일명>`이 다시 저장합니다.
 - 오류는 `LORE 오류: …` 텍스트와 `isError: true`로 돌려줍니다.
+
+### 초안 재검사와 저장
+
+1. `docs_check`는 정규화한 본문, 검사한 전체 장부와 보낸 캡처 정보를 보관합니다. `content`만 보내면 저장 장부는 검사하지 않습니다. `ledger`는 전체를 지정하고 `ledger_patch`는 저장 장부에 적용합니다. 비밀값 가드가 거부한 입력은 보관하지 않습니다. 다른 형식 오류는 초안에서 고칠 수 있습니다.
+2. 같은 프로젝트·종류·키·모듈에서 `content` 대신 `draft`를 보내면 초안을 다시 검사합니다. `edits`의 `{old, new}`를 순서대로 적용합니다. 각 `old`가 그때의 본문에서 정확히 한 번 나타나지 않으면 0부터 센 편집 번호와 불일치·중복 사유를 알리고 변경을 버립니다. `ledger_patch`는 초안 장부에 저장 때와 같은 규칙으로 적용합니다. `ledger`나 `captures`를 보내면 각각 통째로 바꿉니다. 생략한 부분은 유지합니다. 원래 초안은 바꾸지 않고 새 `draft`와 검사한 본문의 `hash`를 줍니다.
+3. `docs_save`는 같은 대상의 `draft`를 본문과 장부로 풀어 모든 저장 가드를 다시 적용합니다. `draft`와 `content`, `ledger`, `ledger_patch`는 함께 보내지 않습니다. 갱신할 때 `base_hash`는 초안이 아닌 저장본의 해시입니다. 캡처는 검사에만 쓰고 이미지는 `docs_asset_put`으로 등록합니다.
+
+stdio와 HTTP 모두 서버별로 최근 초안 8개만 메모리에 둡니다. ID는 무작위 UUID입니다. 초안 캐시와 ID는 저장소나 디스크에 쓰지 않습니다. 오래된 초안이 밀려나거나 원격 서버가 재시작해 ID를 찾지 못하면 오류 안내에 따라 최신 `content`와 `ledger`, 캡처 정보를 다시 보냅니다.
 
 ## 9. 가드
 

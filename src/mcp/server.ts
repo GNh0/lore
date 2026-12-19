@@ -7,18 +7,20 @@ import { z } from 'zod';
 import { assetListSchema, assetRequestSchema, checkSchema, parseAssetRequest, parseCheckInput } from '../core/capture.js';
 import { codesPutSchema } from '../core/codes.js';
 import { placeSchema, readConfig, resolveKeySchema } from '../core/config.js';
+import { DraftCache, parseSaveRequest, saveRequestSchema } from '../core/drafts.js';
 import { packageVersion } from '../core/version.js';
 import { guideSchema, readGuide } from '../core/guide.js';
 import { historyLimit } from '../core/history.js';
 import { docListSchema, listDocs } from '../core/list.js';
 import { libraryPutSchema, suppliedManifests } from '../core/libraries.js';
 import { checklistParts, errorText, type Lore, saveWithPending } from '../core/lore.js';
-import { docKey, historySchema, locatorShape, LoreError, parse, saveSchema, segment, suppliedHashes, text } from '../core/model.js';
+import { docKey, historySchema, locatorShape, LoreError, parse, segment, suppliedHashes, text } from '../core/model.js';
 import { schemaPutSchema } from '../core/schema.js';
 import { runtime } from '../cli/runtime.js';
 
 function toolsFor(home: string) {
   const { open, run, check } = runtime(home);
+  const drafts = new DraftCache();
   const tools = new Map<string, {
     description: string;
     inputSchema: { type: 'object'; [key: string]: unknown };
@@ -71,18 +73,20 @@ function toolsFor(home: string) {
       const { ledger: _ledger, ...doc } = stored;
       return doc;
     });
-  register('docs_save', 'Save with initial:true and ledger or update with current base_hash and optional ledger or ledger_patch, '
-    + 'using history_id for real changes and shrink_ok for intentional cuts below half (module_registration flags an unnamed new module).',
-    saveSchema, arg => {
-      const { content: _content, ledger: _ledger, ...saved } = saveWithPending(open, home, () => readConfig(home), arg);
+  register('docs_save', 'Save content with ledger (optional on update, or ledger_patch) or just a draft for the same project, type, key and module, '
+    + 'using initial:true for creation, current base_hash for updates, history_id for real changes and shrink_ok for intentional cuts below half '
+    + '(module_registration flags an unnamed new module).',
+    saveRequestSchema, arg => {
+      const { content: _content, ledger: _ledger, ...saved } = saveWithPending(open, home, () => readConfig(home), drafts.saveInput(arg));
       return saved;
-    });
+    }, parseSaveRequest);
   stored('docs_list', 'List docs by type, status or evidence ref; raw file SHA-256 hashes and missing (deleted paths) flag stale evidence, unhashed lists paths to hash.',
     docListSchema, (lore, arg) => listDocs(lore.store, arg));
-  register('docs_check', 'Check without saving by project+key with optional module and draft content, or by content with optional profile and no project, key or module, '
-    + 'returning failed rules and passed count (verbose includes all rules, drafts check only the supplied ledger).',
+  register('docs_check', 'Check stored project+key or content with optional profile or project+key for failed rules and passed count (verbose includes all rules); '
+    + 'project+type+key with content or matching draft accepts ledger or ledger_patch and returns a new draft ID plus hash on recheck '
+    + '(ordered edits require a draft and each old must match once).',
     checkSchema, arg => {
-      const result = check(arg);
+      const result = check(arg, drafts);
       const failed = result.rules.filter(rule => !rule.pass);
       return { ...result, rules: arg.verbose ? result.rules : failed, passed: result.rules.length - failed.length };
     }, parseCheckInput);
