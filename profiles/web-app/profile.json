@@ -1,6 +1,6 @@
 {
   "id": "web-app",
-  "version": 3,
+  "version": 4,
   "concept_map": {
     "entry": "Router registrations, request handler exports and registered server actions.",
     "action": "Event handlers, store actions and request handlers.",

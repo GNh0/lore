@@ -66,17 +66,21 @@ profiles/<id>/
 | 계층 | 담는 것 |
 |---|---|
 | 코어 `src/core` | 장부·가드·상태, `role`과 섹션 플래그, 고정 문서 종류 `project`·`connection`·`columns`, 링크 종류, 캡처 번호 규칙, 중립 낱말로 쓴 위키 고정 문구 |
-| 제품 스킬 `.agents/skills/lore` | 절차와 분석 방법: 종류 판정과 문서 단위, 처리 계약 항목, 언어별 읽기 메모 |
-| `generic` 프로필 | 범용 `component`·`routine` 섹션, 중립 `project` 양식, 중립 근거 유형, 개념 맵을 채우는 절차 |
+| 제품 스킬 `.agents/skills/lore` | 절차와 분석 방법: 종류 판정과 문서 단위, 처리 계약 항목, 언어별 읽기 메모, 개념 맵을 채우는 절차 |
+| `generic` 프로필 | 범용 `component`·`routine` 섹션, 중립 `project` 양식, 중립 근거 유형 |
 | 스택 프로필 `web-app`, `winforms-erp` | 그 스택의 문서 종류와 섹션 제목, 추적 순서, 이름 규칙, 스택 고유 근거 유형, 전체 길이 예시 |
 | 프로젝트 설정과 문서 | 업체명, 모듈 이름, 개념 맵, `key_rules`, 코드 규칙(개요 섹션), 공통 컬럼(`columns` 문서), 연결(`connection` 문서) |
 
-**분석 방법**은 코어가 아니라 제품 스킬에 있습니다. 코어는 소스를 해석하지 않고, 스킬이 정한 방법으로 에이전트가 읽은 결과만 받습니다.
+**분석 방법**은 코어가 아니라 제품 스킬(`4.0.0`)에 있습니다. 코어는 소스를 해석하지 않고, 스킬이 정한 방법으로 에이전트가 읽은 결과만 받습니다.
 
 | 스킬 파일 | 내용 |
 |---|---|
+| `SKILL.md` | 공통 규칙과 작업별로 읽을 파일 안내 |
+| `references/write.md`, `change.md`, `review.md`, `batch.md` | 첫 작성, 변경 반영, 검토, 일괄 작업 |
+| `references/settings.md`, `project.md` | 프로젝트 설정과 개념 맵, 프로젝트 개요 작성 |
+| `references/ledger.md`, `links.md`, `connections.md`, `imports.md`, `captures.md` | 장부와 저장, 매핑, 연결, DB 자료 가져오기, 화면 이미지 |
 | `references/analysis.md` | 무엇이 단위를 시작하는지로 종류를 정하는 표(종류별 문서 종류, 추적 순서, 남길 링크), 문서 한 건이 되는 단위, `key`·`member` 표기 |
-| `references/contract.md` | 모든 언어에 쓰는 읽기 규칙 6개, 단위마다 뽑는 처리 계약 14항목과 적을 섹션, 확정과 후보를 가르는 조건 |
+| `references/contract.md` | 모든 언어에 쓰는 읽기 순서, 단위마다 뽑는 처리 계약 14항목과 적을 섹션, 확정과 후보를 가르는 조건 |
 | `references/lang/<id>.md` | 언어별 읽기 메모(`csharp`, `powerbuilder`, `python`, `js-ts`, `java`, `go`, `rust`, `sql`, `declarations`). 프로젝트 매니페스트나 소스 파일에 나온 언어의 것만 읽습니다. |
 | `scripts/pbl-source.mjs` | PowerBuilder PBL에 저장된 소스를 PB 런타임 없이 읽어 텍스트로 내보내고, DataWindow의 컬럼·DB 컬럼·키·수정 테이블·조회 SQL을 JSON으로 꺼냅니다. PBL은 바꾸지 않습니다. |
 
@@ -270,7 +274,9 @@ profiles/<id>/
 | `docs_schema_put` | DB 스키마 스냅샷 저장 |
 | `docs_codes_put` | 코드 마스터 스냅샷 저장 |
 
-도구는 서버가 도는 PC의 파일을 읽지 않으므로 stdio로 붙든 원격 HTTP로 붙든 같게 동작합니다. 에이전트가 읽은 것을 보냅니다: 프로젝트는 `marker`나 `project`, 파일은 프로젝트 기준 경로(`paths`), 원본 바이트의 SHA-256(`hashes`), 매니페스트 내용(`manifests`), 루틴 본문(`inputs`), 지운 파일(`missing`). 폴더를 받는 일은 같은 PC에서 도는 CLI만 합니다.
+도구는 서버가 도는 PC에서 프로젝트 소스를 읽지 않으므로 stdio로 붙든 원격 HTTP로 붙든 같게 동작합니다. 에이전트가 읽은 것을 보냅니다: 프로젝트는 `marker`나 `project`, 파일은 프로젝트 기준 경로(`paths`), 원본 바이트의 SHA-256(`hashes`), 매니페스트 내용(`manifests`), 루틴 본문(`inputs`), 지운 파일(`missing`). 폴더를 받는 일은 같은 PC에서 도는 CLI만 합니다.
+
+도구 설명은 영어 한 문장입니다. `docs_check`와 `docs_asset_put`은 입력 두 형식의 필드를 하나의 객체로 안내하고 공통 필수 필드만 `required`에 둡니다. 필드 조합은 설명에 밝히고 서버에서는 각 형식을 따로 검사합니다. 정상 응답의 본문은 들여쓰기 없는 JSON입니다.
 
 - 응답은 질문에 필요한 필드와 대상 식별(프로젝트, 종류, 키, 버전), 상태, 확인 필요 건수만 담습니다. 저장 응답은 보낸 본문과 장부를 되돌려주지 않습니다.
 - 저장소 저장에 성공하고 사본만 실패하면 성공으로 응답하고 사본 상태를 `대기`로 알립니다. `lore export`가 사본을 다시 만듭니다.
@@ -385,6 +391,7 @@ profiles/<id>/
 | `DEPENDENCY_SNAPSHOT`, `DEPENDENCY` | 라이브러리 스냅샷 |
 | `DB_SCHEMA_SNAPSHOT`, `CODE_SNAPSHOT` | DB 스키마와 코드 마스터 스냅샷 |
 
+- 사본을 쓴 뒤에는 `readHead`로 최신 버전과 해시를 확인합니다. 공통 문장 경고에는 비교 대상이 3건 이상일 때 `readBodies`로 본문만 읽습니다.
 - 버전, 장부, 섹션 상태, 이미지, 이력, 스냅샷은 추가 전용이며 트리거가 UPDATE와 DELETE를 막습니다.
 - `WORKER`와 `EXPORT_OUTBOX`는 0.3까지 쓰던 테이블이라 남아 있지만 새로 쓰지 않습니다. 작업자 이름은 설정의 `worker`(없으면 OS 사용자 이름)를 버전과 이력에 적습니다.
 - 스키마 버전 1~4는 열 때 5로 자동 이관합니다. 그 밖의 버전은 열지 않고 오류를 냅니다.
@@ -441,7 +448,7 @@ MCP 도구는 에이전트가 보낸 `.lore.json` 내용(`marker`)이나 프로�
 | 명령 | 용도 |
 |---|---|
 | `lore mcp [--http [--host <주소>] [--port <번호>]]` | MCP 서버 실행(stdio, 또는 `LORE_MCP_TOKEN` Bearer 토큰을 확인하는 HTTP) |
-| `lore --version`, `lore --help` | 버전과 사용법 |
+| `lore --version`, `lore --help` | 저장소와 MCP SDK를 불러오지 않고 버전과 사용법 출력 |
 | `lore setup`, `lore uninstall` | 설치와 제거(§16) |
 | `lore init [id] (--folder <폴더> \| --here) [--profile <id>] [--customer <업체명>]` | 프로젝트 등록과 표식 파일 생성. 표식을 둘 폴더를 반드시 지정합니다. |
 | `lore projects`, `lore project set <id> [--customer <업체명>] [--module <코드>=<이름> [--module-path <상대 경로>]] [--concept <키>=<값>]... [--term <원문>=<용어>]... [--tree module\|source] [--key-rules <file.json>]` | 프로젝트 목록·설정(§15) |

@@ -1,74 +1,49 @@
 # Testing rules
 
-Follow this when you add, change or tidy tests. The audit procedure is `.agents/skills/lore-tests-audit/`.
-
-## Commands
-
-| Command | Scope |
-|---|---|
-| `npm test` | build, then every `dist/test/*.test.js` |
-| `npm run build`, then `node --test dist/test/<file>.test.js` | one file |
-| `node --test --test-name-pattern "가드" dist/test/core.test.js` | pick by name |
-| `npm run typecheck` | type check without output |
-| `npm run check:public`, `npm run check:versions` | private-word scan, manifest versions equal to `package.json` |
-
-Use `npm.cmd` when Windows PowerShell blocks `npm`. Tests run from `dist/`: rebuild after editing source.
+For additions, changes and cleanup, [rebuild after edits](../AGENTS.md#development-commands). Filter: `node --test --test-name-pattern "가드" dist/test/core.test.js`.
 
 ## Tools and layout
 
-- Runner `node:test`, assertions `node:assert/strict`. Add no other test framework.
-- Files are `test/<area>.test.ts`:
+Only `node:test` and `node:assert/strict`. Name tests in Korean by behavior (e.g. `가드: 축소는 shrink_ok로만 통과`).
 
-  | Area | Covers |
-  |---|---|
-  | `core` | guards, ledger, status, normalization, quality rules, profiles |
-  | `sqlite` | store round trip, append-only, schema migration, pending and outbox |
-  | `cli` | CLI through a child process |
-  | `mcp` | MCP stdio round trips and the tool-list contract |
-  | `setup` | install, skill refresh and uninstall |
-  | `project` | project overview, library snapshots, module table |
-  | `wiki-export` | wiki pages, relative links, schema tables |
-  | `wiki-graph` | links, code master, mappings, connections |
-
-- Test names are Korean and state the behavior proved. Example: `가드: 축소는 shrink_ok로만 통과`.
+| test/<area>.test.ts | Covers |
+|---|---|
+| core | Guards, ledger, status, normalization, quality, profiles |
+| sqlite | Round trips, append-only, migration, pending, copy recovery |
+| cli / mcp | Public paths below |
+| setup | Install, skill refresh, uninstall |
+| project | Overview, library snapshots, modules |
+| wiki-export / wiki-graph | Pages, relative links, schema tables / links, code master, mappings, connections |
 
 ## Isolation
 
-- Tests that need a temp folder use `testTempDir`, cleaned up with `using`.
-- Point `LORE_HOME` and `LORE_CLAUDE_HOME` at a temp folder. Write no test that touches the real home (`~/.lore`, `~/.claude`).
-- When spawning a child process, pass only the env vars it needs, or overwrite those two variables after passing the env.
-- Replace external CLIs (`claude`) with mock executables on PATH or injected functions. Never touch real client config.
-- Test data uses made-up names only (`OrderForm`, `usp_ORDER_SAVE`, `shop-web@acme`). No real DB, source or connection info.
+[Safety](../AGENTS.md#safety) applies. Use `using` with `testTempDir`. Give children minimal env or override both homes last. Verify exit and temp cleanup.
 
 ## Priority
 
-Pick the strongest test first.
+Choose the strongest path; never duplicate its proof at a weaker level.
 
-1. **Real public path**: CLI tests that spawn `bin/lore.mjs` as a child process, and tests that attach to `lore mcp` over stdio with the MCP SDK client and round-trip `initialize` → `tools/list` → `tools/call`. Check here first when adding or changing a tool.
-2. **Store round trip**: on a real SQLite file, register → save → history → new version from a partial ledger → read → copy, in one run.
-3. **Core unit**: rules that path tests cannot cover case by case — guards, ledger merge, reuse decision, status calculation, key resolution.
-
-When a stronger test already proves the behavior, do not add a weaker one.
+1. New/changed tools: spawn `bin/lore.mjs` or use SDK stdio against `lore mcp`: initialize → tools/list → tools/call.
+2. Real SQLite file: register → save → history → partial ledger update → read → copy.
+3. Remaining cases: core units (guards, merge, reuse, status, key resolution).
 
 ## Must cover
 
-- **Guards**: for each rule, one rejected case and one passing case. Check that the error message carries the place (section, row, line or field path) and the reason, and never a secret value.
-- **Append-only**: UPDATE and DELETE on `DOC_VERSION`, `DOC_LEDGER`, `HISTORY` are blocked, and corrections happen only as new rows.
-- **Conflict**: a different `base_hash` is rejected.
-- **Unresolved save**: a doc with open findings still saves, and its section status computes to `partial` or `unresolved` and its doc status to `부분` or `미완`.
-- **Reuse**: when any file or input hash changes, the finding is no longer reusable.
-- **Failure paths**: copy failure → copy status `대기` and an outbox row; store failure → input kept under `pending/` and restored by `lore pending retry`; guard rejection → nothing kept.
-- **Setup**: preview writes nothing. Only `--yes` writes. A rerun refreshes unchanged skill files and keeps user-edited ones. Uninstall removes only manifest items. Check the args and env the mock CLI received, for example that `CLAUDE_CONFIG_DIR` is a temp folder.
-- **Schema version**: store versions 1–4 migrate to 5 when opened. Any other `SCHEMA_INFO` version is neither opened nor modified.
-- **Built-in profiles**: each template passes `docs_check` under its own profile, and each shipped example passes with its ledger.
+| Case | Do | Not / exception | Checked by |
+|---|---|---|---|
+| Each guard | Pass and reject; assert reason and location per [error rules](tool-design.md#contract) | No secret values | Core |
+| DOC_VERSION, DOC_LEDGER, HISTORY | Append corrections | Block UPDATE and DELETE | SQLite |
+| Wrong `base_hash` | Reject | No overwrite | SQLite |
+| Open findings | Save; assert partial/unresolved and 부분/미완 | Not complete | Core |
+| Changed file/input hash | Invalidate dependent findings | No reuse | Core |
+| Copy failure | Assert 대기; re-export from store | No outbox | SQLite |
+| Save storage failure | `pending/` → `lore pending retry <file>` | Nothing retained on guard rejection | Store/CLI |
+| Setup | Assert [ownership rules](../AGENTS.md#safety), mock args and env (temporary `CLAUDE_CONFIG_DIR`) | Preview writes nothing | Setup |
+| SCHEMA_INFO | Migrate 1–4 to 5 on open | Refuse others outside 1–5 unchanged | SQLite |
+| Built-ins | Assert `docs_check` per [profile checks](../.agents/skills/lore-profile-design/SKILL.md#verify) | Use each template's own profile | Core |
 
 ## When tidying
 
-- Before deleting or merging tests, check that the removed assertions survive in another test. Keep assertions for invalid input, rejection, cleanup (child process exit, temp folders), permissions, and preservation of existing user files.
-- Do not weaken an assertion or raise a timeout to make a failing test pass.
-
-## Reporting
-
-- Say "ran" only for commands you ran, with their results (pass and fail counts).
-- State unchecked scope. Examples: "real Claude CLI registration checked only with a mock executable", "ran on Windows only".
-- Never present a result checked with a mock executable as real client behavior.
+1. Before merging/deleting tests locate surviving assertions, including invalid input, rejection, cleanup, permissions and user files.
+2. Never weaken assertions or increase timeouts to pass.
+3. Report mocks as mocks.
