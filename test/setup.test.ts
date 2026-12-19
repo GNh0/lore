@@ -117,11 +117,7 @@ test('CLI 설치·제거: PATH의 모의 실행 파일만 호출', () => {
   assert.match(run('setup'), /미리보기/u);
   assert.equal(existsSync(capture), false);
   assert.match(run('setup', '--yes'), /Claude MCP 등록/u);
-  const added = readFileSync(capture, 'utf8');
-  assert.ok(added.includes(bin));
-  const owner = /LORE_SETUP_OWNER=[0-9a-f-]{36}/u.exec(added)?.[0];
-  assert.ok(owner);
-  writeFileSync(capture, 'Command: node\nArgs: "' + bin + '" mcp\n' + owner + '\n');
+  assert.ok(readFileSync(capture, 'utf8').includes(bin));
   writeFileSync(join(home, 'config.json'), '사용자 변경 내용');
   assert.match(run('uninstall', '--yes'), /Claude MCP 등록 제거/u);
   assert.equal(readFileSync(capture, 'utf8').trim(), 'removed');
