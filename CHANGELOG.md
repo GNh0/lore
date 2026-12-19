@@ -5,6 +5,10 @@ versions refer to the package, not the internal development milestones.
 
 ## [Unreleased]
 
+### Added
+
+- Wiki exports show status marks in doc tables, at-a-glance summaries on doc, module and project home pages, and Mermaid relation diagrams on docs and project homes. Stored docs and plain copies are unchanged.
+
 ## [0.4.1] - 2026-12-17
 
 ### Fixed

@@ -94,6 +94,17 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
   // No sidebar, per-doc history or routine pages: the home, the module pages and each doc's 관련 carry navigation.
   for (const gone of ['_sidebar.md', 'orders/OrderForm/_OrderForm-history.md', '_objects/routine']) assert.equal(existsSync(join(root, gone)), false, gone);
   const content = new Map(paths.map(name => [name, readFileSync(join(root, name), 'utf8')]));
+  const homePage = content.get(project + '.md')!;
+  assert.ok(homePage.includes('주문 업무 / 프로젝트 개요\n\n<!-- lore:glance -->\n> [!NOTE]\n'
+    + '> 문서 **3** · 🟡 부분 2 · ⚪ 근거없음 1 · 확인 필요 **1건**\n<!-- /lore:glance -->'));
+  assert.doesNotMatch(homePage, /lore:relations/u);
+  assert.match(homePage, />ShippingForm<\/a> \| 🟡 부분 \| 1 \|/u);
+  assert.match(content.get('orders/orders.md')!, /> 문서 \*\*2\*\* · 🟡 부분 1 · ⚪ 근거없음 1 · 확인 필요 \*\*0건\*\*/u);
+  assert.match(content.get('orders/orders.md')!, />ReadOrder<\/a> \| ⚪ 근거없음 \| 0 \|/u);
+  assert.match(content.get('출고 준비/ShippingForm/ShippingForm.md')!,
+    /확인 필요 \*\*1건\*\* · v1 · \d{4}-\d\d-\d\d\n>\n> \*\*확인 필요\*\*\n> - 개요: 마감 분기를 확인하세요\.\n<!-- \/lore:glance -->/u);
+  assert.match(content.get('orders/OrderForm/OrderForm.md')!, /관련 문서[\s\S]*r1\["ReadOrder"\][\s\S]*u --- r1/u);
+  assert.match(content.get('orders/ReadOrder/ReadOrder.md')!, /관련 문서[\s\S]*r1\["OrderForm"\][\s\S]*u --- r1/u);
   assert.match(content.get(project + '.md')!, /프로젝트 개요가 아직 작성되지 않았습니다\.[\s\S]*docs_checklist[\s\S]*"project"/u);
   assert.doesNotMatch(content.get(project + '.md')!, /ExampleWidgets|주문과 출고 요청을 관리합니다/u);
   assert.match(content.get(project + '.md')!, /^---\ntags: \["lore\/home"\]\nnode_size: 100\n---\n\n# 주문 업무_Wiki\n/u);
@@ -134,6 +145,89 @@ test('CLI 위키: 홈·모듈·화면·공유 객체·이력·이미지 상대 �
   assert.equal(pending.wiki.status, '대기');
   assert.match(pending.wiki.error, /서로 다르게/u);
   assert.ok(pending.copies.every((copy: { status: string }) => copy.status === '완료'));
+});
+
+test('위키 한눈에 보기: 본문과 일반 사본을 보존하고 관계와 확인할 점만 정해진 수만큼 반복 출력', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-glance-'));
+  const root = join(temp.path, 'wiki');
+  const page = (path: string) => readFileSync(join(root, project, path), 'utf8');
+  const diagram = (body: string) => {
+    const map = /<!-- lore:relations -->\n```mermaid\n(flowchart LR\n[\s\S]*?)\n```\n<!-- \/lore:relations -->/u.exec(body)?.[1];
+    assert.ok(map);
+    assert.doesNotMatch(map, /\]\(|<a\b|data-href|`|[|<]/u);
+    return map;
+  };
+  withStore(() => new SQLiteStore(temp.path), store => {
+    store.addProject({ id: project, name: '주문', profile: 'generic', settings: { modules: { orders: '주문 관리' } } });
+    const lore = new Lore(store, temp.path, { store: 'sqlite' });
+    const scope = { files: [], inputs: [], not_read: [] };
+    const evidence = [{ type: 'tool', ref: 'order-notes', where: '입력' }];
+    const connection = 'api/approval';
+    lore.save({ project, key: connection, type: 'connection', initial: true, ledger: { scope, findings: [] },
+      content: lore.checklist(project, 'connection', connection).template!.replace('{key}', connection).replace('{name}', '승인') });
+    const locator = { project, type: 'component', module: 'orders', initial: true };
+    const field = { kind: 'field' as const, name: '주문 번호' };
+    const column = { kind: 'column' as const, name: 'Orders/OrderHead.ID' };
+    const operation = (name: string) => ({ from: field, to: { kind: 'operation' as const, name: connection + name }, evidence });
+    const links = [{ from: field, to: column, evidence }, { from: column, to: field, evidence },
+      { from: field, to: { ...column, name: 'Orders/OrderDraft.ID' }, evidence },
+      { from: { ...column, name: 'Orders/OrderState.ID' }, to: field, evidence },
+      operation(''), operation('#승인"]|`<[요청](대상)>\n검토'), operation('#' + '가'.repeat(45)),
+      ...Array.from({ length: 11 }, (_, i) => operation('#요청' + i))];
+    const findings = Array.from({ length: 7 }, (_, i) => ({ id: 'F' + i, kind: 'unknown' as const, section: '개요',
+      claim: '승인 조건을 확인합니다.', evidence: [], open: '조건 ' + i + ' 확인.' }));
+    const doc = lore.save({ ...locator, key: 'OrderForm', content: summary.replace('주문을 입력한다.',
+      '주문을 입력한다.\n<!-- lore:glance -->\n승인 여부 (확인 필요).'), ledger: { scope, findings, links,
+        columns: [{ db: 'Orders', table: 'OrderCode', column: '*', label: '주문 분류', evidence }] } });
+    const saved = lore.save({ ...locator, key: 'OrderList', content: summary.replace('OrderForm', 'OrderList'),
+      ledger: { scope, findings: [], links: links.slice(0, 2) } });
+    lore.save({ ...locator, key: 'forms/Empty', content: summary.replace('OrderForm', 'forms/Empty') }, true);
+    lore.putSchema({ project, db: 'Orders', content: { format: 'lore-schema/1', source: '주문 구조', tables: [
+      { name: 'OrderHead', description: '', columns: [{ name: 'ID', type: 'text', nullable: false, pk: true, description: '' }] },
+      { name: 'OrderCode', description: '', columns: [{ name: 'ID', type: 'text', nullable: false, pk: true, description: '' }] },
+    ] } });
+    assert.equal(lore.exportDoc(doc).status, '완료');
+    const run = () => {
+      assert.equal(lore.exportAll(project, root).wiki?.status, '완료');
+      return readdirSync(join(root, project), { recursive: true, encoding: 'utf8' })
+        .filter(name => name.endsWith('.md')).map(name => [name, readFileSync(join(root, project, name))]);
+    };
+    assert.deepEqual(run(), run());
+    assert.equal(readFileSync(join(temp.path, 'export', project, 'orders', 'OrderForm.md'), 'utf8'), doc.content);
+    assert.deepEqual(store.getDocument(doc.id).ledger, doc.ledger);
+    const order = page('orders/OrderForm/OrderForm.md');
+    assert.equal(order.split('<!-- lore:glance -->').length - 1, 1);
+    assert.match(order, /<!-- lore:glance:auto -->\n> \[!NOTE\]\n> 🟡 \*\*부분\*\* · 확인 필요 \*\*7건\*\*/u);
+    assert.ok(order.includes(doc.content.slice(doc.content.indexOf('## 개요')).trimEnd()));
+    assert.deepEqual(order.match(/^> - 개요: .*$/gmu), findings.slice(0, 5).map(item => '> - 개요: ' + item.open));
+    assert.match(order, /^> - <a class="internal-link" data-href="\.\.\/\.\.\/_shop-web@acme-unknowns\.md" [^>]+>외 2건<\/a>$/mu);
+    assert.doesNotMatch(order, /조건 [56] 확인/u);
+    const map = diagram(order);
+    assert.match(map, /u\(\["OrderForm"\]\)[\s\S]*db · Orders[\s\S]*api · approval/u);
+    assert.deepEqual(map.match(/t\d+\[\(".+"\)\]/gu),
+      ['t1[("OrderCode")]', 't2[("OrderHead")]', 't3[("OrderDraft")]', 't4[("OrderState")]']);
+    assert.deepEqual(map.match(/^  (?:u .* t\d+|t\d+ .* u)$/gmu),
+      ['  u --- t1', '  u -- 쓰기 --> t2', '  t2 -- 읽기 --> u', '  u -- 쓰기 --> t3', '  t4 -- 읽기 --> u']);
+    assert.match(map, /o1\["approval"\][\s\S]*o2\["승인＂］｜｀＜［요청］\(대상\)＞ 검토"\][\s\S]*o3\["가{39}…"\]/u);
+    assert.equal(map.match(/^\s+o\d+\[/gmu)?.length, 12);
+    assert.match(map, /o12\["외 3"\]/u);
+    const list = page('orders/OrderList/OrderList.md');
+    assert.ok(list.includes('# OrderList 주문\n\n<!-- lore:glance -->\n> [!NOTE]\n> 🟡 **부분** · 확인 필요 없음 · v1 · '
+      + saved.created_at.slice(0, 10) + '\n<!-- /lore:glance -->\n\n<!-- lore:relations -->'), list);
+    for (const body of [order, list]) {
+      assert.ok(body.includes('<!-- /lore:relations -->\n\n## 개요'));
+      assert.match(body, /<!-- lore:mappings -->\n## 저장 매핑[\s\S]*## 조회 매핑[\s\S]*<!-- \/lore:mappings -->/u);
+    }
+    assert.doesNotMatch(diagram(list), /approval/u);
+    assert.doesNotMatch(page('orders/forms/Empty/Empty.md'), /lore:relations/u);
+    assert.match(page('orders/forms/forms.md'), />forms\/Empty<\/a> \| ⚪ 근거없음 \|/u);
+    assert.match(page('orders/orders.md'), /> 문서 \*\*3\*\* · 🟡 부분 2 · ⚪ 근거없음 1 · 확인 필요 \*\*7건\*\*/u);
+    const home = diagram(page(project + '.md'));
+    assert.match(home, /주문 관리 \(orders\) · 3[\s\S]*\["api · approval"\][\s\S]*\[\("db · Orders"\)\]/u);
+    assert.equal(home.match(/ --> /gu)?.length, 2);
+    assert.doesNotMatch(page('_objects/connections/db/Orders/db-Orders.md'), /lore:(glance|map)/u);
+    assert.doesNotMatch(page('_objects/connections/db/Orders/tables/OrderHead.md'), /lore:(glance|map)/u);
+  });
 });
 
 test('CLI 스키마: 참조 테이블만 설명·전체 컬럼·인덱스와 함께 내보내고 변경을 이력에 보존', () => {

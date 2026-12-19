@@ -9,9 +9,10 @@ import { docKey, legacyDocAlias, LoreError, parse, sameId, scopedDocKey, segment
 import { getProfile } from './profile.js';
 import { defaultDatabase, type SchemaTable } from './schema.js';
 import { addMember, append, agreedLabel, labelList, resolveWikiLinks, wikiMember } from './wiki-graph.js';
+import { docBody, docMap, homeMap, markedStatus, totals, type Outlets } from './wiki-summary.js';
 import {
   anchorPart, asObject, authoredSection, columnId, commonColumnLabels, connectionSections, connectionsTitle, describe, docTableLabel,
-  hasPage, historyRows, kindTitle, label, lines, link, mappingBlock, mappingSections, objectId, overviewModules,
+  hasPage, historyRows, kindTitle, label, lines, link, mappingSections, objectId, overviewModules,
   overviewModuleTable, navPage, navLink, nodeSize, treePage, properties, screenLink, docFile, projectHomeFile, moduleFile, groupFile, keyParts, docGroup, connectionFile, tableDescription, tableLabelColumn, tableSections, withoutSection,
   type Connection, type ObjectPage, type Screen, type SharedObject, type TableRef,
 } from './wiki-render.js';
@@ -298,11 +299,19 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const name = names.get(code.toLowerCase());
       return name && !sameId(name, code) ? name + ' (' + code + ')' : name ?? (code === '_' ? '기본 (_)' : code);
     };
-    const overviewBody = overviewModules(moduleTable, modules, names, folder, isScreen);
-    const connectionLinks = new Map<number, Set<Connection>>();
-    const addConnectionUse = (item: Connection, owner: Screen) => {
+    const { body: overviewBody, entries } = overviewModules(moduleTable, modules, names, folder, isScreen);
+    const moduleUses = new Map<string, Set<Connection>>();
+    const connectionLinks = new Map<number, Outlets>();
+    const addConnectionUse = (item: Connection, owner: Screen, operation: string) => {
       item.uses.add(owner);
-      addMember(connectionLinks, owner.doc.id, item);
+      addMember(moduleUses, owner.doc.module, item);
+      const id = owner.doc.id;
+      if (!connectionLinks.has(id)) connectionLinks.set(id, new Map());
+      const outlets = connectionLinks.get(id)!;
+      if (!outlets.has(item)) outlets.set(item, new Map());
+      const operations = outlets.get(item)!;
+      const key = operation.toLowerCase();
+      if (!operations.has(key)) operations.set(key, operation);
     };
     const operationRows = new Map<Connection, { operation: string; target: string; owner?: Screen; column?: string }[]>();
     const remoteProjects = new Map<Connection, Set<string>>();
@@ -318,7 +327,9 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
           const hash = key.indexOf('#');
           const item = connectionFor(hash < 0 ? key : key.slice(0, hash));
           if (!item) continue;
-          if (owner) addConnectionUse(item, owner);
+          const ref = other.kind === 'column' ? findColumn(other.name) : undefined;
+          const operation = hash >= 0 && (ref || ['field', 'param', 'result'].includes(other.kind)) ? key.slice(hash + 1) : '';
+          if (owner) addConnectionUse(item, owner, operation);
           let callerDoc = owner;
           // On a unit page the ledger belongs to the unit performing the operation, not the value it carries.
           // A connection's own ledger can also name an owner explicitly. Do not split a name with no page.
@@ -328,7 +339,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
             const documented = memberKeys.get(callerKey);
             const memberDoc = documented && screenById.get(documented.id);
             if (memberDoc) {
-              addConnectionUse(item, memberDoc);
+              addConnectionUse(item, memberDoc, operation);
               callerDoc = memberDoc;
             } else if (other.kind === 'param' && !memberKeys.has(callerKey)) {
               if (!callerNames.has(item)) callerNames.set(item, new Map());
@@ -338,10 +349,8 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
           if (other.kind === 'project' && headsByProject.has(other.name.toLowerCase())) {
             addMember(remoteProjects, item, other.name.toLowerCase());
           }
-          if (hash < 0 || hash === key.length - 1 || !['field', 'param', 'result', 'column'].includes(other.kind)) continue;
-          const ref = other.kind === 'column' ? findColumn(other.name) : undefined;
-          if (other.kind === 'column' && !ref) continue;
-          append(operationRows, item, { operation: node.name.slice(hash + 1),
+          if (!operation) continue;
+          append(operationRows, item, { operation,
             target: other.name, owner: callerDoc, column: ref && columnId(ref.table, ref.name) });
         }
       }
@@ -350,6 +359,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     for (const entry of shared) {
       const { db } = entry.object.table;
       append(projectTables, db, entry);
+      for (const screen of entry.uses) addMember(moduleUses, screen.doc.module, db);
     }
     // Tables that docs name explicitly (ledger columns and column links) but no imported schema holds.
     const unavailable = parse(z.strictObject({ schema_unavailable: z.record(z.string(), z.string()).optional() }),
@@ -362,6 +372,8 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const db = slash > 0 ? dbKey(ref.slice(0, slash)) : defaultDbKey;
       const table = (slash > 0 ? ref.slice(slash + 1) : ref).replace(/[\[\]]/gu, '');
       if (!table) return;
+      const named = slash > 0 && screenById.has(owner.id) && connectionFor('db/' + db);
+      if (named) addMember(moduleUses, owner.module, named);
       if (!missing.has(db)) missing.set(db, new Map());
       const tables = missing.get(db)!;
       if (!tables.has(table.toLowerCase())) tables.set(table.toLowerCase(), new Set([table]));
@@ -446,7 +458,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     };
     // Lists of docs are navigation: each doc links its parent from its own page.
     const docRows = (items: DocRecord[], from: string, withSummary = false) =>
-      items.map(doc => '| ' + navLink(doc.key, from, docDestination(doc)) + ' | ' + doc.completeness
+      items.map(doc => '| ' + navLink(doc.key, from, docDestination(doc)) + ' | ' + markedStatus(doc.completeness)
         + ' | ' + doc.open_count + ' |' + (withSummary ? ' ' + label(screenById.get(doc.id)?.summary ?? '') + ' |' : ''));
     const openRows = docs.flatMap(doc => (doc.ledger?.findings ?? []).filter(isOpen).map(finding => {
       const marker = finding.kind === 'needs_runtime' || finding.also ? markers.needs_runtime
@@ -454,9 +466,11 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       return '| ' + navLink(doc.key, folder, docDestination(doc)) + ' | ' + label(finding.section)
         + ' | ' + label(finding.claim) + ' ' + marker + ' | ' + label(finding.open ?? '') + ' |';
     }));
+    const total = totals(docs, overviewBody);
     files.set(home, treePage(wikiTitle, 'home', [label(project.name) + ' / 프로젝트 개요', '',
+      ...total.block, ...homeMap(entries, [...connections.values()], moduleUses),
       overviewBody, '', ...external, '## 문서 상태', '', '| 문서 | 상태 | 확인 필요 |', '| --- | --- | --- |',
-      ...docRows(docs, folder), '', navLink('확인 필요 항목', folder, unknownsPage) + ' · ' + docs.reduce((sum, doc) => sum + doc.open_count, 0) + '건',
+      ...docRows(docs, folder), '', navLink('확인 필요 항목', folder, unknownsPage) + ' · ' + total.open + '건',
       '', navLink('프로젝트 이력', folder, historyPage)]));
     files.set(unknownsPage, navPage('확인 필요 항목', [navLink(project.name, folder, home), '',
       ...(openRows.length ? ['| 문서 | 섹션 | 결론 | 확인할 점 |', '| --- | --- | --- | --- |', ...openRows] : ['확인할 결론이 없습니다.'])]));
@@ -473,6 +487,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const docTable = (rows: Screen[], from: string) => ['| 문서 | 상태 | 확인 필요 | 설명 |', '| --- | --- | --- | --- |',
         ...docRows(rows.map(item => item.doc), from, true)];
       files.set(moduleFile(folder, module), treePage(moduleTitle(module), 'module', [link(project.name, dir, home), '',
+        ...totals(items.map(item => item.doc)).block,
         ...(groups.size ? ['| 라이브러리 | 문서 |', '| --- | --- |', ...[...groups].sort(([a], [b]) => a.localeCompare(b))
           .map(([group, rows]) => '| ' + navLink(group, dir, groupFile(folder, module, group)) + ' | ' + rows.length + ' |'), ''] : []),
         ...(loose.length ? docTable(loose, dir) : groups.size ? [] : ['등록된 문서가 없습니다.'])]));
@@ -512,10 +527,13 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       ];
       const objectLinks = used.map(({ object, path }) => '- ' + link(kindTitle[object.kind] + ' · ' + object.name, dir, path));
       // A database is reached through its tables; linking every doc to it would make one hub.
-      const outlets = [...(connectionLinks.get(doc.id) ?? [])].map(item => '- ' + (item.kind === 'db' ? navLink : link)(item.kind + ' · ' + item.name, dir, connectionFile(item)));
+      const connectionsUsed = connectionLinks.get(doc.id);
+      const outlets = [...(connectionsUsed?.keys() ?? [])].map(item => '- ' + (item.kind === 'db' ? navLink : link)(item.kind + ' · ' + item.name, dir, connectionFile(item)));
       const rows = graph.mappings(doc);
+      const map = docMap(doc, callers.get(doc.id), mine, used.map(entry => entry.object.table), rows,
+        id => columnPaths.get(id)?.table, findTable, connectionsUsed);
       files.set(docFile(item), lines([...properties({ type: doc.type, key: doc.key, module: doc.module, project: project.id,
-        aliases: [item.title] }), '', crumbs, '', doc.content.replace(mappingBlock, '').trimEnd(), '',
+        aliases: [item.title] }), '', crumbs, '', docBody(item, unknownsPage, map), '',
         ...mappingSections(rows, dir, columnLink, units, item), '## 관련', '',
         ...(relatedLinks.length || objectLinks.length || outlets.length
           ? [...new Set([...relatedLinks, ...objectLinks, ...outlets])] : ['관련 문서가 없습니다.'])]));
