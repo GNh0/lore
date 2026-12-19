@@ -3,7 +3,7 @@
 Notable changes to LORE are documented here. The format follows Keep a Changelog;
 versions refer to the package, not the internal development milestones.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-19
 
 ### Added
 
@@ -15,6 +15,7 @@ versions refer to the package, not the internal development milestones.
 ### Changed
 
 - `docs_check` returns failed rules and a `passed` count by default. Use `verbose: true` for all rules.
+- Skill 4.0.0: `SKILL.md` is a short router and each task (write, change, review, ledger, connections, settings, imports) reads its own reference. Profile guides and agent docs state each rule once (profiles `generic` 17, `web-app` 4, `winforms-erp` 15).
 
 ### Fixed
 
