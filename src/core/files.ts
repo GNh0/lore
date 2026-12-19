@@ -95,10 +95,7 @@ export function localPath(path: string, ops: Partial<LocalPathOps> = {}): string
   return inspect(path, 0);
 }
 
-export function packageVersion(): string {
-  const { version } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };
-  return version;
-}
+export { packageVersion } from './version.js';
 
 export function loreHome(env = process.env): string {
   if (env.LORE_HOME !== undefined && !env.LORE_HOME.trim()) {
