@@ -5,13 +5,7 @@ import { statSync } from 'node:fs';
 const entry = new URL('../dist/src/cli/main.js', import.meta.url);
 
 try {
-  const emitWarning = process.emitWarning;
-  process.emitWarning = function (warning, ...options) {
-    if (typeof warning === 'string' && warning.startsWith('SQLite is an experimental feature')
-      && (options[0] === 'ExperimentalWarning' || options[0]?.type === 'ExperimentalWarning')) return;
-    return Reflect.apply(emitWarning, this, [warning, ...options]);
-  };
-  const { main } = await import(entry.href).finally(() => { process.emitWarning = emitWarning; });
+  const { main } = await import(entry.href);
   await main(process.argv.slice(2));
 } catch (error) {
   console.error(error?.code === 'ERR_MODULE_NOT_FOUND' && !statSync(entry, { throwIfNoEntry: false })?.isFile()

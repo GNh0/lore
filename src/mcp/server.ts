@@ -1,6 +1,5 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -8,21 +7,18 @@ import { z } from 'zod';
 import { assetListSchema, assetRequestSchema, checkSchema, parseAssetRequest, parseCheckInput } from '../core/capture.js';
 import { codesPutSchema } from '../core/codes.js';
 import { placeSchema, readConfig, resolveKeySchema } from '../core/config.js';
-import { packageVersion } from '../core/files.js';
+import { packageVersion } from '../core/version.js';
 import { guideSchema, readGuide } from '../core/guide.js';
 import { historyLimit } from '../core/history.js';
 import { docListSchema, listDocs } from '../core/list.js';
 import { libraryPutSchema, suppliedManifests } from '../core/libraries.js';
-import { checklistParts, checkDraft, errorText, Lore, saveWithPending, withStore } from '../core/lore.js';
+import { checklistParts, errorText, type Lore, saveWithPending } from '../core/lore.js';
 import { docKey, historySchema, locatorShape, LoreError, parse, saveSchema, segment, suppliedHashes, text } from '../core/model.js';
-import { builtinProfiles } from '../core/profile.js';
 import { schemaPutSchema } from '../core/schema.js';
-import { SQLiteStore } from '../store/sqlite.js';
+import { runtime } from '../cli/runtime.js';
 
-export function createServer(home: string) {
-  const server = new Server({ name: 'lore', version: packageVersion() }, { capabilities: { tools: {} } });
-  const open = () => new SQLiteStore(home);
-  const run = <T>(work: (lore: Lore) => T) => withStore(open, store => work(new Lore(store, home, readConfig(home))));
+function toolsFor(home: string) {
+  const { open, run, check } = runtime(home);
   const tools = new Map<string, {
     description: string;
     inputSchema: { type: 'object'; [key: string]: unknown };
@@ -31,87 +27,99 @@ export function createServer(home: string) {
   function register<S extends z.ZodType>(name: string, description: string, schema: S, callback: (input: z.infer<S>) => unknown,
     validate = (input: unknown) => parse(schema, input)) {
     const json = z.toJSONSchema(schema, { io: 'input' });
+    // Advertise the common requirements; keep the original branch parsers and their field errors.
+    if (json.anyOf?.length === 2) {
+      const [first, second] = json.anyOf;
+      json.properties = { ...first.properties, ...second.properties };
+      json.required = first.required?.filter(key => second.required?.includes(key)) ?? [];
+      json.additionalProperties = false;
+      delete json.anyOf;
+    }
     tools.set(name, { description, inputSchema: { ...json, type: 'object' }, call: input => callback(validate(input)) });
   }
+  function stored<S extends z.ZodType>(name: string, description: string, schema: S,
+    work: (lore: Lore, input: z.infer<S>) => unknown, validate?: (input: unknown) => z.infer<S>) {
+    register(name, description, schema, arg => run(lore => work(lore, arg)), validate);
+  }
   const locator = z.strictObject(locatorShape);
-  register('docs_guide', 'Read the LORE skill this server ships: without path, SKILL.md with its version and file list; with path, one reference or script.',
+  register('docs_guide', 'Read SKILL.md, version and file list, or one reference or script by path.',
     guideSchema, arg => readGuide(arg.path));
-  register('docs_project_get', 'Read a registered project by id (project) or by the contents of the repository .lore.json (marker): '
-    + 'its settings, and the doc types, routes and history target types of its profile. Without either, list the registered project ids.',
-    placeSchema, arg => run(lore => lore.projectInfo(arg)));
-  register('docs_resolve_key', 'Resolve the doc type, key, module and module source for a project-relative file, optionally with a member selector or explicit key. '
-    + 'Give project or marker, the manifests in the file\'s folders (package.json, *.csproj, *.vbproj, pyproject.toml, Cargo.toml, go.mod, pom.xml, build.gradle, build.gradle.kts) '
-    + 'and paths, the project files matching collision_globs, for the duplicate-key check.',
-    resolveKeySchema, arg => run(lore => lore.resolveKey(arg)));
-  register('docs_checklist', 'Read a doc checklist and its target identity, with optional guide, example and template selected by include.',
+  stored('docs_project_get', 'List project IDs or read settings, doc types, routes, dependency files and history target types by project ID or marker (.lore.json text).',
+    placeSchema, (lore, arg) => lore.projectInfo(arg));
+  stored('docs_resolve_key', 'Resolve type, key, module and module source from project or marker (.lore.json text), a project-relative file, optional member or key, '
+    + 'ancestor manifests (package.json, *.csproj, *.vbproj, pyproject.toml, Cargo.toml, go.mod, pom.xml, build.gradle, build.gradle.kts) and paths matching collision_globs for duplicate checks.',
+    resolveKeySchema, (lore, arg) => lore.resolveKey(arg));
+  stored('docs_checklist', 'Read target and checklist; include selects extras (template by default for new docs or view_names), common_toolbar requires view_names.',
     z.strictObject({
       project: segment, type: segment, key: docKey.optional(), module: segment.optional(),
       view_names: z.array(text).max(50).optional(), common_toolbar: z.boolean().optional(), include: z.array(z.enum(checklistParts)).optional(),
     }),
-    arg => run(lore => lore.checklist(arg.project, arg.type, arg.key, arg.module, arg.view_names, arg.common_toolbar, arg.include)));
-  register('docs_ledger_get', 'Read the ledger by section, check which findings are reusable, or prepare scope hashes with scope_only. '
-    + 'Give hashes (project-relative path and SHA-256 of the file bytes) and inputs (name and text of non-file sources).',
+    (lore, arg) => lore.checklist(arg.project, arg.type, arg.key, arg.module, arg.view_names, arg.common_toolbar, arg.include));
+  stored('docs_ledger_get', 'Read the ledger (sections omit columns and links) or build scope_only without sections; '
+    + 'check reuse with project-relative raw file SHA-256 hashes and named non-file texts.',
     z.strictObject({
       ...locatorShape, scope_only: z.literal(true).optional(), hashes: suppliedHashes.default([]),
       sections: z.array(text).min(1).optional(), inputs: z.array(z.strictObject({ name: text, content: z.string() })).default([]),
     }),
-    arg => run(lore => lore.ledger(arg, arg.inputs, arg.scope_only, arg.sections, arg.hashes)));
-  register('docs_brief', 'Read a concise summary (up to 40 lines), document status, open count, and history count since last update.',
-    locator, arg => run(lore => lore.brief(arg)));
-  register('docs_get', 'Read the entire saved doc body with its version, hash and section status.',
-    locator, arg => run(lore => {
+    (lore, arg) => lore.ledger(arg, arg.inputs, arg.scope_only, arg.sections, arg.hashes));
+  stored('docs_brief', 'Read summary (40 lines max), status, open count and history count since update.',
+    locator, (lore, arg) => lore.brief(arg));
+  stored('docs_get', 'Read the full doc body, version, hash and section status.',
+    locator, (lore, arg) => {
       const { ledger: _ledger, ...doc } = lore.get(arg);
       return doc;
-    }));
-  register('docs_save', 'Save a doc and ledger with initial: true on first save or the current base_hash on update.',
+    });
+  register('docs_save', 'Save with initial:true and ledger, or update with current base_hash and optional ledger or ledger_patch; '
+    + 'use history_id for real changes and shrink_ok for intentional cuts below half.',
     saveSchema, arg => {
       const { content: _content, ledger: _ledger, ...saved } = saveWithPending(open, home, () => readConfig(home), arg);
       return saved;
     });
-  register('docs_list', 'List docs by type, status or evidence reference. With current file hashes (hashes) and deleted cited files (missing), '
-    + 'report stale evidence per doc; unhashed lists the cited files still to hash.',
-    docListSchema, arg => run(lore => listDocs(lore.store, arg)));
-  register('docs_check', 'Check document quality rules on a draft or stored document without saving it.',
-    checkSchema, arg => 'project' in arg ? run(lore => lore.check(arg))
-      : !arg.profile || builtinProfiles.includes(arg.profile) ? checkDraft(arg) : withStore(open, store => checkDraft(arg, store)), parseCheckInput);
-  register('docs_asset_put', 'Attach or replace Base64 view images using parsed capture objects, validate their numbered tables, and export the new document version.',
-    assetRequestSchema, arg => run(lore => lore.putAndExport(arg)), parseAssetRequest);
-  register('docs_asset_list', 'List view capture metadata for a document version without returning image bytes.',
-    assetListSchema, arg => run(lore => lore.assetList(arg)));
-  register('docs_history_add', 'Record a real component change, not initial writing, document corrections, or capture attachment.',
-    historySchema, arg => run(lore => lore.addHistory(arg)));
-  register('docs_history_list', 'List recorded project work history by target or type, newest first, with an optional limit.',
+  stored('docs_list', 'List docs by type, status or evidence ref; raw file SHA-256 hashes and missing (deleted paths) flag stale evidence, unhashed lists paths to hash.',
+    docListSchema, (lore, arg) => listDocs(lore.store, arg));
+  register('docs_check', 'Check without saving: project+key with optional module (add content for a draft), or content with optional profile and no project, key or module.',
+    checkSchema, check, parseCheckInput);
+  stored('docs_asset_put', 'Attach or replace images via either view+capture+image or assets (8 MiB each, 32 MiB total), check numbered tables and export one doc version.',
+    assetRequestSchema, (lore, arg) => lore.putAndExport(arg), parseAssetRequest);
+  stored('docs_asset_list', 'List capture metadata by doc version without images.',
+    assetListSchema, (lore, arg) => lore.assetList(arg));
+  stored('docs_history_add', 'Record real component changes, not first docs, doc fixes or captures.',
+    historySchema, (lore, arg) => lore.addHistory(arg));
+  stored('docs_history_list', 'List history newest first by target or type; limit adds truncated.',
     z.strictObject({ project: segment, target: docKey.optional(), type: segment.optional(), limit: historyLimit.optional() }),
-    arg => run(lore => lore.history(arg.project, arg.target, arg.type, arg.limit)));
-  register('docs_libs_put', 'Save a library snapshot from the supplied dependency manifests (path and contents of each project file matching '
-    + 'the profile dependency_files from docs_project_get) and return the manifests read with the snapshot summary.',
-    libraryPutSchema, arg => run(lore => lore.scanLibraries(arg.project, suppliedManifests(arg.manifests))));
+    (lore, arg) => lore.history(arg.project, arg.target, arg.type, arg.limit));
+  stored('docs_libs_put', 'Save a library snapshot from all project paths and texts matching profile dependency_files; return summary and paths read.',
+    libraryPutSchema, (lore, arg) => lore.scanLibraries(arg.project, suppliedManifests(arg.manifests)));
   // Project setup an agent on another machine cannot do with the CLI.
-  register('docs_project_init', 'Register a new project with a profile. Write the returned marker as .lore.json in the root folder of the source, '
-    + 'unless that checkout must not change; then pass project instead of marker to the other tools.',
+  stored('docs_project_init', 'Register a project; write the returned marker to .lore.json in the source root if allowed, otherwise use project instead.',
     z.strictObject({ project: segment, profile: segment.default('generic'), customer: text.optional() }),
-    arg => run(lore => lore.initProject(arg.project, arg.profile, arg.customer)));
-  register('docs_project_set', 'Change project settings, as lore project set does: customer, module code=name with module_path, '
-    + 'concepts key=value, terms source=term, tree, key_rules; and schema_unavailable, why a database\'s metadata could not be read, '
-    + 'without addresses or credentials.',
+    (lore, arg) => lore.initProject(arg.project, arg.profile, arg.customer));
+  stored('docs_project_set', 'Change at least one setting: module code=name with optional relative module_path, concepts key=value, terms source=term (null deletes), '
+    + 'key_rules (type, file containing {key}, optional extension), schema_unavailable for metadata failures without addresses or credentials.',
     z.strictObject({ project: segment, customer: text.optional(), module: text.optional(), module_path: text.optional(),
       concepts: z.array(text).max(50).optional(), terms: z.array(text).max(200).optional(), tree: z.enum(['module', 'source']).optional(),
       key_rules: z.array(z.unknown()).max(100).optional(), schema_unavailable: z.strictObject({ db: segment, reason: text }).optional() })
       .refine(input => Object.keys(input).length > 1, { path: ['project'], message: '바꿀 항목을 하나 이상 지정하세요.' }),
-    ({ project, schema_unavailable: unavailable, ...changes }) => run(lore => lore.store.transaction(() => {
+    (lore, { project, schema_unavailable: unavailable, ...changes }) => lore.store.transaction(() => {
       if (unavailable) lore.setSchemaUnavailable(project, unavailable.db, unavailable.reason);
       if (!Object.keys(changes).length) return { project: lore.project(project).id, settings: lore.project(project).settings };
       return lore.setProject(project, changes.customer, changes.module, changes.concepts, changes.module_path,
         changes.key_rules, changes.terms, changes.tree);
-    })));
-  register('docs_export', 'Rebuild the doc copies and the wiki in the folders this server is configured with (export_root, wiki_root, '
-    + 'or wiki under the LORE home), and report schema_pending per project.',
-    z.strictObject({ project: segment.optional() }), arg => run(lore => lore.exportAll(arg.project, undefined, true)));
-  register('docs_schema_put', 'Save a supplied table schema snapshot and record changes from the previous snapshot.',
-    schemaPutSchema, arg => run(lore => lore.putSchema(arg)));
-  register('docs_codes_put', 'Save a supplied project code master and record changes from the previous snapshot.',
-    codesPutSchema, arg => run(lore => lore.putCodes(arg)));
+    }));
+  stored('docs_export', 'Rebuild server copies and wiki (export_root, wiki_root or LORE home/wiki); report schema_pending per project.',
+    z.strictObject({ project: segment.optional() }), (lore, arg) => lore.exportAll(arg.project, undefined, true));
+  stored('docs_schema_put', 'Save a table schema snapshot and record changes from the previous one.',
+    schemaPutSchema, (lore, arg) => lore.putSchema(arg));
+  stored('docs_codes_put', 'Save a code master and record changes from the previous snapshot.',
+    codesPutSchema, (lore, arg) => lore.putCodes(arg));
 
+  return tools;
+}
+
+export const createServer = (home: string) => serverFor(toolsFor(home));
+
+function serverFor(tools: ReturnType<typeof toolsFor>) {
+  const server = new Server({ name: 'lore', version: packageVersion() }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: [...tools].map(([name, { description, inputSchema }]) => ({ name, description, inputSchema })),
   }));
@@ -120,7 +128,7 @@ export function createServer(home: string) {
       const tool = tools.get(request.params.name);
       if (!tool) throw new LoreError(`등록되지 않은 도구입니다: ${request.params.name}`);
       const result = tool.call(request.params.arguments ?? {});
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      return { content: [{ type: 'text', text: JSON.stringify(result) }] };
     } catch (error) {
       return { isError: true, content: [{ type: 'text', text: `LORE 오류: ${errorText(error)}` }] };
     }
@@ -168,12 +176,14 @@ export async function serveHttp(home: string, options: HttpOptions) {
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({
       jsonrpc: '2.0', error: { code: -32000, message }, id: null }));
   };
+  const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
+  const tools = toolsFor(home);
   const http = createHttpServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     if (url.pathname !== path) return reply(response, 404, 'Not found');
     if (!authorized(request)) return reply(response, 401, 'Unauthorized');
     if (request.method !== 'POST') return reply(response, 405, 'Method not allowed');
-    const server = createServer(home);
+    const server = serverFor(tools);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, maxRequestBodySize: maxHttpBody });
     response.on('close', () => { void transport.close(); void server.close(); });
     server.connect(transport)

@@ -58,14 +58,14 @@ function main() {
     }
   }
 
+  const files = git(['ls-files', staged ? '--stage' : '--deduplicate', '-z']).toString('utf8').split('\0').filter(Boolean);
   if (staged) {
-    const entries = git(['ls-files', '--stage', '-z']).toString('utf8').split('\0').filter(Boolean)
-      .map(entry => {
-        const tab = entry.indexOf('\t');
-        const [mode, hash, stage] = entry.slice(0, tab).split(' ');
-        if (stage !== '0') throw new Error('Resolve index conflicts before running the staged public check.');
-        return { mode, hash, file: entry.slice(tab + 1) };
-      }).filter(({ mode }) => mode === '100644' || mode === '100755');
+    const entries = files.map(entry => {
+      const tab = entry.indexOf('\t');
+      const [mode, hash, stage] = entry.slice(0, tab).split(' ');
+      if (stage !== '0') throw new Error('Resolve index conflicts before running the staged public check.');
+      return { mode, hash, file: entry.slice(tab + 1) };
+    }).filter(({ mode }) => mode === '100644' || mode === '100755');
     if (entries.length) {
       const blobs = git(['cat-file', '--batch'], entries.map(({ hash }) => hash + '\n').join(''));
       let start = 0;
@@ -79,7 +79,6 @@ function main() {
       }
     }
   } else {
-    const files = git(['ls-files', '--deduplicate', '-z']).toString('utf8').split('\0').filter(Boolean);
     for (const file of files) {
       const path = join(root, file);
       if (lstatSync(path, { throwIfNoEntry: false })?.isFile() && insideRoot(realpathSync(path))) {
