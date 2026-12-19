@@ -1,14 +1,11 @@
 # View images
 
-How to attach view images to a saved doc and write the numbered tables that explain them. Read this when the user supplies an image or asks for captures.
-A capture is one image plus one JSON object that lists the regions drawn on it. LORE checks the numbers, not the pixels.
-
 ## Rules
 
-1. Save the doc first. Images attach to a saved version and create a new version without history.
-2. Use images the user supplies or allows you to take.
-3. Never take a capture against a production database. Remove secrets and personal data from the image and its labels before upload.
-4. Without an image, write the doc without one. Leave the cells of a **번호** column the template has empty, and add no number column to a table that has none: LORE checks numbers only for a doc with a capture.
+1. Capture = image + region JSON. Check pixels yourself; tools check numbers. Attach to saved doc only; a change creates a version without history.
+2. Use supplied or authorized images only.
+3. Never capture against production DB. Remove secrets and personal data from image and labels.
+4. Without an image follow [Always](../SKILL.md#always).
 
 ## Capture object
 
@@ -21,43 +18,22 @@ A capture is one image plus one JSON object that lists the regions drawn on it. 
   ] }
 ```
 
-| Field | Content |
-|---|---|
-| `doc_key` | The doc key. |
-| `view` | `form` for a single-view doc. Otherwise the view name as in its heading: `Orders` or `tab:Orders` for `## Orders 탭`, `Orders` for `## Orders 뷰`. `docs_checklist` returns the heading pattern as `view_heading`. |
-| `image` | Base name of the image file. PNG, JPEG or a static SVG without scripts or external references. 8 MiB at most. |
-| `size` | `[width, height]` in pixels. |
-| `regions[].id`, `label`, `kind` | Unique `id` per view. `kind` is `button`, `grid`, `input`, `group`, `area` or `other`. |
-| `regions[].bounds` | `[x, y, width, height]`, or `null` for a region that is not on the image. |
-| `regions[].no` | 1–50. Leave it out and LORE numbers placed regions top to bottom, then left to right. |
-| `regions[].shared` | `true` for a region that repeats in several views with the same `id` and `no`. |
-| `regions[].hidden_at_runtime` | `true` adds an **실행 중 숨김** row under the image. |
+| Case | Do | Not / exception | Checked by |
+|---|---|---|---|
+| doc_key | Match saved key | Slash key unsupported: keep doc and identity, report blocked attachment | Schema |
+| Single / multiple views | form under opening section's 화면 구성 / heading name under each heading (Orders for Orders 뷰 or Orders 탭; tab:Orders also valid) | Follow `view_heading`; no whole form for multiple views | Asset guard |
+| Image | PNG, JPEG or static SVG basename, pixel width/height and bounds x/y/width/height | No scripts/external refs; null bounds off image | Asset guard |
+| Regions | Unique IDs per view. Unnumbered placed regions auto-number top then left. Reuse shared IDs and numbers (`shared: true`) | Don't edit generated block or 실행 중 숨김 rows | Asset guard |
 
 ## Numbered tables
 
-1. Under each image, explain the numbers in tables with the header `번호 | 이름 | 하는 일 | 관련`. Do not write a separate legend.
-2. Write numbers only as circled digits: `①`, `②`. Never `1번`.
-3. Cover every captured number exactly once per view. A number that is not in the capture is an error.
-4. Put a caption and its actionable region in one cell (`⑫ ⑬`). Leave the cell empty for a region without a number.
-5. Put a toolbar shared by all views in the first view as one table. Its numbers cover the same numbers in every view: do not repeat those rows.
-6. Document any other `shared: true` region once, in the first view that contains it.
-
-## Layout
-
-- Single view: LORE inserts the image under `### 화면 구성` in the first section and adds the heading when the template has none.
-- Several views: LORE inserts each image right under its view heading. Attach only per-view captures and leave out the whole `form` capture.
-- LORE writes the image block and the **실행 중 숨김** rows. Do not edit that block or write notes about the capture into the body.
+1. Under image use `번호 | 이름 | 하는 일 | 관련`, no legend. Every captured number exactly once per view, no extras. Circled only; caption and action together (`⑫ ⑬`); unnumbered blank.
+2. Shared toolbar once in first view, covering all views. Other shared regions once in first containing view.
 
 ## Attach
 
-1. Add `captures: [capture, ...]` to the `docs_check` call for the draft. It checks the number sets before any image exists.
-2. Save the doc and keep the returned `hash`.
-3. Call `docs_asset_put({project, key, type, module, base_hash, view, image, capture})` for one view. For several views, send `assets: [{view, image, capture}, ...]` in one call with one `base_hash`: 50 views and 32 MiB in total at most.
-4. `image` is the canonical Base64 of the image bytes, not a path or a data URL. `capture` is the parsed object, not a string. `view` equals `capture.view`.
-5. When the server runs on this machine, `lore asset put <image> <capture.json> --key <key> --view <view> --base-hash <hash>` in a shell does the same for one view.
-6. Read `version`, `hash` and `export.status` in the response. `duplicate: true` means nothing changed.
-7. Call `docs_asset_list({project, key, type, module})` to see which images a version holds.
-
-Example rejection: `[Orders 탭] 21행: 캡처에 없는 번호: ③`. Fix the table or the capture and send the whole batch again.
-When `base_hash` is rejected, call `docs_get` for the current `hash` and retry.
-A portable copy is the exported Markdown file together with its `<key>.assets/` folder. Move them together.
+1. For replacement inspect `docs_asset_list`. Preserve numbers; stop and report if old assets block new tables and renumbering is unavoidable. No atomic body/image swap.
+2. Add parsed `captures` to draft `docs_check`. Save changed body first; keep current hash.
+3. Call `docs_asset_put` with latest `base_hash`, matching view and capture.view, parsed capture and canonical Base64 bytes. Batch views via `assets`; plan for 8 MiB/image, 32 MiB total.
+4. Local single-view alternative: `lore asset put <image> <capture.json> --key <key> --view <view> --base-hash <hash>`.
+5. On number rejection fix table or capture and retry whole batch. On conflict refresh `docs_get` and recheck. Read version, hash and `export.status`; duplicate means unchanged. Move exported Markdown with `<key>.assets/`.
