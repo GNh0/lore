@@ -1,14 +1,14 @@
 # Database imports
 
-After project selection use read-only metadata or production declarations; LORE never connects. Without DB skip database steps. Keep connection docs even if schema unavailable.
+After project selection skip database steps if no DB exists. Supply metadata yourself because LORE never connects. Keep connection docs even without schema access.
 
 ## Schema import
 
-1. Export metadata or read production DDL, migrations or model declarations. List files in `source` and connection scope. Include declared tables, columns, primary keys and every named index in column order. Use declaration defaults for implicit nullability/keys; no fixtures, query guesses or invented names. Absent description: empty string. Omit unsupported clustering.
-2. Send parsed object to `docs_schema_put` per actual DB, including cross-DB references (name owning DB in each doc even before import). For declarations state once in 확인 방법: not deployment proof. Reimport when export available; later changes generate history per table.
-3. Try metadata access; when unavailable record safe reason via `docs_project_set` (`schema_unavailable` with db and reason), not just a marker.
-4. After export inspect each `wiki.projects` entry's `schema_pending`. Import or record failure until no `not_checked` remains. Report `unavailable` reasons. For `not_in_catalog` reread declarations; import if declared, else report used but undeclared.
-5. Pending checks ledger columns and column links only, not deployment or all references. Wiki table pages require import and usage; evidence refs and body lines like ``데이터: 주문 기본 정보 `ORDER_HEAD` `` also identify tables (label supplies missing description). Never substitute body column lists.
+1. Use a read-only metadata export or production-applied declarations (DDL, migrations or models). If neither exists skip import for that DB. List declaration files in `source` and connection scope. Copy only declared tables, columns, primary keys and every named index in defined column order. Use declaration-language defaults for implicit nullability and keys. Never use fixtures, queries or invented names. Give absent descriptions as empty strings and omit `clustered` for databases without clustered indexes.
+2. Send the parsed object to `docs_schema_put` for each owning database including cross-database references. Name that database in every using doc even before import. For declarations state once in connection 확인 방법 that source does not prove deployment. Reimport from metadata when available. Later imports record history per changed table.
+3. Attempt metadata access before reporting failure. If the database is reachable but metadata cannot be read record a safe reason via `docs_project_set` (`schema_unavailable` with `db` and `reason`), not just a marker.
+4. After `docs_export` inspect `schema_pending` for each project under `wiki.projects`. For `not_checked` import or record failure until none remain unchecked. Report recorded `unavailable` reasons. For `not_in_catalog` (table missing from imported schema) reread declarations and import if declared, otherwise report used but undeclared.
+5. Interpret an empty pending list only for ledger columns and column links, not deployment or all references. Wiki table pages need import and usage. Evidence refs and body lines like ``데이터: 주문 기본 정보 `ORDER_HEAD` `` also identify tables. The preceding label can supply a missing description. Never substitute body column lists for import.
 
 ```json
 { "format": "lore-schema/1", "source": "Orders metadata export",
@@ -19,7 +19,7 @@ After project selection use read-only metadata or production declarations; LORE 
 
 ## Code master import
 
-Send exported groups and values via `docs_codes_put` once and after changes (history per changed group). Duplicate group IDs, duplicate values within a group or secrets reject everything. Without stored master keep source-defined names in overview 코드 규칙.
+Without a stored master skip import and keep source-defined names in overview 코드 규칙. Otherwise send exported groups and values via `docs_codes_put` once and after changes. Later imports record history per changed group. Duplicate group IDs, duplicate values within a group or secrets reject the whole import.
 
 ```json
 { "format": "lore-codes/1", "source": "code master export",
@@ -28,6 +28,6 @@ Send exported groups and values via `docs_codes_put` once and after changes (his
 
 ## Common-columns doc
 
-1. Only for columns with one meaning across ≥2 tables. Per DB follow [write](write.md) (`columns`, `Orders/common-columns` using DB connection name, module `_`); branch on `exists`.
-2. 개요: one sentence naming applicable tables in backticks. Omit names only for database-wide applicability.
-3. 공통 컬럼: opening sentence then `컬럼 | 설명`, one column per row.
+1. Per database include only columns with one meaning across at least two tables. If none qualify write no doc. Otherwise follow [write](write.md) with type `columns`, DB connection name plus `/common-columns` (`Orders/common-columns`) and module `_`.
+2. In 개요 name applicable tables in backticks in one sentence. Omit names only if meanings hold in every table containing those columns.
+3. Start 공통 컬럼 with one sentence then write a `컬럼 | 설명` table with one column name per row.

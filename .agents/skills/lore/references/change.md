@@ -1,12 +1,12 @@
 # Change work
 
-1. Before work check `docs_checklist` (`exists`, `current`) for doc targets. For existing docs read `docs_brief`; if `history_since_update` positive, read `docs_history_list` by type and target key. Check targets against this doc/module (names can overlap); raise or omit limit if truncated and entries missing.
-2. Apply the table below (perform real work first). Without doc, report any new history number, propose a doc if named in suggestions and stop; for requested first writing use [write](write.md).
-3. For updates get [current evidence](ledger.md#reuse), then latest `docs_get` content and hash. The `version` of `docs_ledger_get` and `docs_get` must be equal; reread both when not. Reanalyze affected claims per [analysis](analysis.md). Edit only affected sections in [project terms](../SKILL.md#terms).
-4. Prepare [captures](captures.md) if any. For body or [ledger changes](ledger.md#ledger-patch), [check and save](ledger.md#check-and-save) with latest `base_hash`; send title for H1 change. Attach as needed; [review](review.md) unless in review.
+1. After [target selection](../SKILL.md#source) and before work on a doc target read `exists` and `current` from `docs_checklist`. Only for existing docs call `docs_brief`. If `history_since_update` exceeds zero, read `docs_history_list` by type and target key. Match this doc and module despite overlapping names. Raise or omit `limit` if truncation hides entries.
+2. Use the table to perform and record work. Without a doc report any new history number, propose a doc if `suggestions` names the target and stop unless a first [write](write.md) was requested.
+3. For updates get [current evidence](ledger.md#reuse), then `docs_get` content and hash. Reread both if versions differ. [Reanalyze](analysis.md) affected claims. Edit only affected sections using the actionable-facts and classification rules in [write](write.md) and [terms](../SKILL.md#terms), reflecting history as specified below.
+4. Prepare [captures](captures.md) if any. For body or [ledger changes](ledger.md#ledger-patch), [check and save](ledger.md#check-and-save) with `docs_get` hash as `base_hash`. Send `title` for an H1 change. Attach images as needed and [review](review.md) unless already reviewing.
 
 | Case | Do | Not / exception | Checked by |
 |---|---|---|---|
-| Own real change | Perform requested work then `docs_history_add` once per change with all targets, files, before/after and rationale, then reflect it as the next row says | Even without doc; use profile `history_target_types` incl. non-doc targets like table/library | Agent |
-| Recorded changes including others' | Reflect each outstanding entry with one 변경 이력 line containing `이력 #<hist_no>` | Send only newest applicable `history_id` to save, never hist_no | Guard + agent |
-| Typo, number, capture, evidence, requested rewrite of an existing doc, [answer](ledger.md#answers-from-people) or someone else's unrecorded change | Doc-only; report others' changed files | No new history, history_id or change line for these | Agent |
+| Own real change | Perform requested work then call `docs_history_add` once per change even without a doc. List each target's type, key and module. Include files, before and after states, change and rationale. Use `docs_project_get` profile `history_target_types` including non-doc types such as table or library | — | Agent |
+| Recorded changes including others' | Reflect each outstanding entry with one 변경 이력 line containing `이력 #<hist_no>`. Save with the newest applicable `history_id` | Never pass `hist_no` as `history_id` | Guard + agent |
+| Typo, number, capture, evidence, requested doc rewrite, [answer](ledger.md#answers-from-people) or another's unrecorded change | Update only the doc. Report others' changed files | No new history, `history_id` or change line for these edits | Agent |

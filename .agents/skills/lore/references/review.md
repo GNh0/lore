@@ -1,10 +1,10 @@
 # Stored review
 
-1. Read `docs_get` and `docs_ledger_get` afresh; reopen cited sources. Never change `type`, `key` or `module`, and register no module.
-2. Trace [errors](contract.md#error-rows), including timeouts, size/count limits, panics, catch-all and dependency codes. Verify reachability and surviving effects.
-3. Check [links](links.md) to every related doc and connection. A caller without its own doc links to the doc that describes it. Verify operation ownership and callee names for every read, write, log and send.
-4. Verify code/declarations, exact identifiers, markers, classes and links per claim. Never link inference as fact; remove inference only after reading binding, unknown/runtime markers only after stated checks. H1 name placeholder (확인 필요) is not a body claim.
-5. Test boundaries: < vs ≤, nth vs after n, reserved sizes, rounding to vs at nth place, first timer run. Seek counterexamples to absolutes, exclusivity and immediacy.
-6. Recheck [inputs](contract.md#input-rows) and errors. Per [mappings](links.md): every table read or written has its `*` entry; every written column a param→column link, self-set values included; every value read and shown a column→result link; every stored code set or tested a `values` entry with this unit's meaning.
-7. Check glossary and remove meta/template residue. Read every `shared_sentences`, `code_condition` and `repeated_action` warning from `docs_check`; revise unsupported reuse, not source-specific text just to clear hints.
-8. Correct stored content via [doc-only update](change.md), checking against full corrected ledger. Repeat review only if corrected, two rounds maximum. Report remaining gaps.
+1. Read `docs_get` and `docs_ledger_get` afresh for the same version and reopen cited source locations. Never change `type`, `key` or `module` or register modules during review.
+2. Trace all [errors](contract.md#error-rows), including timeouts, size and count limits, panics, catch-all handlers and dependency codes. Verify reachability and surviving effects.
+3. Check [links](links.md) to every related doc and connection. For a caller without a doc link to the doc describing the caller. Verify [operation ownership](connections.md#users) and that the body names the callee for each read, write, log and send.
+4. Verify facts against code or declarations and check every body and evidence identifier verbatim. Check [markers](ledger.md#findings), classes and links together. Never link inference as fact. Remove (추정) only after reading the binding. Remove (확인 필요) or (실행 확인 필요) only after answering the stated check. An H1 name placeholder (확인 필요) is not a body claim.
+5. Compare `<` with `<=`, the nth use with after n uses, rounding to n places with rounding at the nth. Check reserved sizes and first timer runs. Seek counterexamples to absolutes, exclusivity and immediacy.
+6. Recheck [input](contract.md#input-rows) and error rows. Verify [mappings](links.md): every table read or written has a `*` entry. Every column filled has a param→column link, including self-set values but not mere filters. Every value read and shown has a column→result link. Every stored code set or tested has a `values` entry with this unit's meaning.
+7. Check [terms](../SKILL.md#terms) and remove meta notes and template residue. Read every `shared_sentences`, `code_condition` and `repeated_action` warning from `docs_check`. Revise flagged prose only if unsupported by this unit's source.
+8. Correct stored content via [doc-only update](change.md) with [patch rules](ledger.md#ledger-patch), checking against the full corrected ledger. Repeat once only if the first round changed something. Report remaining gaps.

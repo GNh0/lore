@@ -1,36 +1,38 @@
 # Connections
 
-1. Inventory runtime boundaries from loaders and calls. Classify by access, not payload; one doc per counterpart, not environment, deployment or call site. Evaluate switched targets separately.
-2. Use [write](write.md) with `connection`, `kind/name`, module `_`. Scope loaders and call sites; keep returned key.
-3. Even without remote access, write the doc; mark unread parts unknown. 확인 방법: setting name or source ID. No URLs, mail addresses, share paths or credentials even in keys, titles or evidence.
-4. 입력 및 결과: one row per named call (client method, route, procedure, persistence method per record type). Reuse short Korean action (승인 요청 보내기) exactly across tables and after `#`; cite source ID.
-5. For DBs add [table entries](links.md#columns) where code/schema shows DB-wide purpose, plus columns with invariant meanings.
-6. Keep only template opener in 사용처; supply [users](#users) via ledger.
+1. Find external runtime targets from configuration loaders and calls. Classify by access, not payload. Write one doc per counterpart, not environment, deployment or call site. Evaluate switched targets separately.
+2. Follow [write](write.md) with type `connection`, key `kind/name` and module `_`. Include loaders and call sites in scope. Keep the returned key.
+3. Even without access write the doc and [mark unread parts unknown](contract.md#confirmed-or-candidate). Give setting name or source identifier under 확인 방법. Apply [sensitive data rules](../SKILL.md#always) even to URLs, mail addresses and share paths in keys, titles and evidence.
+4. Under 입력 및 결과 write one row per named operation across call sites (client method, route, procedure or persistence method per record type). Reuse a short Korean action name (승인 요청 보내기) unchanged across tables and after `#` in links. Cite source identifier in evidence.
+5. For databases add [table entries](links.md#columns) wherever code or schema shows database-wide purpose, plus columns with invariant meanings.
+6. Keep only the template opener in 사용처 and supply [users](#users) via ledger.
 
 ## Boundaries
 
-| Case | Do | Not / exception | Checked by |
-|---|---|---|---|
-| Database incl. private embedded driver file | db per DB | Swappable backends under one setting: one doc, list in 개요 | Agent |
-| Independently served network target incl. same host/repo, broker or file host | api per service behind client/setting; own repo routes also get components | Own served routes incl. relative UI calls: component links only | Agent |
-| Pipe/socket/IPC or device frames | api by pipe/device/client | — | Agent |
-| Mail protocol delivering to people | mail per gateway | — | Agent |
-| External program started for I/O or remote shell | process per program incl. bundled third party or OS-launched app | Own stdio worker → overview 구성 | Agent |
-| Filesystem handoff, share, granted folder, another program's files | file per role, not chosen path; require party/use from code, settings or deployment | Neither handoff nor own output proven: mark missing evidence unknown | Agent |
-| Own data/log/storage/output even relocated | Unit findings, 결과 or 개발 참고 | One upload/argument file → 입력; download/caller output folder → 결과 | Agent |
-| Shipped assets, test/example-only paths or implementations | Exclude | No seed/test operations, users or remedies | Agent |
-| Filesystem/OS helper incl. port/path setup | Unit 동작 | Not external program | Agent |
-| Uncalled front proxy, unnamed outbound target or transport to caller/row address | Overview 구성; unknown for unnamed target | Configured list is a connection | Agent |
-| Build/deploy only | Overview 빌드·배포 | No runtime doc | Agent |
+| Case | Do | Not / exception |
+|---|---|---|
+| Database including private embedded driver file | Write one `db` doc per database | Except group backends interchangeable under one setting in one doc and list in 개요 |
+| Independently served network target including local service, broker or file host | Write one `api` doc per service behind one client or setting. Also document same-repository service routes as components | — |
+| Program's own served routes | Link directly to each route’s component doc even for relative UI calls | No connection |
+| Pipe, socket, IPC or device protocol frames | Name an `api` from pipe, device or client | — |
+| Mail protocol delivering to people | Write one `mail` doc per gateway | — |
+| External program started for input and output, or remote shell | Write one `process` doc per program including bundled third parties and OS-launched apps | Except describe own standard-stream worker in overview 구성 |
+| Filesystem handoff, share, granted folder or another program's files | Write one `file` doc per role only if code, settings or deployment show another party using the files. If neither handoff nor own output is proven mark missing evidence unknown | Never per chosen path |
+| Own data, logs, browser storage or output even if relocated | Record unit findings and describe own output in 결과 or 개발 참고 | — |
+| One upload or one-off file argument, download or caller-supplied output folder | Put incoming files in 입력 and downloads or output folders in 결과 | No connection |
+| Shipped assets or paths and implementations selected only by tests or examples | Exclude from connections | No test-only backends, users or remedies. No seed or test operations |
+| Filesystem or OS helper including port or path setup | Record a finding under unit 동작 | No process connection |
+| Uncalled front proxy, unnamed outbound target or transport to caller-supplied or row address | Describe in overview 구성. Mark unnamed targets unknown | Except treat a configured target list as a connection |
+| Build or deployment only | Record a row in overview 빌드·배포 | No runtime doc |
 
 ## Names
 
-1. DB: the database name as the settings spell it (`db/Orders`): the database the connection setting points at, never the setting's own name. A setting read from an environment variable takes the database name a sample settings file in the repository gives it; host and credentials never reach a doc. Only a generic name (`database`, `db`, an environment variable, a data source alias): the database file name without its extension (`state.sqlite` → `db/state`); a file name that names only an environment, or no file: the project ID.
-2. Others: address setting/constant → client ID → counterpart noun. Skip generic connection/config/data/output. Dynamic: literal prefix (`ORDERS-` → orders). Never hostname. Drop trailing kind words yourself (endpoint, service, gateway, client, url, directory, path, file, home: `ApprovalClient` → `api/approval`, `IMAGE_ENDPOINT_URL` → `api/image`).
-3. Expect kebab case outside DBs; DB preserves case/underscores, normalizes unsafe runs to hyphens, trims outer hyphens/underscores. Recognized extensions stripped: sqlite, sqlite3, db, json, yaml, yml, toml, ini.
+1. Name a database connection after the database its connection setting points at, spelled as the settings spell it (`db/Orders`), never after the setting that holds the connection string. When that setting is read from an environment variable, take the database name from a sample settings file in the repository; host and credentials never reach a doc. If the only names are generic (`database`, `db`, an environment variable name, a data source alias) or there is none, use the database file name without its extension (`state.sqlite` → `db/state`). If there is no file, or its name names only an environment, use the project ID.
+2. For other connections try address setting or constant, then client identifier, then counterpart noun. For dynamic addresses use the literal prefix (`ORDERS-` → orders). Never use hostnames. Drop trailing kind words yourself (endpoint, service, gateway, client, url, directory, path, file, home: `ApprovalClient` → `api/approval`, `IMAGE_ENDPOINT_URL` → `api/image`). If only generic words like connection, config, data or output remain try the next candidate.
+3. Join lowercase words with hyphens outside databases. LORE keeps DB case and underscores, replaces unsafe runs with hyphens and trims outer hyphens and underscores. LORE strips sqlite, sqlite3, db, json, yaml, yml, toml and ini extensions.
 
 ## Users
 
-1. Identify reachable doc unit actually calling, including uniquely wired adapters. Fold single-owner helpers and pure client wrappers into caller. Exclude upstream-only entries, units across network/callback boundaries and overriding subclasses replacing call.
-2. Calling unit ledger: carried field/param/result/column → operation (or bare unit param → operation). Any operation link counts as usage; never put it on mere producers or callers of shared routines, even if routine still undocumented.
-3. Connection ledger: operation → param named by exact executing doc key alone, even before written or outside request. Link carried values separately.
+1. Identify the reachable [doc unit](analysis.md#doc-units) making the call, including calls through uniquely wired adapters. Fold single-owner helpers and pure client wrappers into the caller. Exclude upstream-only entries, units beyond a network hop or callback and subclasses whose overrides replace the call.
+2. In the calling unit's ledger link each carried field, param, result or column to the operation, or link the bare unit key as param to the operation for usage alone. Any operation link counts as usage. Never assign usage to mere producers or callers of shared routines even before the routine doc exists.
+3. In the connection ledger link each operation to a param named by the executing unit's exact doc key alone, even before documentation or outside the request. Link carried values separately.

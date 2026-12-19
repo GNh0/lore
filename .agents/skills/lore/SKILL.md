@@ -7,54 +7,54 @@ metadata:
 
 # LORE
 
-Korean replies and maintainer docs. Support claims with a ledger.
+Reply in Korean. Write Korean maintainer docs and support claims with a ledger.
 
 ## Always
 
-| Case | Do | Not / exception | Checked by |
-|---|---|---|---|
-| Source | Read locally; send only requested inputs, paths relative to root with `/` | No tree uploads or server-side source reads | Agent |
-| Sensitive data | Filter keys/columns/rows **before** display; cite credential settings by name | Never print or record addresses, secrets or tokens anywhere; a stored secret stays a secret value when hidden; never describe it as a setting name | Agent |
-| Project DB | Read definitions, schema, code masters and aggregates only | No writes, no running routines, no data rows | Agent |
-| No images | Leave template 번호 cells blank | Don't add number columns | Agent |
+| Case | Do | Not / exception |
+|---|---|---|
+| Source | Read project files yourself. Send only requested inputs with `/` paths relative to the source root | No tree uploads or server-side source reads |
+| Sensitive data | Select safe keys, columns or rows before displaying settings, seeds or data. Cite credential settings by name only. Describe hidden stored secrets as secret values | Never print or record addresses, connection strings, passwords, tokens or other secrets anywhere. Never call a secret a setting name |
+| Project DB | Read only routine definitions, schema metadata, code-master rows and aggregates | No writes, routine execution or other data rows |
+| No images | Leave template 번호 cells blank | Never add number columns |
 
 ## Source
 
-1. Once per project/session call `docs_project_get` with source-root `.lore.json` contents as `marker`. Absent: call with `{}`, repeat with user's chosen `project` ID. Unresolved: show candidates and ask; for new registration or initial configuration use [settings](references/settings.md).
-2. For source targets read [analysis](references/analysis.md) before `docs_resolve_key`; reuse the same selector (never both). Else (overview, connection, common columns) skip `docs_resolve_key` and follow the routes below. Other calls use `project.id` as `project`.
+1. Resolve the project first. Once per project per session call `docs_project_get` with source-root `.lore.json` text as `marker`. Without a marker call with `{}`, show candidates and repeat with the user's chosen `project` ID. If unresolved, show available candidates and stop. For new registration or initial configuration (including tree choice before the first doc) follow [settings](references/settings.md).
+2. For components and routines follow [analysis](references/analysis.md) to identify the target. Reuse the same `marker` or `project` for `docs_resolve_key`, never both. Skip file resolution for overview, connection and common-columns docs. Use `project.id` as `project` for other project calls.
 
 ## Pick the flow
 
-- Overview/wiki home or dependency scan: [project](references/project.md).
-- External boundary, connection doc or usage: [connections](references/connections.md); schema, code master or common columns: [imports](references/imports.md).
-- Mappings: [links](references/links.md). Analysis or recheck: [contract](references/contract.md). Evidence: [ledger](references/ledger.md).
-- Images: [captures](references/captures.md).
-- Rebuild wiki/copies: `docs_export` for the project; resolve `schema_pending` via [imports](references/imports.md).
+- For the overview (wiki home) or dependency scans follow [project](references/project.md).
+- For external boundaries, connection docs or usage follow [connections](references/connections.md). For schema, code masters or common columns follow [imports](references/imports.md).
+- Follow [links](references/links.md) for mappings, [contract](references/contract.md) for extraction and rechecks, and [ledger](references/ledger.md) for evidence.
+- To attach or replace images follow [captures](references/captures.md).
+- To rebuild wiki or copies call `docs_export` for the project and resolve `schema_pending` via [imports](references/imports.md).
 
 ## New doc
 
-First write: [write](references/write.md).
+Follow [write](references/write.md) for first writes.
 
 ## Change work
 
-Code work (`docs_history_add`), updates or answers: [change](references/change.md).
+Follow [change](references/change.md) before changing code, updating docs or recording answers. Use the history procedure there for `docs_history_add`.
 
 ## Review loop
 
-After saving: [review](references/review.md).
+After saving follow [review](references/review.md).
 
 ## Full-scope run
 
-Project, modules, folder or list of units: [batch](references/batch.md).
+For a project, modules, folder or list of units follow [batch](references/batch.md).
 
 ## Terms
 
-Use checklist `terms` throughout. For missing domain words prefer product Korean UI/docs, else plain Korean nouns for actual use. Before saving, batch `source=term` in `terms` via `docs_project_set`. Rename only on request; update affected docs as doc-only fixes.
+Before writing read checklist `terms`. Use each stored Korean term in titles, tables and sentences. For missing domain words prefer the product's Korean UI or docs, otherwise plain Korean nouns for actual use. Before saving, batch new `source=term` pairs in `terms` via `docs_project_set`. Only on request store a replacement and update affected docs as doc-only fixes.
 
 ## Report
 
-Verify checks and review for saved docs and history for real work.
-A copy in 대기 is pending, not a failed save; rebuild via export. For `pending/` give the filename and server command `lore pending retry <file>`.
+Verify saved docs passed `docs_check` (`ok: true`) and review including marker agreement. Verify one history entry per real change and none for doc-only work.
+Report a copy in 대기 as a pending copy, not a failed save. Rebuild via [export](#pick-the-flow). If `docs_save` reports `pending/` give the filename and server command `lore pending retry <file>`.
 
 ```
 결론: <됐다 / 일부 / 안 됐다>

@@ -1,40 +1,42 @@
 # Evidence ledger
 
-One strict JSON ledger per version. LORE checks form; you check truth.
+Write one strict JSON ledger per doc version. LORE checks form, not truth.
 
 ## Scope
 
-1. Call `docs_ledger_get` with `scope_only: true`. Send `hashes` (path and SHA-256 of raw bytes, e.g. `Get-FileHash -Algorithm SHA256`) for every file read, including manifests. Send non-file bodies as `inputs` (routine name and definition); use read-only access, mark inaccessible definitions unknown.
-2. Copy returned `scope`; repeat with complete list if reading expands. Never hash inputs yourself (normalized UTF-8, LF, line-end spaces/tabs stripped, final LF retained). Add unread scope to `not_read`.
+1. Call `docs_ledger_get` with `scope_only: true`. Send `hashes` (path and SHA-256 of raw bytes, e.g. `Get-FileHash -Algorithm SHA256`) for every file read including manifests. Send non-file bodies as `inputs` with routine name and definition. Read DB definitions with a read-only tool. Mark inaccessible definitions unknown.
+2. Copy returned `scope`. If reading expands, repeat with the complete list before building the ledger. Never hash inputs yourself. LORE hashes normalized UTF-8 with LF endings, trailing spaces and tabs stripped per line and final LF retained. Add unread scope to `not_read`.
 
 ## Findings
 
-Give each claim a unique ID, one-sentence claim, [kind](contract.md#confirmed-or-candidate) and checklist section ID (views: `heading / title`). Verify marker↔finding per claim; guards compare sections and required rows, not sentence meaning.
+Give each finding a doc-unique `id`, one-sentence `claim`, [kind](contract.md#confirmed-or-candidate) and checklist section ID (`view heading / section title` in views). Match each uncertainty marker to a finding of the same kind and vice versa per section and row, including `also` markers. Guards do not judge sentence meaning.
 
 | Case | Do | Not / exception | Checked by |
 |---|---|---|---|
-| `row_evidence` | Finding per row: `row` = the row's cell under the column headed by the `row_evidence` name, without backticks or emphasis | First cell only for caption/heading-only matches | Guard |
-| observed/inferred | Cite evidence; inferred needs `reason` (missing step) | Negative may omit evidence but cite search for credit | Guard |
-| Negative | `negative: true`, `searched` naming whole scope | Not assumed absence | Guard + agent |
-| unknown, needs_runtime or `also: "needs_runtime"` on observed/inferred | `open`: one sentence naming check, location and respondent/action | Else omit unless specifying a settling check for inference; any open counts | Guard + agent |
-| Substitute for unmet section needs | `satisfies` only for negative or tool/human-backed findings | Never runtime alone | Guard |
+| `row_evidence` | Give every row a finding. Set `row` to the cell under the named column without backticks or emphasis | Except use the first cell if only caption or heading matches | Guard |
+| observed or inferred | Cite evidence. For inference name the unresolved step in `reason` | Except negative findings may omit evidence | Guard |
+| Negative | Set `negative: true` and name the whole search scope in `searched`. Cite that scope as evidence for observation credit | No assumed absence | Guard + agent |
+| unknown or needs_runtime | Write `open` as one sentence naming the check, location and who or what can answer | — | Guard + agent |
+| observed or inferred still needing a run | Add `also: "needs_runtime"` and describe the required run in `open` | — | Guard + agent |
+| Other findings | Omit `open` on settled findings. Any `open` counts toward `open_count` | Except inference may specify one settling check in `open` | Agent |
+| Unmet section needs covered indirectly | List covered `needs` names in `satisfies` only for negative findings or findings backed by tool or human evidence | Never for runtime evidence alone | Guard |
 
 ## Evidence
 
-Use doc-type `needs`/`optional_needs` or tool/runtime/human. `ref` = exact scope path/name or tool/respondent; `where` = function, branch or declaration, never line number. Optional short safe quote. Omit hash on new evidence; patches pin hashes where possible.
+Use doc-type `needs` or `optional_needs`, or `tool`, `runtime` or `human`. Set `ref` to the exact scope path or input name, tool name or respondent as applicable. Give function, branch or declaration in `where`, never line numbers. Optionally add a short safe `quote`. Omit `hash` on new evidence. Patches pin hashes where possible.
 
-| Common type | Cite |
+| Common evidence | What to cite by type |
 |---|---|
-|entry / input / data_flow / output / error|registration / parser or schema / transform or mutation / return, emission or write / rejection and response|
-|project_purpose / project_manifest / concept_source|declared user and purpose / runtime, reference or shared module / scoped construct|
-|config_loader / module_map / build_definition|declaration and reader / registered code and path / build output or deployment task|
-|call_site / source|operation, input or result / declaration, binding or shared use|
-|library_snapshot|scanned manifest in scope; `where` e.g. `snapshot_id 3 / dependencies`|
+|Unit|entry: registration. input: parser or schema. data_flow: transform or mutation. output: return, emission or write. error: rejection and response|
+|Project|project_purpose: declared user and purpose. project_manifest: runtime, reference or shared module. concept_source: scoped construct|
+|Setup|config_loader: declaration and reader. module_map: registered code and path. build_definition: build output or deployment task|
+|Calls|call_site: operation, input or result. source: declaration, binding or shared use|
+|library_snapshot|Cite one manifest read by `docs_libs_put` in `scope.files`. Put snapshot ID then declaration in `where`, e.g. `snapshot_id 3 / dependencies`|
 
 ## Status
 
-Don't send status. With ledger, answered requires no open finding, in an optional section too; every need covered by settled `observed` findings; one such finding unless `requires_finding: false`. Negative counts as that observation with evidence and searched scope. Else partial if observed or inferred, unresolved otherwise. Inference alone neither meets needs nor blocks answered unless open.
-All answered → 완료, all unresolved → 미완, mixed/partial → 부분, no ledger → 근거없음. Missing coverage (`ledger_status`, `section_issues`) can save; missing required ledger or malformed findings cannot. Never cut doubts or useful text for status.
+Never submit section or doc status. With a ledger, `answered` requires no open finding even in optional sections, every need covered by settled observed findings and one such observation unless `requires_finding: false` waives that last requirement. Otherwise a section with observed or inferred findings is `partial`, and any other is `unresolved`. Inference alone neither meets needs nor blocks answered unless open.
+Report 완료 for all answered, 미완 for all unresolved, 부분 otherwise and 근거없음 without a ledger. Inspect `ledger_status` on check and `section_issues` on save. Missing coverage permits saving, but malformed findings or a missing required ledger do not. Never cut markers, findings or useful text for status.
 
 ## Columns
 
@@ -44,27 +46,27 @@ For columns and links use [mappings](links.md).
 
 Send `ledger_patch` or `ledger`, never both.
 
-1. Send all findings for each edited section in `sections`; omissions there delete. Refresh reread scope as [above](#scope); paths/names merge. Clear old gaps with `resolved_not_read`.
-2. Columns merge by db/table/column, links by from/to; use `sections: []` for just these. To delete either send full ledger instead. Body alone: send neither.
-3. On reuse strip `ledger.open` and finding `reusable`, never finding `open`.
+1. List edited ledger sections in `sections` and send all findings for each listed section. Omissions there delete stored findings. Refresh [scope](#scope) for reread files and inputs, merged by path and name respectively. In patch scope list resolved `not_read` entries in `resolved_not_read`.
+2. Replace columns by matching db, table and column, and links by matching `from` and `to`. Use `sections: []` for just columns or links. To delete a column or link send the full ledger without it. For body-only saves send neither.
+3. Before resending the `docs_ledger_get` ledger strip `ledger.open` and each finding's `reusable`, never a finding's `open`.
 
 ## Reuse
 
-1. Supply current hashes and inputs to `docs_ledger_get`. With `sections`, patch only: no columns/links returned.
-2. When `reuse_checked`, keep `reusable: true` findings. For false reread file/input evidence; null hashes, absent evidence and missing inputs cannot establish reuse. Keep tool/runtime/human-only claims unless touched.
+1. Supply current hashes and inputs to `docs_ledger_get`. Use `sections` for selected IDs only. Use a [patch](#ledger-patch) for changes based on a subset because columns and links are absent.
+2. When `reuse_checked` is true keep `reusable: true` findings without rereading. For `reusable: false` reread the cited locations of file or input evidence. Null hashes, absent evidence and missing inputs cannot establish reuse. Keep claims backed only by tool, runtime or human evidence unless affected.
 
 ## Answers from people
 
-For a settled answer switch to observed, remove open state and marker; cite human (ref 운영 담당자, where 2026-12-03 실행 시각 문의에 대한 답변) or runtime for run results. Add `satisfies` for each need of the section that the answer covers and no source can show (limits above). [Doc-only](change.md).
+For a settled user answer switch to observed and remove `open`, any `also` and the body marker. Cite `human` with respondent in `ref` and date and question in `where`. For reported run results use `runtime` instead. Add `satisfies` for each need the answer covers that source cannot show, subject to [eligibility](#findings). [Update only the doc](change.md) with a patch for that section.
 
 ## Check and save
 
-1. Run `docs_check` on final content with full resulting ledger when available. Content alone doesn't check stored ledger or patch. Fix every error until `ok`; heed warnings only for poor writing, never force tables, split related facts or rename numbers.
-2. `docs_save` checks merged state; correct rejections and recheck. Keep version and body hash; ledger-only edits advance version only. On conflict reread latest body and ledger, reapply and recheck.
+1. Run `docs_check` on final content with the full resulting ledger when available. Content alone does not check stored ledger or patch. Correct every error and repeat until `ok` is true. Heed warnings only for poor writing. Never force tables, split related facts or rename numbers to clear warnings.
+2. Call `docs_save` on the checked content. Correct merged-state rejections, recheck and retry. Keep version and body hash. Ledger-only edits advance only the version. On conflict reread latest body and ledger, reapply and recheck.
 
 ## Complete example
 
-Generic component `PriceSync`, optional 개발 참고 omitted:
+This example uses generic component `PriceSync` and omits optional 개발 참고:
 
 ```md
 # PriceSync 단가 동기화
@@ -149,4 +151,4 @@ Generic component `PriceSync`, optional 개발 참고 omitted:
 }
 ```
 
-Sample hashes only. Expect `ok`; 개요 partial (one open), 제한 및 오류 partial (inferred only), others answered.
+Replace sample hashes with [scope](#scope) hashes. Expect `ok` with 개요 partial (one open), 제한 및 오류 partial (inferred only) and other sections answered.

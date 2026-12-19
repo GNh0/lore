@@ -1,32 +1,32 @@
 # Project overview
 
-1. For the wiki home use [write](write.md) with type `project` (checklist fixes key to project ID and module to `_`); describe project structure, not units.
-2. Before drafting send every `dependency_files` match (path/content) to `docs_libs_put`. Retain scan ID and manifests for [evidence](ledger.md#evidence). If already saved refresh `docs_get` after scanning: version may change.
-3. Read manifests, entries, shared modules, configuration loaders, build/deploy definitions. Fill [concept map](settings.md#concept-map); include all reads in scope. Follow template questions.
-4. Then continue in [batch order](batch.md): connections, database steps.
+1. For the wiki home follow [write](write.md) with type `project`. Use the checklist key (project ID) and module `_`. Describe project structure, not individual units. Follow steps 2–4 for updates too.
+2. For a standalone scan or before drafting, send path and content of every `dependency_files` match to `docs_libs_put`. Retain scan ID and manifests for [library_snapshot evidence](ledger.md#evidence) in the overview. If the overview exists refresh `docs_get` after scanning because the version may change.
+3. Read manifests, entries, shared modules, configuration loaders and build and deployment definitions. Fill the [concept map](settings.md#concept-map). Include all reads and sent manifests in scope. Answer each template question in its section.
+4. Continue in [batch order](batch.md) with connections and applicable database steps.
 
-| Case | Do | Not / exception | Checked by |
-|---|---|---|---|
-| 개요 | Users and purpose from code/declarations | No prose-only actors | Agent |
-| 구성 | Processes, entries, frameworks/versions (`project_manifest`), shared foundations and concept findings (`concept_source` if allowed, else section needs) | Keep concept row labels; omit `none` rows | Agent |
-| 모듈 | Keep headers; row per documented module code with name matching [registration](settings.md#project-settings) | Leave 문서 to wiki | Agent |
-| 외부 라이브러리 | Opening sentence | Leave `lore:libraries` block untouched | Agent |
-| 코드 규칙 | Where names/values live and how loaded; row per reason with unit for differing uses | Don't flatten different meanings | Agent |
-| Settings | Declaration location and read method | Never values | Agent |
-| Other questions | Apply [normal classification](contract.md#confirmed-or-candidate) | Omit unsupported optional sections | Agent |
+| Case | Do | Not / exception |
+|---|---|---|
+| 개요 | Identify users and purpose from code or declarations | No actors from prose alone |
+| 구성 | Describe processes, entries, frameworks and versions (`project_manifest`), shared foundations and findings per concept (`concept_source` for code if listed, otherwise section needs). Keep template concept row labels | No rows for `none` |
+| 모듈 | Keep headers and write one row per documented module code with the name to [register](settings.md#project-settings). Leave 문서 empty for wiki export | — |
+| 외부 라이브러리 | Write one opening sentence | Never edit the `lore:libraries` block |
+| 코드 규칙 | Explain where named values and names live and how units load them. For differing uses of one value write one row per reason naming the unit | — |
+| Settings | Give declaration location and read method | No values |
+| All sections | Omit optional sections without source support. Mark missing answers unknown per [classification](contract.md#confirmed-or-candidate) | — |
 
 ## Concept map
 
-[Configure](settings.md#concept-map)
+[Configure the map](settings.md#concept-map) while writing the overview.
 
 ## Terms
 
-[Glossary](../SKILL.md#terms)
+[Use and extend project terms](../SKILL.md#terms).
 
 ## Key rules
 
-[Patterns](settings.md#key-rules)
+[Propose entry patterns](settings.md#key-rules) from registration.
 
 ## Project settings
 
-[Modules and tree](settings.md#project-settings)
+[Set modules and tree](settings.md#project-settings) at the specified stages.
