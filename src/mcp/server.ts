@@ -83,8 +83,8 @@ function toolsFor(home: string) {
   stored('docs_list', 'List docs by type, status or evidence ref; raw file SHA-256 hashes and missing (deleted paths) flag stale evidence, unhashed lists paths to hash.',
     docListSchema, (lore, arg) => listDocs(lore.store, arg));
   register('docs_check', 'Check stored project+key or content with optional profile or project+key for failed rules and passed count (verbose includes all rules); '
-    + 'project+type+key with content or matching draft accepts ledger or ledger_patch and returns a new draft ID plus hash on recheck '
-    + '(ordered edits require a draft and each old must match once).',
+    + 'project+type+key with content, a matching draft or stored changes returns a draft ID (ledger or ledger_patch, '
+    + 'ordered edits on draft or stored body require each old to match once, hash on recheck, hash plus base_hash and version on stored changes).',
     checkSchema, arg => {
       const result = check(arg, drafts);
       const failed = result.rules.filter(rule => !rule.pass);

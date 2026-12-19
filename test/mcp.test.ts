@@ -302,6 +302,83 @@ test('MCP 초안: 두 번 편집한 본문·장부와 전체 전송 및 저장 �
   assert.deepEqual((await call('docs_get', { ...loc, ledger: true })).ledger.findings, []);
 }));
 
+test('MCP 저장본 초안: 수정 결과가 전체 전송과 같고 읽은 뒤 바뀐 본문은 덮어쓰지 않음', () => withMcp(async call => {
+  const loc = { project, type: 'component', key: 'OrderForm', module: 'sales' };
+  const edit = { old: '주문을 입력한다.', new: '주문을 접수합니다.' };
+  const content = summary.replace(edit.old, edit.new);
+  const finding = (id: string, section: string, claim: string) => ({ id, section, claim, kind: 'observed',
+    evidence: [{ type: 'tool', ref: 'Order', where: 'start' }] });
+  const retained = finding('F2', '입력', '주문 번호를 받습니다.');
+  const ledger = { scope: {}, findings: [finding('F1', '개요', edit.old), retained] };
+  const patch = { sections: ['개요'], findings: [finding('F3', '개요', edit.new)] };
+  const changes = { ...loc, edits: [edit], ledger_patch: patch };
+  assert.match((await call('docs_check', changes)).error, /문서를 찾을 수 없습니다/u);
+  const saved = await call('docs_save', { ...loc, initial: true, content: summary, ledger });
+  const read = await call('docs_get', { ...loc, ledger: true });
+  const plain = await call('docs_check', loc);
+  assert.equal(plain.version, 1);
+  assert.equal(plain.hash, saved.hash);
+  assert.equal(plain.completeness, saved.completeness);
+  assert.equal(plain.open_count, saved.open_count);
+  assert.ok(!('draft' in plain) && !('base_hash' in plain));
+  for (const [old, reason] of [['없음', /edits\.0.*없/u], ['주문', /edits\.0.*여러/u]] as const) {
+    assert.match((await call('docs_check', { ...loc, edits: [{ old, new: '' }] })).error, reason);
+  }
+  const secret = 'password=synthetic_stored';
+  for (const extra of [{ edits: [{ ...edit, new: secret }] },
+    { ledger_patch: { ...patch, findings: [{ ...patch.findings[0], claim: secret }] } }]) {
+    const denied = await call('docs_check', { ...loc, ...extra });
+    assert.match(denied.error, /(?:edits\.0\.new|ledger_patch\.findings\.0\.claim).*비밀값/u);
+    assert.doesNotMatch(JSON.stringify(denied), /synthetic_stored/u);
+    assert.equal(denied.draft, undefined);
+  }
+  const checked = await call('docs_check', changes);
+  assert.equal(checked.ok, true, checked.error);
+  assert.equal(typeof checked.draft, 'string');
+  assert.equal(checked.version, read.version);
+  assert.equal(checked.base_hash, read.hash);
+  assert.equal(checked.hash, hash(content));
+  assert.deepEqual(await call('docs_check', loc), plain);
+  const replaced = await call('docs_check', { ...loc, ledger: { scope: {}, findings: [] } });
+  assert.equal(replaced.hash, read.hash);
+  assert.equal(replaced.base_hash, read.hash);
+  const updated = await call('docs_save', { ...loc, draft: checked.draft, base_hash: read.hash });
+  assert.equal(updated.version, 2, updated.error);
+  assert.match((await call('docs_save', { ...loc, draft: replaced.draft, base_hash: read.hash })).error, /base_hash/u);
+  const direct = { ...loc, module: 'full' };
+  await call('docs_save', { ...direct, initial: true, content, ledger: { scope: {}, findings: [retained, ...patch.findings] } });
+  const expected = await call('docs_get', { ...direct, ledger: true });
+  const actual = await call('docs_get', { ...loc, ledger: true });
+  assert.equal(actual.version, 2);
+  assert.equal(actual.hash, expected.hash);
+  assert.equal(actual.content, expected.content);
+  assert.equal(JSON.stringify(actual.ledger), JSON.stringify(expected.ledger));
+  const replacement = await call('docs_check', { ...loc, ledger: { scope: {}, findings: [] } });
+  assert.equal(replacement.version, 2);
+  assert.equal((await call('docs_save', { ...loc, draft: replacement.draft, base_hash: actual.hash })).version, 3);
+  assert.deepEqual((await call('docs_get', { ...loc, ledger: true })).ledger.findings, []);
+}));
+
+test('MCP 저장본 초안: 장부 없이 가져온 문서는 본문만 고치거나 패치로 첫 장부를 만듦', () => withMcp(async (call, cwd, env) => {
+  const loc = { project, type: 'component', key: 'OrderForm', module: '_' };
+  writeFileSync(join(cwd, 'order.md'), summary);
+  const imported = spawnSync(process.execPath, [bin, 'import', 'order.md', '--project', project, '--type', loc.type, '--key', loc.key],
+    { cwd, env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true });
+  assert.equal(imported.status, 0, imported.stderr);
+  const body = await call('docs_check', { ...loc, edits: [{ old: '주문 번호', new: '접수 번호' }] });
+  assert.equal(body.hash, hash(summary.replace('주문 번호', '접수 번호')), body.error);
+  assert.equal((await call('docs_save', { ...loc, draft: body.draft, base_hash: body.base_hash })).version, 2);
+  assert.equal((await call('docs_get', { ...loc, ledger: true })).ledger, null);
+  const patch = { sections: ['입력'], findings: [] };
+  const checked = await call('docs_check', { ...loc, ledger_patch: patch });
+  assert.equal(checked.hash, body.hash, checked.error);
+  assert.equal(checked.base_hash, body.hash);
+  assert.equal(checked.version, 2);
+  assert.equal((await call('docs_check', { ...loc, draft: body.draft, ledger_patch: patch })).ok, true);
+  assert.equal((await call('docs_save', { ...loc, draft: checked.draft, base_hash: body.hash })).version, 3);
+  assert.deepEqual((await call('docs_get', { ...loc, ledger: true })).ledger, { scope: { files: [], inputs: [], not_read: [] }, findings: [] });
+}));
+
 test('MCP 초안: 편집 오류와 비밀값은 보관하지 않고 대상과 저장 가드를 확인하며 아홉 번째에 처음 것만 만료', () => withMcp(async call => {
   const loc = { project, type: 'component', key: 'OrderForm', module: 'sales' };
   const initial = { ...loc, content: summary, ledger: { scope: {}, findings: [] } };

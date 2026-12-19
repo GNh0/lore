@@ -49,10 +49,9 @@ const checkLocated = z.strictObject({
 }).superRefine((arg, ctx) => {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (arg.draft && arg.content !== undefined) issue('draft', 'draft와 content 중 하나만 지정하세요.');
-  if (arg.edits && !arg.draft) issue('edits', '본문 편집에는 draft를 지정하세요.');
+  if (arg.edits && arg.content !== undefined) issue('edits', 'edits는 content 대신 저장본이나 draft에 적용하세요.');
   if (arg.ledger_patch && arg.ledger) issue('ledger_patch', 'ledger와 ledger_patch 중 하나만 지정하세요.');
-  if (arg.ledger_patch && !arg.draft && arg.content === undefined) issue('ledger_patch', 'content 또는 draft를 지정하세요.');
-  if ((arg.draft || arg.ledger_patch) && !arg.type) issue('type', '초안의 문서 종류를 지정하세요.');
+  if ((arg.draft || arg.edits || arg.ledger_patch) && !arg.type) issue('type', '초안의 문서 종류를 지정하세요.');
 });
 const checkDraftOnly = z.strictObject({ content: z.string(), profile: segment.optional(), type: segment.optional(), ...draftChecks });
 export const checkSchema = z.union([checkLocated, checkDraftOnly]);

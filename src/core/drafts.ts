@@ -5,7 +5,7 @@ import { guardConnection, guardSecrets } from './guard.js';
 import { LoreError, parse, sameId, saveSchema, text, type Ledger, type Locator, type SaveInput } from './model.js';
 
 type LocatedCheck = Extract<CheckInput, { project: string }>;
-type Draft = Locator & { type: string; content: string; ledger?: Ledger; captures?: Capture[]; resolvedModule: string };
+type Draft = Locator & { type: string; content: string; ledger?: Ledger | null; captures?: Capture[]; resolvedModule: string };
 const byDraft = saveSchema.omit({ content: true, ledger: true, ledger_patch: true }).extend({ draft: text });
 export const saveRequestSchema = z.union([saveSchema, byDraft]);
 export const parseSaveRequest = (input: unknown) =>
@@ -29,7 +29,7 @@ export class DraftCache {
     return id;
   }
 
-  private get(id: string, target: Locator) {
+  get(id: string, target: Locator) {
     const value = this.entries.get(id);
     if (!value) throw new LoreError('[draft] 초안이 없거나 만료되었습니다. content와 ledger를 다시 보내세요.');
     const module = target.module ?? (value.module === undefined ? value.resolvedModule : '_');
@@ -40,26 +40,24 @@ export class DraftCache {
     return value;
   }
 
-  edit(input: LocatedCheck) {
-    const value = this.get(input.draft!, input);
-    guardSecrets('', input);
-    let content = value.content;
-    for (const [index, edit] of (input.edits ?? []).entries()) {
-      const at = content.indexOf(edit.old);
-      if (at < 0) throw new LoreError(`[edits.${index}.old] 일치하는 부분이 없습니다. 초안의 원문을 확인하세요.`);
-      if (content.indexOf(edit.old, at + 1) >= 0) {
-        throw new LoreError(`[edits.${index}.old] 여러 곳이 일치합니다. 앞뒤 원문을 더 포함하세요.`);
-      }
-      content = content.slice(0, at) + edit.new + content.slice(at + edit.old.length);
-    }
-    guardSecrets(content, []);
-    return { ...value, content, captures: input.captures ?? value.captures, ledger: input.ledger ?? value.ledger };
-  }
-
   saveInput(input: z.infer<typeof saveRequestSchema>): SaveInput {
     if (!('draft' in input)) return input;
     const { draft, ...fields } = input;
     const { content, ledger, resolvedModule } = this.get(draft, fields);
-    return { ...fields, module: resolvedModule, content, ledger };
+    return { ...fields, module: resolvedModule, content, ledger: ledger ?? undefined };
   }
+}
+
+export function editContent(content: string, input: LocatedCheck) {
+  guardSecrets('', input);
+  for (const [index, edit] of (input.edits ?? []).entries()) {
+    const at = content.indexOf(edit.old);
+    if (at < 0) throw new LoreError(`[edits.${index}.old] 일치하는 부분이 없습니다. 초안의 원문을 확인하세요.`);
+    if (content.indexOf(edit.old, at + 1) >= 0) {
+      throw new LoreError(`[edits.${index}.old] 여러 곳이 일치합니다. 앞뒤 원문을 더 포함하세요.`);
+    }
+    content = content.slice(0, at) + edit.new + content.slice(at + edit.old.length);
+  }
+  guardSecrets(content, []);
+  return content;
 }

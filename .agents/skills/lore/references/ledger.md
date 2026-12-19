@@ -61,7 +61,7 @@ For a settled user answer switch to observed and remove `open`, any `also` and t
 
 ## Check and save
 
-1. Start `docs_check` with `project`, `type`, `key`, the applicable `module`, full `content`, full `ledger` and any `captures`. Keep the same target throughout. If the server reports an unknown or expired `draft`, restart with the latest full inputs.
+1. Start `docs_check` with `project`, `type`, `key`, the applicable `module` and any `captures`. For a new doc send full `content` and `ledger`. For a stored doc send `edits` and [`ledger_patch`](#ledger-patch) as needed against the stored version instead of resending `content`, and treat a different `version` from your read as a conflict. Resend full `content` for a stored doc only when most of the body changes. Keep the same target throughout. If the server reports an unknown or expired `draft`, restart with the latest full inputs.
 2. Read `rules`: it lists only what did not pass. Fix errors and mapping warnings (`table_label`, `column_label`) and recheck. Require `ok: true`. Treat style warnings as advice. Never force tables, split related facts or rename numbers to clear warnings.
 3. Recheck with the latest `draft` instead of `content`. Send body changes as ordered `edits: [{ old, new }]`. Each `old` must match exactly once after earlier edits. For ledger changes send [`ledger_patch`](#ledger-patch) or the full `ledger` for a replacement. Resend `captures` only when they change.
 4. Call `docs_save` with the latest `draft` instead of the body and ledger. Correct merged-state rejections, recheck and retry. Keep the saved version and body hash. Ledger-only edits advance only the version. On conflict reread the latest body and ledger, reapply and restart.

@@ -265,7 +265,7 @@ profiles/<id>/
 | `docs_get` | 최신 본문, 버전, 해시, 섹션 상태를 돌려줍니다. `ledger: true`이면 같은 버전의 저장 장부(없으면 `null`)를 재사용 검사 없이 함께 줍니다. |
 | `docs_save` | 본문과 장부를 직접 보내거나 둘 대신 `draft`를 보냅니다. 가드를 거쳐 버전·장부·섹션 상태를 저장하고 사본을 내보냅니다. 최초 저장은 `initial: true`, 갱신은 `base_hash`를 씁니다. 이름이 등록되지 않은 모듈 코드에 첫 구성요소나 루틴을 저장할 때만 `module_registration`에 `docs_project_set` 인수(예: `{"project":"shop-web","module":"Sales=<name>"}`)를 줍니다. `<name>`을 표시 이름으로 바꿔 등록합니다. |
 | `docs_list` | 프로젝트의 문서를 종류, 상태, 근거 이름(`ref`)으로 찾습니다. 현재 파일 해시(`hashes`)와 지운 근거 파일(`missing`)을 주면 근거가 바뀐 문서를 `stale`로, 해시를 받지 못한 파일을 `unhashed`로 알려 줍니다. |
-| `docs_check` | 초안이나 저장본의 본문, 캡처 번호, 장부를 검사합니다. `project`, `type`, `key`와 `content`를 함께 보내면 검사한 초안의 ID(`draft`)를 줍니다. `passed`는 통과한 규칙 수이고 `rules`는 오류·경고가 난 규칙만 담습니다. `verbose: true`이면 모든 규칙을 담습니다. `lore check`는 초안을 보관하지 않고 모든 규칙을 표시합니다. |
+| `docs_check` | 초안이나 저장본의 본문, 캡처 번호, 장부를 검사합니다. `project`, `type`, `key`와 함께 `content` 또는 저장본의 변경분을 보내면 검사한 초안의 ID(`draft`)를 줍니다. `passed`는 통과한 규칙 수이고 `rules`는 오류·경고가 난 규칙만 담습니다. `verbose: true`이면 모든 규칙을 담습니다. `lore check`는 초안을 보관하지 않고 모든 규칙을 표시합니다. |
 | `docs_asset_put` / `docs_asset_list` | 뷰 이미지를 한 버전으로 등록·교체 / 버전의 이미지 메타데이터 조회 |
 | `docs_history_add` / `docs_history_list` | 이력 추가 / 대상·종류별 조회(최신순, `limit`) |
 | `docs_libs_put` | 보낸 매니페스트로 라이브러리 스냅샷 저장. 읽은 매니페스트 경로(`manifests`)를 함께 돌려줍니다. |
@@ -284,6 +284,10 @@ profiles/<id>/
 - 오류는 `LORE 오류: …` 텍스트와 `isError: true`로 돌려줍니다.
 
 ### 초안 재검사와 저장
+
+저장본을 수정할 때는 `docs_check`에 대상(`project`, `type`, `key`, 해당 `module`)과 변경분만 보냅니다. `content`와 `draft`를 생략하면 `edits`는 저장된 본문에, `ledger_patch`는 같은 버전의 장부에 적용합니다. `ledger`로 장부 전체를 바꿀 수도 있습니다. 장부 없이 가져온 문서는 본문만 고치거나 빈 장부에서 패치를 시작합니다. 저장본이 없으면 오류를 냅니다. 변경분이 없으면 기존처럼 저장본만 검사하고 초안을 만들지 않습니다.
+
+저장본에서 시작한 초안에는 `draft`와 수정한 본문의 `hash` 외에 기준 저장본의 `base_hash`와 `version`을 돌려줍니다. 읽은 버전과 다르면 다시 읽고 수정합니다. 저장할 때는 처음 읽은 저장본의 해시로 충돌을 검사합니다.
 
 1. `docs_check`는 정규화한 본문, 검사한 전체 장부와 보낸 캡처 정보를 보관합니다. `content`만 보내면 저장 장부는 검사하지 않습니다. `ledger`는 전체를 지정하고 `ledger_patch`는 저장 장부에 적용합니다. 비밀값 가드가 거부한 입력은 보관하지 않습니다. 다른 형식 오류는 초안에서 고칠 수 있습니다.
 2. 같은 프로젝트·종류·키·모듈에서 `content` 대신 `draft`를 보내면 초안을 다시 검사합니다. `edits`의 `{old, new}`를 순서대로 적용합니다. 각 `old`가 그때의 본문에서 정확히 한 번 나타나지 않으면 0부터 센 편집 번호와 불일치·중복 사유를 알리고 변경을 버립니다. `ledger_patch`는 초안 장부에 저장 때와 같은 규칙으로 적용합니다. `ledger`나 `captures`를 보내면 각각 통째로 바꿉니다. 생략한 부분은 유지합니다. 원래 초안은 바꾸지 않고 새 `draft`와 검사한 본문의 `hash`를 줍니다.
