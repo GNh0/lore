@@ -14,7 +14,7 @@ import { conceptKey, conceptMapSchema, docKey, ledgerSchema, legacyDocAlias, Lor
 import { matchesHistoryTarget } from './history.js';
 import { canonicalHeading, codeSpans, visibleHeadings, markdownLines, parseMarkdown, type ParsedMarkdown, tableCells, tableEnd, tableStarts } from './markdown.js';
 import { builtinProfile, docTemplate, getProfile, selectProfile } from './profile.js';
-import { evaluateParsedDoc, guardQuality, qualityThresholds, sectionText } from './quality.js';
+import { evaluateParsedDoc, guardQuality, mappingWarnings, qualityThresholds, sectionText } from './quality.js';
 import { defaultDatabase, schemaChanges, type SchemaSnapshot } from './schema.js';
 import { exportWiki } from './wiki.js';
 import { docViews, viewLabel, type Issue } from './views.js';
@@ -30,9 +30,11 @@ export function withStore<T>(open: () => Store, run: (store: Store) => T): T {
   finally { store.close(); }
 }
 
+const isUnit = (type: string) => !['project', 'connection', 'columns'].includes(type);
+
 function docType(profile: Profile, selected?: string) {
   const keys = Object.keys(profile.doc_types);
-  const components = keys.filter(key => !['project', 'connection', 'columns'].includes(key));
+  const components = keys.filter(isUnit);
   const id = selected ?? (profile.id === 'generic' && Object.hasOwn(profile.doc_types, 'component') ? 'component'
     : components.length === 1 ? components[0] : keys.length === 1 ? keys[0] : undefined);
   if (!id || !Object.hasOwn(profile.doc_types, id)) throw new LoreError('[프로필]: 문서 종류를 지정하세요. 선택 가능: ' + keys.join(', '));
@@ -106,6 +108,7 @@ function checkContent(content: string, parsed: ParsedMarkdown, type: DocType, pr
     ? state(layout.sections, ledger) : undefined;
   if (status) quality.rules.push({ rule: 'ledger_status', severity: 'warning',
     pass: !status.section_issues.length, issues: status.section_issues });
+  if (status && ledger) quality.rules.push(...mappingWarnings(ledger, typeId && isUnit(typeId) ? parsed.lines : []));
   return { ...quality, sections: status?.sections };
 }
 
@@ -228,6 +231,10 @@ export class Lore {
     };
   }
 
+  private hasModuleDoc(project: string, code: string) {
+    return this.store.moduleTypes(project).some(doc => isUnit(doc.type) && sameId(doc.module, code));
+  }
+
   setProject(projectId: string, customer?: string, module?: string, concepts?: string[],
     modulePath?: string, rules?: unknown, terms?: string[], tree?: string) {
     return this.store.transaction(() => {
@@ -235,7 +242,7 @@ export class Lore {
       const settings = projectSettings(project, customer, module, concepts, modulePath, rules, terms, tree);
       if (module !== undefined) {
         const { code } = projectModule(module);
-        if (!this.store.listDocs(project.id).some(doc => sameId(doc.module, code) && !['project', 'connection', 'columns'].includes(doc.type))) {
+        if (!this.hasModuleDoc(project.id, code)) {
           throw new LoreError(`[모듈/${code}] 저장된 구성요소나 루틴 문서가 없습니다. 먼저 해당 모듈의 문서를 저장하세요.`);
         }
       }
@@ -677,7 +684,9 @@ export class Lore {
     };
   }
 
-  save(input: SaveInput, imported = false, capture?: { changes: AssetWrite[]; assets: AssetMeta[] }): DocRecord & { section_issues: Issue[] } {
+  save(input: SaveInput, imported = false, capture?: { changes: AssetWrite[]; assets: AssetMeta[] }): DocRecord & {
+    section_issues: Issue[]; module_registration?: { project: string; module: string };
+  } {
     guardSecrets(input.content, input);
     return this.store.transaction(() => {
       const project = this.project(input.project);
@@ -724,6 +733,9 @@ export class Lore {
       guardParsedSave(parsed, input, content, layout.sections, current, ledger, history, imported || untrackedCopy, layout.locations,
         input.type === 'project' ? withoutLibraryBlock : undefined);
       const { section_issues, ...status } = state(layout.sections, ledger);
+      const register = !current && isUnit(input.type)
+        && !Object.keys(project.settings.modules ?? {}).some(code => sameId(code, module))
+        && !this.hasModuleDoc(project.id, module);
       const id = this.store.writeDocument({
         current, pc: this.pc, project: project.id, type: input.type, module, key, content, ledger,
         title: input.title ?? current?.title ?? layout.headings.find(heading => heading.level === 1)!.title,
@@ -732,7 +744,8 @@ export class Lore {
         created_at: new Date().toISOString(), ...status,
       });
       for (const asset of capture?.changes ?? []) this.store.writeAsset(id, current!.version + 1, asset);
-      return { ...this.store.getDocument(id), section_issues };
+      return { ...this.store.getDocument(id), section_issues,
+        ...(register ? { module_registration: { project: project.id, module: module + '=<name>' } } : {}) };
     });
   }
 

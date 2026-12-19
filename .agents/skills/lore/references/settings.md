@@ -9,7 +9,7 @@
 1. Before the first doc choose `tree: "source"` for units named by container file or library (members can become `lib/member`). Keep the default where a package or module names the unit and the file does not. Never switch later.
 2. A module code identifies a feature or package folder. Resolution prefers the longest registered path, then `{module}` in a rule, nearest naming manifest below root, then `_` (기본).
 3. Only in a [full-scope run](batch.md), for a module folder with `module_source: "none"` and no saved doc, set `module` to the folder name on its first doc. Immediately include root-relative `module_path` in name registration and resolve remaining files again. Use one path per code. Never retrofit paths or conflate same-named folders.
-4. After the first component or routine save per module code register `module` as `code=name` once. Names affect labels only. For small runs keep resolved codes and add names only.
+4. Send any `module_registration` from `docs_save` to `docs_project_set` after replacing `<name>` with the display name. Names affect labels only. In small runs keep resolved codes and add names only.
 
 ## Concept map
 

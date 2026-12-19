@@ -2,7 +2,7 @@
 
 1. After [target selection](../SKILL.md#source) and before work on a doc target read `exists` and `current` from `docs_checklist`. Only for existing docs call `docs_brief`. If `history_since_update` exceeds zero, read `docs_history_list` by type and target key. Match this doc and module despite overlapping names. Raise or omit `limit` if truncation hides entries.
 2. Use the table to perform and record work. Without a doc report any new history number, propose a doc if `suggestions` names the target and stop unless a first [write](write.md) was requested.
-3. For updates get [current evidence](ledger.md#reuse), then `docs_get` content and hash. Reread both if versions differ. [Reanalyze](analysis.md) affected claims. Edit only affected sections using the actionable-facts and classification rules in [write](write.md) and [terms](../SKILL.md#terms), reflecting history as specified below.
+3. For updates call `docs_get` with `ledger: true`. [Check reuse](ledger.md#reuse) before retaining findings and [reanalyze](analysis.md) affected claims. Edit only affected sections using the actionable-facts and classification rules in [write](write.md) and [terms](../SKILL.md#terms), reflecting history as specified below.
 4. Prepare [captures](captures.md) if any. For body or [ledger changes](ledger.md#ledger-patch), [check and save](ledger.md#check-and-save) with `docs_get` hash as `base_hash`. Send `title` for an H1 change. Attach images as needed and [review](review.md) unless already reviewing.
 
 | Case | Do | Not / exception | Checked by |

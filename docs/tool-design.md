@@ -27,11 +27,11 @@ Apply [repo rules](../AGENTS.md) to new or changed tools and commands. Treat `sr
 | src/core | Rules |
 |---|---|
 | guard.ts | Save rejection, ledger form, secrets, connection addresses |
-| quality.ts | Body quality and severity |
+| quality.ts | Body quality, ledger mapping warnings and severity |
 | capture.ts | Capture format, numbering, images |
 | views.ts | Layout and required sections |
 | ledger.ts | Merge, reuse, status |
-| lore.ts | Locator, key, history targets |
+| lore.ts | Locator, key, history targets and module registration hints |
 
 ## Change together
 

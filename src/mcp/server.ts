@@ -64,21 +64,28 @@ function toolsFor(home: string) {
     (lore, arg) => lore.ledger(arg, arg.inputs, arg.scope_only, arg.sections, arg.hashes));
   stored('docs_brief', 'Read summary (40 lines max), status, open count and history count since update.',
     locator, (lore, arg) => lore.brief(arg));
-  stored('docs_get', 'Read the full doc body, version, hash and section status.',
-    locator, (lore, arg) => {
-      const { ledger: _ledger, ...doc } = lore.get(arg);
+  stored('docs_get', 'Read the full doc body, version, hash and section status with optional same-version ledger (no reuse check).',
+    locator.extend({ ledger: z.boolean().optional() }), (lore, arg) => {
+      const stored = lore.get(arg);
+      if (arg.ledger) return stored;
+      const { ledger: _ledger, ...doc } = stored;
       return doc;
     });
-  register('docs_save', 'Save with initial:true and ledger, or update with current base_hash and optional ledger or ledger_patch; '
-    + 'use history_id for real changes and shrink_ok for intentional cuts below half.',
+  register('docs_save', 'Save with initial:true and ledger or update with current base_hash and optional ledger or ledger_patch, '
+    + 'using history_id for real changes and shrink_ok for intentional cuts below half (module_registration flags an unnamed new module).',
     saveSchema, arg => {
       const { content: _content, ledger: _ledger, ...saved } = saveWithPending(open, home, () => readConfig(home), arg);
       return saved;
     });
   stored('docs_list', 'List docs by type, status or evidence ref; raw file SHA-256 hashes and missing (deleted paths) flag stale evidence, unhashed lists paths to hash.',
     docListSchema, (lore, arg) => listDocs(lore.store, arg));
-  register('docs_check', 'Check without saving: project+key with optional module (add content for a draft), or content with optional profile and no project, key or module.',
-    checkSchema, check, parseCheckInput);
+  register('docs_check', 'Check without saving by project+key with optional module and draft content, or by content with optional profile and no project, key or module, '
+    + 'returning failed rules and passed count (verbose includes all rules, drafts check only the supplied ledger).',
+    checkSchema, arg => {
+      const result = check(arg);
+      const failed = result.rules.filter(rule => !rule.pass);
+      return { ...result, rules: arg.verbose ? result.rules : failed, passed: result.rules.length - failed.length };
+    }, parseCheckInput);
   stored('docs_asset_put', 'Attach or replace images via either view+capture+image or assets (8 MiB each, 32 MiB total), check numbered tables and export one doc version.',
     assetRequestSchema, (lore, arg) => lore.putAndExport(arg), parseAssetRequest);
   stored('docs_asset_list', 'List capture metadata by doc version without images.',
