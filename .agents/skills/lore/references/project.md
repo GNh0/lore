@@ -3,7 +3,7 @@
 1. For the wiki home use [write](write.md) with type `project` (checklist fixes key to project ID and module to `_`); describe project structure, not units.
 2. Before drafting send every `dependency_files` match (path/content) to `docs_libs_put`. Retain scan ID and manifests for [evidence](ledger.md#evidence). If already saved refresh `docs_get` after scanning: version may change.
 3. Read manifests, entries, shared modules, configuration loaders, build/deploy definitions. Fill [concept map](settings.md#concept-map); include all reads in scope. Follow template questions.
-4. For broader work continue in [batch order](batch.md).
+4. Then continue in [batch order](batch.md): connections, database steps.
 
 | Case | Do | Not / exception | Checked by |
 |---|---|---|---|

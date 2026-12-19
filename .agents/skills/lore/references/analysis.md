@@ -8,7 +8,7 @@ No source: follow checklist `no_source` route; cite analysis results as `tool`, 
 
 ## Kinds
 
-First match wins. Default `generic` component; / precedes `web-app` type. For other profiles use matching `routes.when` → target. [Links](links.md) (F field, P param, C column, R result, G code_group, O operation).
+First match wins. Type cell: `generic` type / `web-app` type. `default` or an empty left side = `component`; `views` = `component`, with `view_names` when it has several views; `inline` = no doc, describe it in the docs that use it; `rule 3` = `routine` only under doc-unit rule 3. For other profiles use matching `routes.when` → target. [Links](links.md) (F field, P param, C column, R result, G code_group, O operation).
 
 | # | Entry evidence | Type | Trace | Links |
 |---|---|---|---|---|
@@ -46,7 +46,7 @@ Network schedule: name it as caller of #2, not #4. No file resolution for [overv
 2. Pass source identifier as `member` for file routines (required under generic without explicit key) and multi-unit files. Class/window: `Panel`; methods: `Class.method` regardless of language syntax; nested handler: own name; overload: `name(type,type)`.
 3. Unnamed route: `GET-orders-list`; other anonymous/default export: filename; executable: declared name; subcommand: handler ID. Put literal command or route in opening section. Static HTML/root without router and state owners use file rule (retain extension if matched); absent state rule use exported ID.
 4. For `collisions: "not_checked"` repeat with all `collision_globs` matches as `paths`. On collision retry with distinct member **or** explicit `key` (e.g. `api.html`). Still unresolved: show candidates and stop for that target.
-5. Use returned type/key/module unchanged even in links (sole [module exception](settings.md#project-settings)). In `member`, replace each run outside letters/numbers/`_.-` with a hyphen; trim outer hyphens. Keep returned container (`lib/member`); `items/qty` denotes a nested **link** member.
+5. Use returned type/key/module unchanged even in links (sole [module exception](settings.md#project-settings)). In `member`, LORE replaces each run outside letters/numbers/`_.-` with a hyphen and trims outer hyphens. Keep returned container (`lib/member`); `items/qty` denotes a nested **link** member.
 
 ## Finding classes
 
@@ -55,7 +55,7 @@ See [confirmation](contract.md#confirmed-or-candidate) and [findings](ledger.md#
 ## Concept map and views
 
 1. Use checklist `concept_map` (project over profile) consistently. Follow sentences; for `none` answer 없음 with unit-specific negative evidence. Investigate nulls and correct conflicts per [settings](settings.md#concept-map).
-2. Follow scoped headings; shared behavior once in unprefixed sections, shared controls once in first view with per-view columns only for differences.
+2. Write each view under its own heading with the sections the checklist lists for it; shared behavior once in unprefixed sections, shared controls once in first view with per-view columns only for differences.
 
 ## Language notes
 

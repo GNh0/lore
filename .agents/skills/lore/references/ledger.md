@@ -13,7 +13,7 @@ Give each claim a unique ID, one-sentence claim, [kind](contract.md#confirmed-or
 
 | Case | Do | Not / exception | Checked by |
 |---|---|---|---|
-| `row_evidence` | Finding per row: `row` = matching column text without enclosing backticks or emphasis | First cell only for caption/heading-only matches | Guard |
+| `row_evidence` | Finding per row: `row` = the row's cell under the column headed by the `row_evidence` name, without backticks or emphasis | First cell only for caption/heading-only matches | Guard |
 | observed/inferred | Cite evidence; inferred needs `reason` (missing step) | Negative may omit evidence but cite search for credit | Guard |
 | Negative | `negative: true`, `searched` naming whole scope | Not assumed absence | Guard + agent |
 | unknown, needs_runtime or `also: "needs_runtime"` on observed/inferred | `open`: one sentence naming check, location and respondent/action | Else omit unless specifying a settling check for inference; any open counts | Guard + agent |
@@ -33,7 +33,7 @@ Use doc-type `needs`/`optional_needs` or tool/runtime/human. `ref` = exact scope
 
 ## Status
 
-Don't send status. With ledger, answered requires no open findings (even optional), all needs met by settled observations and an observation unless `requires_finding: false`. Negative counts as that observation with evidence and searched scope. Else partial if observed or inferred, unresolved otherwise. Inference alone neither meets needs nor blocks answered unless open.
+Don't send status. With ledger, answered requires no open finding, in an optional section too; every need covered by settled `observed` findings; one such finding unless `requires_finding: false`. Negative counts as that observation with evidence and searched scope. Else partial if observed or inferred, unresolved otherwise. Inference alone neither meets needs nor blocks answered unless open.
 All answered → 완료, all unresolved → 미완, mixed/partial → 부분, no ledger → 근거없음. Missing coverage (`ledger_status`, `section_issues`) can save; missing required ledger or malformed findings cannot. Never cut doubts or useful text for status.
 
 ## Columns
@@ -51,11 +51,11 @@ Send `ledger_patch` or `ledger`, never both.
 ## Reuse
 
 1. Supply current hashes and inputs to `docs_ledger_get`. With `sections`, patch only: no columns/links returned.
-2. When `reuse_checked`, keep `reusable: true` findings (pins may match outside scope). For false reread file/input evidence; null hashes, absent evidence and missing inputs cannot establish reuse. Keep tool/runtime/human-only claims unless touched.
+2. When `reuse_checked`, keep `reusable: true` findings. For false reread file/input evidence; null hashes, absent evidence and missing inputs cannot establish reuse. Keep tool/runtime/human-only claims unless touched.
 
 ## Answers from people
 
-For a settled answer switch to observed, remove open state and marker; cite human (ref 운영 담당자, where 2026-12-03 실행 시각 문의에 대한 답변) or runtime for run results. Apply substitution limits above. [Doc-only](change.md).
+For a settled answer switch to observed, remove open state and marker; cite human (ref 운영 담당자, where 2026-12-03 실행 시각 문의에 대한 답변) or runtime for run results. Add `satisfies` for each need of the section that the answer covers and no source can show (limits above). [Doc-only](change.md).
 
 ## Check and save
 

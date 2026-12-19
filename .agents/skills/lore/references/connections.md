@@ -25,8 +25,8 @@
 
 ## Names
 
-1. DB: settings spelling (`db/Orders`); for env use sample DB name. Generic `database`, `db`, variable or alias: file stem (`state.sqlite` → `db/state`), then project ID if absent or environment-only.
-2. Others: address setting/constant → client ID → counterpart noun. Skip generic connection/config/data/output. Dynamic: literal prefix (`ORDERS-` → orders). Never hostname. Drop trailing kind words yourself (`ApprovalClient` → `api/approval`, `IMAGE_ENDPOINT_URL` → `api/image`).
+1. DB: the database name as the settings spell it (`db/Orders`): the database the connection setting points at, never the setting's own name. A setting read from an environment variable takes the database name a sample settings file in the repository gives it; host and credentials never reach a doc. Only a generic name (`database`, `db`, an environment variable, a data source alias): the database file name without its extension (`state.sqlite` → `db/state`); a file name that names only an environment, or no file: the project ID.
+2. Others: address setting/constant → client ID → counterpart noun. Skip generic connection/config/data/output. Dynamic: literal prefix (`ORDERS-` → orders). Never hostname. Drop trailing kind words yourself (endpoint, service, gateway, client, url, directory, path, file, home: `ApprovalClient` → `api/approval`, `IMAGE_ENDPOINT_URL` → `api/image`).
 3. Expect kebab case outside DBs; DB preserves case/underscores, normalizes unsafe runs to hyphens, trims outer hyphens/underscores. Recognized extensions stripped: sqlite, sqlite3, db, json, yaml, yml, toml, ini.
 
 ## Users

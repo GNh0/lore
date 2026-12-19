@@ -14,14 +14,14 @@ Korean replies and maintainer docs. Support claims with a ledger.
 | Case | Do | Not / exception | Checked by |
 |---|---|---|---|
 | Source | Read locally; send only requested inputs, paths relative to root with `/` | No tree uploads or server-side source reads | Agent |
-| Sensitive data | Filter keys/columns/rows **before** display; cite credential settings by name | Never print or record addresses, secrets or tokens anywhere; a hidden secret value isn't a key | Agent |
-| Project DB | Read definitions, schema, code masters and aggregates only | No writes, execution or individual business records | Agent |
+| Sensitive data | Filter keys/columns/rows **before** display; cite credential settings by name | Never print or record addresses, secrets or tokens anywhere; a stored secret stays a secret value when hidden; never describe it as a setting name | Agent |
+| Project DB | Read definitions, schema, code masters and aggregates only | No writes, no running routines, no data rows | Agent |
 | No images | Leave template 번호 cells blank | Don't add number columns | Agent |
 
 ## Source
 
 1. Once per project/session call `docs_project_get` with source-root `.lore.json` contents as `marker`. Absent: call with `{}`, repeat with user's chosen `project` ID. Unresolved: show candidates and ask; for new registration or initial configuration use [settings](references/settings.md).
-2. For source targets read [analysis](references/analysis.md) before `docs_resolve_key`; reuse the same selector (never both). Else follow the special routes below. Other calls use `project.id` as `project`.
+2. For source targets read [analysis](references/analysis.md) before `docs_resolve_key`; reuse the same selector (never both). Else (overview, connection, common columns) skip `docs_resolve_key` and follow the routes below. Other calls use `project.id` as `project`.
 
 ## Pick the flow
 

@@ -19,7 +19,7 @@ Name the unread step. Use checklist markers at claim ends; see [findings](ledger
 | Only execution settles order, actual target, cache or browser behavior | needs_runtime (실행 확인 필요) | Run claims require runtime evidence | Agent |
 | Option/backend/command | Require shipped selection by entry, config or deployment | Test-only: no input, backend, connection user or remedy; 개발 참고 only to explain encountered branch | Agent |
 | Stored, compared or lookup value | Keep whole (`Shop.Payments.CardGateway, Shop.Payments`) | Don't shorten | Agent |
-| Limits | Count at comparison after increments | Increment then `tries >= 4`: four tries, three retries | Agent |
+| Limits | Count at comparison after increments; say which you count (tries or retries) | Increment then `tries >= 4`: four tries, three retries | Agent |
 
 ## Contract items
 
@@ -73,4 +73,4 @@ No inputs: 없음 instead of table.
 | Catch-all | One 그 밖의 예외 row with outcome | Group uncaught DB/framework failure, not per call | Agent |
 | Confirmation / empty success | 동작 / 결과 | Not errors | Agent |
 | Speculative failure / library default / run question | 개발 참고 inference / affected claim inference / runtime marker | No error row | Agent |
-| No errors raised or passed | One 없음 row with negative evidence | If profile requires empty table keep headers and evidence | Agent |
+| No errors raised or passed | One 없음 row with negative evidence | Keep the table headers the profile requires; the 없음 row is the table's only row | Agent |

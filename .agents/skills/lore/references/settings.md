@@ -6,9 +6,9 @@
 
 ## Project settings
 
-1. Before first doc choose `tree: "source"` for units named by container file/library (member may become `lib/member`); keep module default for package identity. Don't change later.
+1. Before first doc choose `tree: "source"` for units named by container file/library (member may become `lib/member`); keep the default where a package or module names the unit and the file does not. Don't change later.
 2. Module = feature/package folder code. Priority: longest registered path → rule → nearest naming manifest below root → `_` (기본).
-3. Full setup only, folder with `module_source: "none"` and no prior docs: set folder code on its first doc, then immediately register root-relative `module_path` with name. One path per code; never retrofit paths or conflate same-named folders. Re-resolve remaining files.
+3. Only in a [full-scope run](batch.md), for a folder whose `module_source` is `none` and that has no saved doc: set folder code on its first doc, then immediately register root-relative `module_path` with name. One path per code; never retrofit paths or conflate same-named folders. Re-resolve remaining files.
 4. After first component/routine save per code register `module` as `code=name` once. Names affect labels only. Small runs: names only; keep resolved codes.
 
 ## Concept map
@@ -30,4 +30,4 @@
   ] }
 ```
 
-2. Capture filename, parent or module as above. Root-relative `/`; required `{key}`, optional `{module}`, `*` and single-character `?` stay in segment; `**/` spans folders. `extension` filters, not strips: terminal `{key}` keeps suffix. Most literal same-type match wins; inspect candidates on ambiguity/no match.
+2. `{key}` is the file name when the file names the unit, the parent folder when every entry file has the same name; put `{module}` on the folder that groups one module's files (the three rules above, in that order). Root-relative `/`; required `{key}`, optional `{module}`, `*` and single-character `?` stay in segment; `**/` spans folders. `extension` filters, not strips: terminal `{key}` keeps suffix. Most literal same-type match wins; inspect candidates on ambiguity/no match.
