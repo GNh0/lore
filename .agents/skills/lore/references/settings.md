@@ -19,7 +19,7 @@
 
 ## Key rules
 
-1. Propose registration patterns instead of broad generic `**/{key}.*`. With approval replace `key_rules` in `.lore.json` or via `docs_project_set`. Marker rules override settings, which override profile rules. Use profile component or routine types only, never project, connection or columns.
+1. Propose registration patterns instead of broad generic `**/{key}.*` only when the current rules do not give every unit its own key; otherwise keep them. With approval replace `key_rules` in `.lore.json` or via `docs_project_set`. Marker rules override settings, which override profile rules. Use profile component or routine types only, never project, connection or columns.
 
 ```json
 { "project": "shop-web",

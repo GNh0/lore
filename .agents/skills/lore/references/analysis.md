@@ -43,8 +43,22 @@ If a schedule calls a route over the network, name the schedule as caller in the
 ## Key and member notation
 
 1. Decide [tree](settings.md#project-settings) before the first doc. Call `docs_resolve_key` with the body file, chosen type and path and content of every recognized manifest from root through the file's folder. Read and cite separate registration files too. For a fileless routine skip resolution and use type `routine`, routine name as key and module `_`.
-2. Pass the source identifier as `member` for file routines and multi-unit files (generic routines need `member` or `key`). Use the class or window name (`Panel`), `Class.method` for methods even in other syntax, a nested handler's own name and `name(type,type)` for overloads.
-3. For unnamed routes use method and path segments (`GET-orders-list`), for other anonymous or default exports the filename, for executables the declared name and for subcommands the handler identifier. Write the literal command or route in 개요, not as a routine key. For static HTML, root views without routers and state owners keep the file rule's result including any retained extension. Without a state rule use the exported identifier.
+2. Name the unit by its source shape and pass that name as `member`, also when the file holds only this unit. The file name alone names a unit only where the table says so. Under `generic` a `routine` has no file rule: pass `member` or `key` for every routine.
+
+| Source shape | `member` (or the key LORE returns) |
+|---|---|
+| Class or window that is itself the unit | The class identifier as the source spells it: `Panel` |
+| Method of a class, whatever the language's own syntax (`Type::method`, `(*T).Method`) | `Class.method`: `Type.method`, `T.Method` |
+| Function nested in another function and registered as a timer, callback or handler | Its own identifier, never `Class.method` |
+| Overload | `name(type,type)` |
+| Route handler without a name | Method and path segments: `GET-orders-list` |
+| Default export or unnamed function | The file name |
+| Executable that a manifest declares | The declared name |
+| Subcommand that a parser registers on a handler | The handler's identifier. Write the command as typed in 개요 |
+| Static HTML file, or root view mounted without a router | The file rule's result, with the extension when the rule keeps it (`api.html`) |
+| Store or state-holding function | The file name the key rule gives. Without a rule, the exported identifier |
+
+3. Write a literal command or route in 개요, never as a routine key.
 4. For `collisions: "not_checked"` repeat with all `collision_globs` matches as `paths`. On collision retry with distinct `member` or explicit `key` such as the full filename `api.html`. If unresolved show candidates and stop for that target.
 5. Keep returned type, key (including any container such as `lib/member`) and module in all later calls and [links](links.md#links), except for the [module exception](settings.md#project-settings). LORE converts runs outside letters, digits and `_.-` in `member` to hyphens and trims outer hyphens.
 
