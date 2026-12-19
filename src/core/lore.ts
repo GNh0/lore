@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { decodeImage, insertCapture, numberCapture, type AssetBatch, type AssetMeta, type AssetPut, type AssetWrite, type Capture, type CheckInput } from './capture.js';
 import { codeChanges, type CodesSnapshot } from './codes.js';
 import { contains, type Config, namedProject, projectConceptMap, projectTerms, projectModule, projectSettings, resolveProject, resolveSourceKey, type ResolveKeyInput } from './config.js';
-import type { DraftCache } from './drafts.js';
+import { editContent, type DraftCache } from './drafts.js';
 import { hash, missing, normalize, readJson, writeAtomic } from './files.js';
 import { containsSecret, guardCodes, guardConnection, guardLedger, guardParsedSave, guardSchema, guardSecrets, LedgerIssues, markers } from './guard.js';
 import { isOpen, ledgerReuse, ledgerScope, ledgerSectionAliases, patchLedger, state } from './ledger.js';
@@ -448,28 +448,33 @@ export class Lore {
 
   check(input: Extract<CheckInput, { project: string }>, drafts?: DraftCache) {
     if (input.draft && !drafts) throw new LoreError('[draft] 초안을 사용할 수 없습니다. content와 ledger를 다시 보내세요.');
-    const edited = input.draft ? drafts!.edit(input) : undefined;
-    if (!edited && input.ledger_patch) guardSecrets('', { ledger_patch: input.ledger_patch });
+    const cached = input.draft ? drafts!.get(input.draft, input) : undefined;
+    if (input.content !== undefined && input.ledger_patch) guardSecrets('', { ledger_patch: input.ledger_patch });
     const project = this.project(input.project);
-    const stored = input.content === undefined && !edited;
-    const doc = stored ? this.requireDoc(input) : this.find(edited ? { ...input, module: edited.resolvedModule } : input);
+    const fromStore = input.content === undefined && !cached;
+    const doc = fromStore ? this.requireDoc(input) : this.find(cached ? { ...input, module: cached.resolvedModule } : input);
+    const correction = fromStore && input.type && (input.edits || input.ledger_patch || input.ledger) ? doc : undefined;
+    const stored = fromStore && !correction;
     const bundle = getProfile(this.store, project.profile);
     const profile = stored && doc ? this.storedProfile(bundle.body, doc) : bundle.body;
     const { id, type } = docType(profile, doc?.type ?? input.type);
     const key = doc?.key ?? scopedDocKey(id, input.key);
-    const content = normalize(edited?.content ?? input.content ?? doc!.content);
+    const source = cached?.content ?? input.content ?? doc!.content;
+    const content = normalize(cached || correction ? editContent(source, input) : source);
     const parsed = parseMarkdown(content);
-    const captures = edited?.captures ?? input.captures;
-    const base = edited ? edited.ledger : input.ledger ?? (stored || input.ledger_patch ? doc?.ledger : undefined);
+    const captures = input.captures ?? cached?.captures;
+    const previous = cached ?? (fromStore || input.ledger_patch ? doc : undefined);
+    const base = input.ledger ?? previous?.ledger;
     const { quality, ledger } = checkContent(content, parsed, type, profile, key,
       doc ? this.store.listAssets(doc.id, doc.version) : [], captures, base, id, stored, input.key, input.ledger_patch);
     quality.rules.push(this.sharedSentences(project.id, parsed.lines, doc?.id, bundle.files));
     const draft = !stored && input.type && drafts ? drafts.keep({
       project: project.id, type: id, key: input.key, module: input.module, resolvedModule: doc?.module ?? input.module ?? '_',
-      content, captures, ledger: ledger ?? undefined,
+      content, captures, ledger,
     }) : undefined;
     return { project: project.id, key, type: id, module: doc?.module ?? input.module,
-      version: stored ? doc?.version : undefined, hash: edited ? hash(content) : stored ? doc?.hash : undefined,
+      version: fromStore ? doc?.version : undefined, hash: cached || correction ? hash(content) : stored ? doc?.hash : undefined,
+      ...(correction ? { base_hash: correction.hash } : {}),
       ...(draft ? { draft } : {}),
       profile: profile.id, profile_version: profile.version,
       completeness: stored ? doc?.completeness : undefined,
