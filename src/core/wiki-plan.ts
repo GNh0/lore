@@ -8,7 +8,7 @@ import { markdownLines, visibleHeadings } from './markdown.js';
 import { docKey, legacyDocAlias, LoreError, parse, sameId, scopedDocKey, segment } from './model.js';
 import { getProfile } from './profile.js';
 import { defaultDatabase, type SchemaTable } from './schema.js';
-import { agreedLabel, labelList, resolveWikiLinks, wikiMember } from './wiki-graph.js';
+import { addMember, append, agreedLabel, labelList, resolveWikiLinks, wikiMember } from './wiki-graph.js';
 import {
   anchorPart, asObject, authoredSection, columnId, commonColumnLabels, connectionSections, connectionsTitle, describe, docTableLabel,
   hasPage, historyRows, kindTitle, label, lines, link, mappingBlock, mappingSections, objectId, overviewModules,
@@ -28,8 +28,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
   const headsByProject = new Map<string, number[]>();
   for (const head of store.listDocs()) {
     const key = head.project.toLowerCase();
-    if (!headsByProject.has(key)) headsByProject.set(key, []);
-    headsByProject.get(key)!.push(head.id);
+    append(headsByProject, key, head.id);
   }
   for (const project of projects) {
     const folder = projectFolder(root, project.id);
@@ -79,8 +78,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       for (const [index, name] of [[aliases, connectionAlias(key)], [legacyAliases, legacyDocAlias('connection', key)]] as const) {
         if (!name) continue;
         const alias = name.toLowerCase();
-        if (!index.has(alias)) index.set(alias, new Set());
-        index.get(alias)!.add(item);
+        addMember(index, alias, item);
       }
       return item;
     };
@@ -123,8 +121,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     for (const db of connections.values()) {
       for (const schema of db.schema?.tables ?? []) {
         const name = schema.name.toLowerCase();
-        if (!tables.has(name)) tables.set(name, []);
-        tables.get(name)!.push({ db, schema });
+        append(tables, name, { db, schema });
       }
     }
     const findTable = (ref: string) => {
@@ -174,8 +171,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
         if (!databaseLabels.has(id)) databaseLabels.set(id, new Map());
         const labels = databaseLabels.get(id)!;
         const key = entry.column.toLowerCase();
-        if (!labels.has(key)) labels.set(key, []);
-        labels.get(key)!.push(entry.label);
+        append(labels, key, entry.label);
       }
     };
     for (const doc of docs) {
@@ -190,8 +186,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const parts = keyParts(doc.key).map(part => parse(segment, part));
       const screen = describe(doc, join(folder, module, ...parts), findTable, findColumn, ref => docKeys.get(ref.toLowerCase()));
       screens.push(screen);
-      if (!modules.has(module)) modules.set(module, []);
-      modules.get(module)!.push(screen);
+      append(modules, module, screen);
       for (const [id, object] of screen.objects) {
         if (!objects.has(id)) objects.set(id, objectPage(object));
         objects.get(id)!.uses.add(screen);
@@ -202,8 +197,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
         const table = objects.get(objectId(asObject(ref)))!;
         table.columns ??= new Map();
         const key = entry.column.toLowerCase();
-        if (!table.columns.has(key)) table.columns.set(key, []);
-        table.columns.get(key)!.push({ entry, screen });
+        append(table.columns, key, { entry, screen });
       }
     }
     const graph = resolveWikiLinks(docs.filter(doc => isScreen(doc) || role(doc) === 'routine' || role(doc) === 'connection'), name => {
@@ -260,11 +254,11 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     const describeColumn = (id: string) => columnLabels.get(id) ?? '';
     // Without a schema or database-level description, docs that name a table differently show their own name
     // next to their link, so the listed names on the page can be traced to the docs that use them.
-    const namedPerDoc = new Set(shared.filter(entry => entry.object.kind === 'table' && !entry.object.table.schema.description.trim()
+    const namedPerDoc = new Set(shared.filter(entry => !entry.object.table.schema.description.trim()
       && !databaseLabel(entry.object.table, tableLabelColumn)
       && agreedLabel([...entry.uses].map(item => docTableLabel(entry, item))) === undefined));
-    const tableDescriptions = new Map(shared.filter(entry => entry.object.kind === 'table')
-      .map(entry => [entry, tableDescription(entry, entry.object.kind === 'table' ? databaseLabel(entry.object.table, tableLabelColumn) : undefined)]));
+    const tableDescriptions = new Map(shared.map(entry =>
+      [entry, tableDescription(entry, databaseLabel(entry.object.table, tableLabelColumn))]));
     const settings = project.settings;
     const customer = typeof settings.customer === 'string' && settings.customer.trim() ? settings.customer.trim() : '';
     const wikiTitle = customer ? project.name + '_' + customer + '_Wiki' : project.name + '_Wiki';
@@ -308,8 +302,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     const connectionLinks = new Map<number, Set<Connection>>();
     const addConnectionUse = (item: Connection, owner: Screen) => {
       item.uses.add(owner);
-      if (!connectionLinks.has(owner.doc.id)) connectionLinks.set(owner.doc.id, new Set());
-      connectionLinks.get(owner.doc.id)!.add(item);
+      addMember(connectionLinks, owner.doc.id, item);
     };
     const operationRows = new Map<Connection, { operation: string; target: string; owner?: Screen; column?: string }[]>();
     const remoteProjects = new Map<Connection, Set<string>>();
@@ -343,24 +336,20 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
             }
           }
           if (other.kind === 'project' && headsByProject.has(other.name.toLowerCase())) {
-            if (!remoteProjects.has(item)) remoteProjects.set(item, new Set());
-            remoteProjects.get(item)!.add(other.name.toLowerCase());
+            addMember(remoteProjects, item, other.name.toLowerCase());
           }
           if (hash < 0 || hash === key.length - 1 || !['field', 'param', 'result', 'column'].includes(other.kind)) continue;
           const ref = other.kind === 'column' ? findColumn(other.name) : undefined;
           if (other.kind === 'column' && !ref) continue;
-          if (!operationRows.has(item)) operationRows.set(item, []);
-          operationRows.get(item)!.push({ operation: node.name.slice(hash + 1),
+          append(operationRows, item, { operation: node.name.slice(hash + 1),
             target: other.name, owner: callerDoc, column: ref && columnId(ref.table, ref.name) });
         }
       }
     }
-    const projectTables = new Map<Connection, ObjectPage[]>();
+    const projectTables = new Map<Connection, typeof shared>();
     for (const entry of shared) {
-      if (entry.object.kind !== 'table') continue;
       const { db } = entry.object.table;
-      if (!projectTables.has(db)) projectTables.set(db, []);
-      projectTables.get(db)!.push(entry);
+      append(projectTables, db, entry);
     }
     // Tables that docs name explicitly (ledger columns and column links) but no imported schema holds.
     const unavailable = parse(z.strictObject({ schema_unavailable: z.record(z.string(), z.string()).optional() }),
@@ -420,7 +409,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const users = connectionUses(item, dir);
       // A table page links its database as its parent; this list of children is navigation.
       const tableRows = (projectTables.get(item) ?? []).map(entry => {
-        const table = (entry.object as Extract<SharedObject, { kind: 'table' }>).table.schema;
+        const table = entry.object.table.schema;
         return '| ' + navLink(table.name, dir, entry.path) + ' | ' + label(tableDescriptions.get(entry) ?? '') + ' | ' + table.columns.length + ' |';
       });
       const commonDoc = schema && commonDocs.get(dbKey(item.name));
@@ -479,7 +468,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       for (const item of items) {
         const group = docGroup(item.doc.key);
         if (group === undefined) loose.push(item);
-        else groups.set(group, [...(groups.get(group) ?? []), item]);
+        else append(groups, group, item);
       }
       const docTable = (rows: Screen[], from: string) => ['| 문서 | 상태 | 확인 필요 | 설명 |', '| --- | --- | --- | --- |',
         ...docRows(rows.map(item => item.doc), from, true)];
@@ -500,8 +489,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     const callers = new Map<number, Set<DocRecord>>();
     for (const item of screens) {
       for (const other of owned.get(item.doc.id)!) {
-        if (!callers.has(other.id)) callers.set(other.id, new Set());
-        callers.get(other.id)!.add(item.doc);
+        addMember(callers, other.id, item.doc);
       }
     }
     for (const item of screens) {
@@ -538,10 +526,9 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       files.set(path, lines([...properties({ type: object.kind, key: object.name, project: project.id }, nodeSize.object), '',
         '# ' + label(kindTitle[object.kind] + ' · ' + object.name), '',
         // A table hangs under its database, and the docs that use it draw that relation from their own pages.
-        object.kind === 'table' ? navLink(project.name, dirname(path), home) + ' / ' + link(object.table.db.name, dirname(path), connectionFile(object.table.db))
-          : navLink(project.name, dirname(path), home), '',
+        navLink(project.name, dirname(path), home) + ' / ' + link(object.table.db.name, dirname(path), connectionFile(object.table.db)), '',
         ...(description ? [label(description), ''] : []),
-        ...(object.kind === 'table' ? tableSections(entry, object.table, dirname(path), describeColumn, graph, master, screenById, isScreen) : []),
+        ...tableSections(entry, object.table, dirname(path), describeColumn, graph, master, screenById, isScreen),
         '## 연결', '',
         // A doc that calls the table by another name than the page's description shows that name.
         ...[...uses].map(item => '- ' + screenLink(item, dirname(path))

@@ -20,7 +20,14 @@ const assetColumns = 'VIEW_NAME AS view, FILE_NAME AS filename, MIME AS mime, SH
 const currentAssets = `FROM DOC_ASSET WHERE DOC_ID = ? AND VERSION_NO <= ?
   GROUP BY VIEW_NAME HAVING VERSION_NO = MAX(VERSION_NO) ORDER BY VIEW_NAME`;
 
-const docColumns = `DOC_ID AS id, PROJECT_ID AS project, DOC_TYPE AS type, MODULE AS module,
+type ProjectRow = Omit<Project, 'settings'> & { settings: string };
+const projectSelect = 'SELECT PROJECT_ID AS id, DISPLAY_NAME AS name, PROFILE_ID AS profile, SETTINGS AS settings FROM PROJECT';
+const projectFromRow = (row: ProjectRow): Project => ({ ...row, settings: JSON.parse(row.settings) });
+const currentVersion = 'LEFT JOIN DOC_VERSION V ON V.DOC_ID = DOC.DOC_ID AND V.VERSION_NO = HEAD_VERSION';
+const missingDoc = (id: number) => new LoreError(`문서를 찾을 수 없습니다: ${id}`);
+const missingBody = ({ key, version }: Pick<DocHead, 'key' | 'version'>) =>
+  new Error('문서 본문이 저장소에 없습니다. 저장소를 확인하세요: ' + key + ' v' + version);
+const docColumns = `DOC.DOC_ID AS id, PROJECT_ID AS project, DOC_TYPE AS type, MODULE AS module,
   DOC_KEY AS key, TITLE AS title, HEAD_VERSION AS version, HEAD_HASH AS hash,
   COMPLETENESS AS completeness, OPEN_COUNT AS open_count, REVIEWED_BY AS reviewed_by, REVIEWED_AT AS reviewed_at`;
 const historyColumns = `H.HISTORY_ID AS history_id, H.HIST_NO AS hist_no, H.PROJECT_ID AS project,
@@ -55,22 +62,23 @@ export class SQLiteStore implements Store {
         const versions = this.all<{ VERSION: number }>('SELECT VERSION FROM SCHEMA_INFO');
         return versions.length === 1 ? versions[0].VERSION : undefined;
       };
-      if (readVersion() === 1) this.transaction(() => {
+      const version = readVersion();
+      if (version === 1) this.transaction(() => {
         if (readVersion() === 1) this.db.exec(assetsSql);
       });
       const hasAssets = () => this.one("SELECT NAME FROM SQLITE_SCHEMA WHERE TYPE = 'table' AND NAME = 'DOC_ASSET'");
-      if (readVersion() === 2) this.transaction(() => {
+      if (version !== 5 && readVersion() === 2) this.transaction(() => {
         if (readVersion() === 2 && hasAssets()) this.db.exec(snapshotsSql);
       });
       const hasSnapshots = () => this.one("SELECT NAME FROM SQLITE_SCHEMA WHERE TYPE = 'table' AND NAME = 'DB_SCHEMA_SNAPSHOT'");
-      if (readVersion() === 3) this.transaction(() => {
+      if (version !== 5 && readVersion() === 3) this.transaction(() => {
         if (readVersion() === 3 && hasAssets() && hasSnapshots()) this.db.exec(connectionsSql);
       });
       const hasCodes = () => this.one("SELECT NAME FROM SQLITE_SCHEMA WHERE TYPE = 'table' AND NAME = 'CODE_SNAPSHOT'");
-      if (readVersion() === 4) this.transaction(() => {
+      if (version !== 5 && readVersion() === 4) this.transaction(() => {
         if (readVersion() === 4 && hasAssets() && hasSnapshots() && hasCodes()) this.db.exec(historyModulesSql);
       });
-      if (readVersion() !== 5 || !hasAssets() || !hasSnapshots() || !hasCodes()) {
+      if ((version !== 5 && readVersion() !== 5) || !hasAssets() || !hasSnapshots() || !hasCodes()) {
         throw new LoreError('SQLite 저장소 스키마 버전이 올바르지 않습니다 (필요: 5). 저장소 버전을 확인하세요.');
       }
       // Some version 4 stores predate this optional library metadata column.
@@ -146,15 +154,12 @@ export class SQLiteStore implements Store {
   }
 
   listProjects(): Project[] {
-    return this.all<{ id: string; name: string; profile: string; settings: string }>(
-      'SELECT PROJECT_ID AS id, DISPLAY_NAME AS name, PROFILE_ID AS profile, SETTINGS AS settings FROM PROJECT ORDER BY PROJECT_ID')
-      .map(row => ({ ...row, settings: JSON.parse(row.settings) }));
+    return this.all<ProjectRow>(projectSelect + ' ORDER BY PROJECT_ID').map(projectFromRow);
   }
 
   getProject(id: string): Project | undefined {
-    const row = this.one<{ id: string; name: string; profile: string; settings: string }>(
-      'SELECT PROJECT_ID AS id, DISPLAY_NAME AS name, PROFILE_ID AS profile, SETTINGS AS settings FROM PROJECT WHERE PROJECT_ID = ?', id);
-    return row && { ...row, settings: JSON.parse(row.settings) };
+    const row = this.one<ProjectRow>(projectSelect + ' WHERE PROJECT_ID = ?', id);
+    return row && projectFromRow(row);
   }
 
   addProject(project: Project) {
@@ -196,17 +201,37 @@ export class SQLiteStore implements Store {
       .map(({ scope_files, ...doc }) => scope_files ? { ...doc, scope_files: JSON.parse(scope_files) } : doc);
   }
 
+  readHead(id: number) {
+    const row = this.one<Pick<DocHead, 'version' | 'hash' | 'key'> & { body: number | null }>(
+      `SELECT HEAD_VERSION AS version, HEAD_HASH AS hash, DOC_KEY AS key, V.VERSION_NO AS body
+       FROM DOC ${currentVersion} WHERE DOC.DOC_ID = ?`, id);
+    if (!row) throw missingDoc(id);
+    if (row.body === null) throw missingBody(row);
+    return { version: row.version, hash: row.hash };
+  }
+
+  readBodies(ids: number[]) {
+    return this.all<{ id: number; key: string; version: number; content: string | null }>(
+      `SELECT requested.value AS id, DOC_KEY AS key, HEAD_VERSION AS version, V.CONTENT AS content
+       FROM json_each(?) requested LEFT JOIN DOC ON DOC.DOC_ID = requested.value ${currentVersion}
+       ORDER BY requested.key`, JSON.stringify(ids)).map(row => {
+      if (row.key === null) throw missingDoc(row.id);
+      if (row.content === null) throw missingBody(row);
+      return row.content;
+    });
+  }
+
   getDocument(id: number): DocRecord {
-    const head = this.one<DocHead>(`SELECT ${docColumns} FROM DOC WHERE DOC_ID = ?`, id);
-    if (!head) throw new LoreError(`문서를 찾을 수 없습니다: ${id}`);
-    const version = this.one<Pick<DocRecord, 'content' | 'history_id' | 'profile_version' | 'created_at' | 'worker'>>(
-      `SELECT CONTENT AS content, HISTORY_ID AS history_id, PROFILE_VERSION AS profile_version, CREATED_AT AS created_at,
-        WORKER AS worker FROM DOC_VERSION WHERE DOC_ID = ? AND VERSION_NO = ?`, id, head.version);
-    if (!version) throw new Error('문서 본문이 저장소에 없습니다. 저장소를 확인하세요: ' + head.key + ' v' + head.version);
-    const ledger = this.one<{ LEDGER: string }>('SELECT LEDGER FROM DOC_LEDGER WHERE DOC_ID = ? AND VERSION_NO = ?', id, head.version);
+    const row = this.one<Omit<DocRecord, 'ledger' | 'sections'> & { ledger: string | null }>(
+      `SELECT ${docColumns}, V.CONTENT AS content, V.HISTORY_ID AS history_id, V.PROFILE_VERSION AS profile_version,
+        V.CREATED_AT AS created_at, V.WORKER AS worker, L.LEDGER AS ledger
+       FROM DOC ${currentVersion} LEFT JOIN DOC_LEDGER L ON L.DOC_ID = DOC.DOC_ID AND L.VERSION_NO = HEAD_VERSION
+       WHERE DOC.DOC_ID = ?`, id);
+    if (!row) throw missingDoc(id);
+    if (row.content === null) throw missingBody(row);
     const sections = this.all<SectionState>(`SELECT SECTION AS section, STATUS AS status, OPEN_COUNT AS open_count
-      FROM DOC_SECTION_STATUS WHERE DOC_ID = ? AND VERSION_NO = ? ORDER BY ROWID`, id, head.version);
-    return { ...head, ...version, ledger: ledger ? withoutChecklist(JSON.parse(ledger.LEDGER)) as Ledger : null, sections };
+      FROM DOC_SECTION_STATUS WHERE DOC_ID = ? AND VERSION_NO = ? ORDER BY ROWID`, id, row.version);
+    return { ...row, ledger: row.ledger ? withoutChecklist(JSON.parse(row.ledger)) as Ledger : null, sections };
   }
 
   writeDocument(doc: DocumentWrite): number {
@@ -232,15 +257,13 @@ export class SQLiteStore implements Store {
       this.run('INSERT INTO DOC_LEDGER (DOC_ID, VERSION_NO, LEDGER, FINDING_COUNT) VALUES (?, ?, ?, ?)',
         id, doc.version, JSON.stringify(doc.ledger), doc.ledger.findings.length);
     }
-    for (const section of doc.sections) {
-      this.run('INSERT INTO DOC_SECTION_STATUS (DOC_ID, VERSION_NO, SECTION, STATUS, OPEN_COUNT) VALUES (?, ?, ?, ?, ?)',
-        id, doc.version, section.section, section.status, section.open_count);
-    }
+    const status = this.db.prepare('INSERT INTO DOC_SECTION_STATUS (DOC_ID, VERSION_NO, SECTION, STATUS, OPEN_COUNT) VALUES (?, ?, ?, ?, ?)');
+    for (const section of doc.sections) status.run(id, doc.version, section.section, section.status, section.open_count);
     this.run('DELETE FROM DOC_EVIDENCE_REF WHERE DOC_ID = ?', id);
-    for (const item of [...(doc.ledger?.findings ?? []), ...(doc.ledger?.columns ?? []), ...(doc.ledger?.links ?? [])]) {
-      for (const evidence of item.evidence) {
-        this.run('INSERT OR IGNORE INTO DOC_EVIDENCE_REF (DOC_ID, REF_NAME, REF_KIND) VALUES (?, ?, ?)',
-          id, evidence.ref, evidence.type);
+    if (doc.ledger) {
+      const ref = this.db.prepare('INSERT OR IGNORE INTO DOC_EVIDENCE_REF (DOC_ID, REF_NAME, REF_KIND) VALUES (?, ?, ?)');
+      for (const group of [doc.ledger.findings, doc.ledger.columns, doc.ledger.links]) {
+        for (const item of group ?? []) for (const evidence of item.evidence) ref.run(id, evidence.ref, evidence.type);
       }
     }
     return id;
@@ -312,9 +335,10 @@ export class SQLiteStore implements Store {
     row.project, histNo, row.worker, row.requester ?? null, row.worked_at ?? row.recorded_at, row.kind, row.what, row.why,
     row.before ?? null, row.after ?? null, JSON.stringify(row.files), row.corrects_history_id ?? null,
     row.recorded_at, row.fingerprint).lastInsertRowid);
-    row.targets.forEach((target, index) => this.run(
-      'INSERT INTO HISTORY_TARGET (HISTORY_ID, SEQ, TARGET_TYPE, TARGET_KEY, TARGET_PART, DOC_ID, TARGET_MODULE) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      id, index + 1, target.type, target.key, target.part ?? null, target.doc_id ?? null, target.module ?? null));
+    const target = this.db.prepare(
+      'INSERT INTO HISTORY_TARGET (HISTORY_ID, SEQ, TARGET_TYPE, TARGET_KEY, TARGET_PART, DOC_ID, TARGET_MODULE) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    row.targets.forEach((item, index) => target.run(
+      id, index + 1, item.type, item.key, item.part ?? null, item.doc_id ?? null, item.module ?? null));
     return this.getHistory(row.project, id)!;
   }
 

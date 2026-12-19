@@ -23,10 +23,16 @@ export function listDocs(store: Store, { hashes, missing, ...filters }: z.infer<
   const unhashed = new Set<string>();
   const isStale = (scope: { path: string; hash: string }[] | undefined) => {
     if (!checking || !scope?.length) return null;
-    const unknown = scope.map(file => normPath(file.path)).filter(path => !files.has(path) && !gone.has(path));
-    for (const path of unknown) unhashed.add(path);
-    if (scope.some(file => gone.has(normPath(file.path)) || (files.has(normPath(file.path)) && files.get(normPath(file.path)) !== file.hash))) return true;
-    return unknown.length ? null : false;
+    let stale: boolean | null = false;
+    for (const file of scope) {
+      const path = normPath(file.path);
+      if (gone.has(path) || (files.has(path) && files.get(path) !== file.hash)) stale = true;
+      else if (!files.has(path)) {
+        unhashed.add(path);
+        if (!stale) stale = null;
+      }
+    }
+    return stale;
   };
   const docs = rows.map(({ scope_files, ...doc }) => ({
     ...doc, ...(checking ? { stale: isStale(scope_files) } : {}),

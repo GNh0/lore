@@ -10,7 +10,7 @@ const markerLike = /[(（]\s*(?:추정|추측|짐작|(?:실행\s*)?확인(?:\s*(
 const allowedMarkers = new Set<string>([...Object.values(markers), '(실행 확인)']);
 const quotes = /"[^"\n]+"|(?<![\p{L}\p{N}])'[^'\n]+'|“[^”\n]+”|‘[^’\n]+’|「[^」\n]+」|『[^』\n]+』/gu;
 const warningRules = new Set(['section_intro', 'paragraph_sentences', 'bullet_sentences', 'cell_sentences',
-  'view_content', 'meta_sentence', 'code_condition', 'repeated_action', 'shared_sentences']);
+  'view_content', 'meta_sentence', 'code_condition', 'repeated_action']);
 // A situation written as code instead of what the person meets: a comparison between code tokens
 // (`rows = 0`, `a <> b`, `a == b`, `a != b`) or an `identifier.event` or `identifier.method(` call.
 const codeToken = '`?[A-Za-z_$@][\\w$@]*(?:\\.[A-Za-z_$][\\w$]*)*`?';
@@ -67,7 +67,11 @@ function localAnchors(headings: DocLayout['headings'], lines: string[]) {
 
 export function evaluateDoc(content: string, type: DocType, options: Profile['quality'], key: string, assets: AssetMeta[],
   pending: Set<string> = new Set(), aliases = false, keyAlias = key) {
-  const parsed = parseMarkdown(content);
+  return evaluateParsedDoc(parseMarkdown(content), content, type, options, key, assets, pending, aliases, keyAlias);
+}
+
+export function evaluateParsedDoc(parsed: ReturnType<typeof parseMarkdown>, content: string, type: DocType,
+  options: Profile['quality'], key: string, assets: AssetMeta[], pending = new Set<string>(), aliases = false, keyAlias = key) {
   const lines = parsed.lines;
   const layout = docViews(lines, type, false, false, aliases);
   const limits = qualityThresholds(options);
@@ -194,7 +198,8 @@ export function evaluateDoc(content: string, type: DocType, options: Profile['qu
       }
       if (row && row.action >= 0 && (cells[row.action] ?? '').trim()) {
         const key = row.table + '\u0000' + cells[row.action].trim();
-        actionRows.set(key, [...(actionRows.get(key) ?? []), { section, line: index + 1 }]);
+        if (!actionRows.has(key)) actionRows.set(key, []);
+        actionRows.get(key)!.push({ section, line: index + 1 });
       }
       for (const cell of cells) {
         block = { kind: 'cell_sentences', start: index, text: cell };
