@@ -29,6 +29,32 @@ const componentDoc = (title: string, intro: string, action: string) =>
   + '\n\n## 결과\n\n처리한 값을 반환합니다.\n\n## 제한 및 오류\n\n별도 제한을 두지 않습니다.\n'
   + '\n| 상황 | 결과 |\n| --- | --- |\n\n## 변경 이력\n\n없습니다.\n';
 
+test('위키 사용처: 같은 작업에 명시한 단위와 그 멤버는 단위 한 건으로 표시', () => {
+  using temp = testTempDir(join(tmpdir(), 'lore-wiki-users-'));
+  const root = join(temp.path, 'wiki');
+  withStore(() => new SQLiteStore(temp.path), store => {
+    store.addProject({ id: project, name: '주문', profile: 'generic', settings: {} });
+    const lore = new Lore(store, temp.path, { store: 'sqlite' });
+    const key = 'db/Orders';
+    const operation = node('operation', key + '#read');
+    const links = ['OrderForm.qty', 'ReadOrder/id', 'OrderForm', 'ReadOrder', 'Panel.Status']
+      .map(name => edge(node('param', name), operation));
+    lore.save({ project, key, type: 'connection', initial: true, ledger: { ...empty, links },
+      content: lore.checklist(project, 'connection', key).template!.replace('{key}', key).replace('{name}', '주문 연결') });
+    lore.save({ project, key: 'OrderForm', type: 'component', initial: true, ledger: empty,
+      content: componentDoc('OrderForm 주문', '주문을 읽습니다.', '주문 번호를 확인합니다.') });
+    exportWiki(store, root, project);
+  });
+  const page = readFileSync(join(root, project, '_objects/connections/db/Orders/db-Orders.md'), 'utf8');
+  const users = page.split('## 사용처')[1].split('## 변경 이력')[0];
+  assert.equal(users.match(/^- /gmu)?.length, 3);
+  assert.match(users, /OrderForm\/OrderForm\.md/u);
+  assert.match(users, /^- ReadOrder$/mu);
+  assert.match(users, /^- Panel\.Status$/mu);
+  assert.doesNotMatch(users, /OrderForm\.qty|ReadOrder\/id/u);
+  assert.match(page, /^\| read \| .*OrderForm\.qty.*ReadOrder\/id/mu);
+});
+
 test('위키 사용처: 작업 링크를 건 소유자만 표시하고 문서 없는 점 이름을 보존', () => {
   using temp = testTempDir(join(tmpdir(), 'lore-wiki-operation-owner-'));
   const root = join(temp.path, 'wiki');

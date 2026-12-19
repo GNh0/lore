@@ -56,10 +56,15 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
     const docs = (headsByProject.get(project.id.toLowerCase()) ?? []).map(id => store.getDocument(id));
     const docKeys = new Map<string, DocRecord | undefined>();
     const memberKeys = new Map<string, DocRecord | undefined>();
+    const groupFolders = new Set<string>();
     for (const doc of docs) {
       const key = doc.key.toLowerCase();
       docKeys.set(key, docKeys.has(key) ? undefined : doc);
-      if (isScreen(doc) || isRoutine(doc)) memberKeys.set(key, memberKeys.has(key) ? undefined : doc);
+      if (isScreen(doc) || isRoutine(doc)) {
+        memberKeys.set(key, memberKeys.has(key) ? undefined : doc);
+        const group = docGroup(doc.key);
+        if (group) groupFolders.add(join(doc.module, group).toLowerCase());
+      }
     }
     const databases = store.schemaDatabases(project.id);
     const defaultDb = defaultDatabase(project.id, databases);
@@ -185,6 +190,8 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       if (role(doc) === 'connection' || role(doc) === 'columns') continue;
       const module = wikiModuleCode(doc.module);
       const parts = keyParts(doc.key).map(part => parse(segment, part));
+      // keyParts escapes leading tildes, reserving this sibling for a doc named like a library.
+      if (parts.length === 1 && groupFolders.has(join(module, parts[0]).toLowerCase())) parts[0] = '~doc-' + parts[0];
       const screen = describe(doc, join(folder, module, ...parts), findTable, findColumn, ref => docKeys.get(ref.toLowerCase()));
       screens.push(screen);
       append(modules, module, screen);
@@ -320,6 +327,13 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
       const owner = screenById.get(doc.id);
       const ownConnection = role(doc) === 'connection' ? connectionFor(doc.key) : undefined;
       if (!ownConnection && !(owner && (isScreen(doc) || role(doc) === 'routine'))) continue;
+      const named = new Map<string, Set<string>>();
+      if (ownConnection) for (const { from, to } of doc.ledger?.links ?? []) {
+        const [operation, caller] = from.kind === 'operation' ? [from, to] : [to, from];
+        if (operation.kind === 'operation' && caller.kind === 'param') {
+          addMember(named, operation.name.toLowerCase(), caller.name.toLowerCase());
+        }
+      }
       for (const edge of doc.ledger?.links ?? []) {
         for (const [node, other] of [[edge.from, edge.to], [edge.to, edge.from]] as const) {
           if (node.kind !== 'operation') continue;
@@ -332,7 +346,7 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
           if (owner) addConnectionUse(item, owner, operation);
           let callerDoc = owner;
           // On a unit page the ledger belongs to the unit performing the operation, not the value it carries.
-          // A connection's own ledger can also name an owner explicitly. Do not split a name with no page.
+          // Keep unresolved names whole unless the same operation also names the owning unit.
           if (ownConnection === item && (other.kind === 'param' || other.kind === 'field')) {
             const caller = wikiMember(other, memberKeys, true)?.[0] ?? other.name;
             const callerKey = caller.toLowerCase();
@@ -342,8 +356,12 @@ export function* planWiki(store: Store, root: string, projectId?: string) {
               addConnectionUse(item, memberDoc, operation);
               callerDoc = memberDoc;
             } else if (other.kind === 'param' && !memberKeys.has(callerKey)) {
-              if (!callerNames.has(item)) callerNames.set(item, new Map());
-              if (!callerNames.get(item)!.has(callerKey)) callerNames.get(item)!.set(callerKey, caller);
+              const names = named.get(key.toLowerCase());
+              const member = [...callerKey.matchAll(/[./]/gu)].some(match => names?.has(callerKey.slice(0, match.index)));
+              if (!member) {
+                if (!callerNames.has(item)) callerNames.set(item, new Map());
+                if (!callerNames.get(item)!.has(callerKey)) callerNames.get(item)!.set(callerKey, caller);
+              }
             }
           }
           if (other.kind === 'project' && headsByProject.has(other.name.toLowerCase())) {

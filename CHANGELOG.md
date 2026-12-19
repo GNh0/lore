@@ -16,6 +16,17 @@ versions refer to the package, not the internal development milestones.
 
 - `docs_check` returns failed rules and a `passed` count by default. Use `verbose: true` for all rules.
 
+### Fixed
+
+- `docs_history_list` and `lore history` can filter by module before applying the limit, keeping same-named targets apart.
+- Wiki docs no longer overwrite a library page of the same name in the same module.
+- Captures accept two-part doc keys and link to the image beside the doc in both copies and wiki exports.
+- `docs_list` reports stale evidence retained after a partial ledger update even when the file's scope hash is current.
+- Sentence warnings no longer count a dot immediately followed by a letter or digit as a sentence end.
+- View checklists follow template heading order and include the requested shared toolbar in the first view.
+- Wiki connection users list a unit once when both the unit and its members link to the same operation.
+- Wiki doc summaries show inferred findings separately from open findings, even on complete docs.
+
 ## [0.4.1] - 2026-12-17
 
 ### Fixed

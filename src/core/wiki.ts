@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, readFileSync, rmdirSync, unlinkSync } from 'node:
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { hash, missing, readJson, writeAtomic } from './files.js';
-import { LoreError, parse, sameId, segment, sha256 } from './model.js';
+import { docKey, LoreError, parse, sameId, segment, sha256 } from './model.js';
 import { planWiki, projectFolder } from './wiki-plan.js';
 import { link, navPage, projectHomeFile } from './wiki-render.js';
 import type { Store } from '../store/store.js';
@@ -71,7 +71,7 @@ export function exportWiki(store: Store, root: string, projectId?: string, rawRo
     for (const { doc, folder: dir } of assets) {
       for (const asset of store.readAssets(doc.id, doc.version)) {
         if (hash(asset.content) !== asset.sha256) throw new LoreError('위키 이미지가 저장된 해시와 다릅니다: ' + doc.key);
-        const path = join(dir, parse(segment, doc.key) + '.assets', parse(segment, asset.filename));
+        const path = join(dir, parse(docKey, doc.key).split('/').at(-1)! + '.assets', parse(segment, asset.filename));
         write(path, asset.content, asset.sha256);
         if (hash(readFileSync(path)) !== asset.sha256) throw new LoreError('위키 이미지 사본의 해시가 다릅니다: ' + path);
       }

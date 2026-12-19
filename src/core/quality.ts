@@ -32,8 +32,7 @@ function sentences(text: string) {
     .replace(/\[([^\]]+)\]\([^\s)]+\)/gu, '$1')
     .replace(quotes, () => '\x04' + quoted++ + '\x05')
     .replace(/https?:\/\/[^\s)>]+/gu, url => url.replace(/\.(?!$)/gu, '\u0003'))
-    .replace(/(?<![\p{L}\p{N}])\.(?=NET\b|\d)/giu, '\u0003')
-    .replace(/(?<=[\p{L}\p{N}])\.(?=[\p{L}\p{N}])/gu, '\u0003');
+    .replace(/\.(?=[\p{L}\p{N}])/gu, '\u0003');
   return (clean.match(/[^.!?。！？…]+(?:[.!?。！？…]+|$)/gu) ?? [])
     .filter(sentence => /[\p{L}\p{N}]/u.test(sentence)).map(part => ({ prose: part.trim() }));
 }

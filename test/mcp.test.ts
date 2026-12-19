@@ -740,6 +740,82 @@ test('MCP stdio: 프로젝트 키 규칙과 경로 모듈로 파일 멤버의 �
   assert.match((await call('docs_checklist', { project, type: 'component', view_names: ['입력'] })).error, /뷰를 지원하지 않습니다/u);
 }));
 
+test('이력 조회: 모듈을 지정하면 같은 키의 이력을 건수 제한 전에 구분', () => withMcp(async (call, cwd, env) => {
+  const target = { project, target: 'Lib/OrderForm', type: 'component' };
+  for (const module of ['Sales', 'Shipping']) {
+    const row = await call('docs_history_add', { project, kind: '수정', what: '조회 변경', why: '범위 변경',
+      targets: [{ type: target.type, key: target.target, module }] });
+    assert.equal(row.targets[0].module, module);
+  }
+  const all = await call('docs_history_list', target);
+  assert.equal(all.history.length, 2);
+  const result = await call('docs_history_list', { ...target, module: 'sales', limit: 1 });
+  assert.deepEqual(result, { project, history: [all.history[1]], truncated: false });
+  assert.match((await call('docs_history_list', { ...target, module: '../Sales' })).error, /module/u);
+  const cli = spawnSync(process.execPath, [bin, 'history', '--target', target.target, '--module', 'Sales', '--limit', '1'],
+    { cwd, env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.deepEqual(JSON.parse(cli.stdout), result);
+}));
+
+test('캡처: 두 부분 키의 검사·등록·재저장과 일반 사본 및 위키 이미지 링크', () => withMcp(async (call, cwd, env) => {
+  const loc = { project, type: 'component', key: 'Lib/OrderForm', module: 'Sales' };
+  const content = summary.replace('OrderForm', loc.key);
+  const capture = { format: 'lore-capture/1', doc_key: loc.key, view: 'main', image: 'order.svg', size: [2, 2], regions: [] };
+  const check = await call('docs_check', { ...loc, content, captures: [capture], ledger: { scope: {}, findings: [] } });
+  assert.equal(check.ok, true, check.error);
+  assert.match((await call('docs_check', { ...loc, content, captures: [{ ...capture, doc_key: '../OrderForm' }] })).error, /doc_key/u);
+  const saved = await call('docs_save', { ...loc, initial: true, draft: check.draft });
+  const put = await call('docs_asset_put', { ...loc, base_hash: saved.hash, view: capture.view, capture, image: Buffer.from(svg).toString('base64') });
+  assert.equal(put.version, 2, put.error);
+  const doc = await call('docs_get', loc);
+  const updated = await call('docs_save', { ...loc, content: doc.content.replace('입력한다.', '입력합니다.'), base_hash: doc.hash });
+  assert.equal(updated.version, 3, updated.error);
+  const exported = await call('docs_export', { project });
+  assert.equal(exported.wiki.status, '완료', exported.wiki.error);
+  assert.equal(exported.copies[0].status, '완료');
+  const link = 'OrderForm.assets/' + put.asset.filename;
+  for (const dir of [join(env.LORE_HOME, 'export', project, loc.module, 'Lib~'),
+    join(env.LORE_HOME, 'wiki', project, loc.module, 'Lib', 'OrderForm')]) {
+    assert.ok(readFileSync(join(dir, 'OrderForm.md'), 'utf8').includes('](' + link + ')'));
+    assert.equal(readFileSync(join(dir, link), 'utf8'), svg);
+  }
+}));
+
+test('문서 목록: 부분 갱신 뒤 이전 근거 해시가 남으면 stale', () => withMcp(async call => {
+  const loc = { project, type: 'component', key: 'OrderForm' };
+  const path = 'orders/form.ts';
+  const hashes = [{ path, hash: hash('new') }];
+  const finding = { id: 'A', section: '개요', kind: 'observed', claim: '주문 입력',
+    evidence: [{ type: 'tool', ref: 'orders\\form.ts', where: 'order' }] };
+  const saved = await call('docs_save', { ...loc, initial: true, content: summary,
+    ledger: { scope: { files: [{ path, hash: hash('old') }] }, findings: [finding] } });
+  const updated = await call('docs_save', { ...loc, content: summary, base_hash: saved.hash,
+    ledger_patch: { sections: ['동작'], scope: { files: hashes }, findings: [{ ...finding, id: 'B', section: '동작' }] } });
+  assert.equal(updated.version, 2, updated.error);
+  const { ledger } = await call('docs_ledger_get', { ...loc, hashes });
+  assert.deepEqual(ledger.findings.map((row: { reusable: boolean }) => row.reusable), [false, true]);
+  assert.equal((await call('docs_list', { project, hashes })).docs[0].stale, true);
+}));
+
+test('뷰 체크리스트: 첫 뷰의 공통 도구 모음을 포함해 양식 제목과 섹션 순서가 일치', () => withMcp(async call => {
+  const loc = { project, type: 'component', key: 'OrderForm' };
+  const args = { ...loc, view_names: ['주문', '배송'], common_toolbar: true };
+  const plan = await call('docs_checklist', args);
+  const ids = plan.sections.map(({ id }: { id: string }) => id);
+  assert.ok(ids.includes('주문 뷰 / 공통 도구 모음'));
+  let view = '';
+  const headings = [];
+  for (const [, level, title] of plan.template.matchAll(/^(#{2,3}) (.+)$/gmu)) {
+    if (level === '###') headings.push(view + ' / ' + title);
+    else if (title.endsWith(' 뷰')) view = title;
+    else headings.push(title);
+  }
+  assert.deepEqual(headings, ids);
+  assert.equal((await call('docs_check', { ...loc, content: plan.template.replace('{key}', loc.key) })).ok, true);
+  assert.doesNotMatch((await call('docs_checklist', { ...args, common_toolbar: false })).template, /공통 도구 모음/u);
+}));
+
 test('MCP docs_check: 번호 없는 도구 모음은 캡처가 없을 때만 허용', { timeout: 20_000 }, () =>
   withMcp(async call => {
     const key = { project, type: 'component', key: 'OrderForm' };

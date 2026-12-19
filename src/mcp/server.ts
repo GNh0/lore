@@ -96,9 +96,9 @@ function toolsFor(home: string) {
     assetListSchema, (lore, arg) => lore.assetList(arg));
   stored('docs_history_add', 'Record real component changes, not first docs, doc fixes or captures.',
     historySchema, (lore, arg) => lore.addHistory(arg));
-  stored('docs_history_list', 'List history newest first by target or type; limit adds truncated.',
-    z.strictObject({ project: segment, target: docKey.optional(), type: segment.optional(), limit: historyLimit.optional() }),
-    (lore, arg) => lore.history(arg.project, arg.target, arg.type, arg.limit));
+  stored('docs_history_list', 'List history newest first by target, type or module; limit adds truncated.',
+    z.strictObject({ project: segment, target: docKey.optional(), type: segment.optional(), module: segment.optional(), limit: historyLimit.optional() }),
+    (lore, arg) => lore.history(arg.project, arg.target, arg.type, arg.limit, arg.module));
   stored('docs_libs_put', 'Save a library snapshot from all project paths and texts matching profile dependency_files; return summary and paths read.',
     libraryPutSchema, (lore, arg) => lore.scanLibraries(arg.project, suppliedManifests(arg.manifests)));
   // Project setup an agent on another machine cannot do with the CLI.

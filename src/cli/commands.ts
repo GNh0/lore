@@ -183,11 +183,11 @@ export async function execute(command: string, rest: string[], projectSetUsage: 
       syntax(0, 0, ['project', 'type', 'status', 'ref']);
       return json(run(lore => listDocs(lore.store, parse(docListSchema, { ...values, project: projectId(lore) }))));
     case 'history':
-      syntax(0, 0, ['project', 'target', 'type', 'limit']);
+      syntax(0, 0, ['project', 'target', 'type', 'module', 'limit']);
       return json(run(lore => lore.history(projectId(lore),
         values.target === undefined ? undefined : parse(docKey, values.target),
         optionalSegment(values.type),
-        values.limit === undefined ? undefined : parse(historyLimit, Number(values.limit)))));
+        values.limit === undefined ? undefined : parse(historyLimit, Number(values.limit)), optionalSegment(values.module))));
     case 'pending': {
       syntax(1, 2);
       if (positionals[0] === 'list' && positionals.length === 1) return json(listPending(home));

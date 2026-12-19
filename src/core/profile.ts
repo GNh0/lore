@@ -2,6 +2,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalize, readJson } from './files.js';
+import { numberedColumns } from './markdown.js';
 import { LoreError, parse, profileSchema, sameId, segment, type DocType, type ProfileBundle } from './model.js';
 
 // Keys 0.3 profiles could carry that nothing ever read. Dropped on load so older profile folders still load.
@@ -101,11 +102,15 @@ export function docTemplate(bundle: ProfileBundle, type: DocType, viewTitles: st
   const single = bundle.files[`templates/${type.template}`];
   if (!viewTitles.length || !type.view_template) return single;
   const template = normalize(bundle.files[`templates/${type.view_template}`]);
-  return template.replace(/<!-- lore:views -->\n([\s\S]+?)\n<!-- \/lore:views -->/u, (_, block: string) =>
-    viewTitles.map((title, index) => block.replace('{view_heading}', () => title)
+  return template.replace(/<!-- lore:views -->\n([\s\S]+?)\n<!-- \/lore:views -->/u, (_, block: string) => {
+    // Stored profiles may have a view block without a shared toolbar slot.
+    const fallback = toolbar && !block.includes('<!-- lore:toolbar -->') && !/^### 공통 도구 모음$/mu.test(block)
+      ? '\n\n### 공통 도구 모음\n\n| ' + numberedColumns.join(' | ') + ' |\n| --- | --- | --- | --- |' : '';
+    return viewTitles.map((title, index) => block.replace('{view_heading}', () => title + (index === 0 ? fallback : ''))
       .replace(/<!-- lore:toolbar -->\n([\s\S]+?)\n<!-- \/lore:toolbar -->\n*/u, (_match, common: string) =>
         toolbar && index === 0 ? common + '\n\n' : '')
-      .trimEnd()).join('\n\n'));
+      .trimEnd()).join('\n\n');
+  });
 }
 
 type KeyRules = ProfileBundle['body']['key_rules'];
