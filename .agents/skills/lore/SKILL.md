@@ -2,7 +2,7 @@
 name: lore
 description: Use for LORE project registration, single or bulk operating docs and updates, overviews, captures, wiki exports or history, and before changing components of registered projects. Exclude LORE development and non-recording answers.
 metadata:
-  version: 4.0.1
+  version: 4.0.2
 ---
 
 # LORE

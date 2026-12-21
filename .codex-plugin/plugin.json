@@ -1,6 +1,6 @@
 {
   "name": "lore",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Operating docs, change history, and evidence ledgers for maintainers.",
   "skills": "./.agents/skills/lore",
   "mcpServers": "./.mcp.json",

@@ -3,6 +3,12 @@
 Notable changes to LORE are documented here. The format follows Keep a Changelog;
 versions refer to the package, not the internal development milestones.
 
+## [0.5.2] - 2026-12-21
+
+### Changed
+
+- Skill 4.0.2: a full-scope run with more than about 15 units splits the doc writing across two sub-agents in the same app, after the main agent finishes the overview, connections, imports, module registration and terms. Sub-agents change no project settings and report new terms; the main agent fills gaps, rechecks shared sentences and runs the final review.
+
 ## [0.5.1] - 2026-12-20
 
 ### Fixed

@@ -7,3 +7,10 @@
 5. [Write](write.md) missing docs and [update](change.md) stale docs, saving each before starting another. Read each unit's source and write each body yourself. Scripts may extract facts such as declared columns or messages, never shared sentences, rows or titles.
 6. After the last doc [review](review.md) connections again. Match each operation row and each linked user to a call site. [Export](../SKILL.md#pick-the-flow), settle pending rows and compare each accessible wiki 사용처 list to those sites.
 7. Report `키 | 결과 | 상태 | 확인 필요` per unit, then skips and failures with reasons.
+
+## Sub-agents
+
+With more than about 15 units, split step 5 across two sub-agents in this app (no more, and they start none of their own):
+- First finish steps 1-4, module registration and `terms` yourself.
+- Give each a disjoint key list (one module group), the project ID and this skill. It writes and reviews only those docs, saving each, changes no project settings, and returns `키 | 결과 | 상태 | 확인 필요` plus new terms.
+- Then add the reported terms, write any unit `docs_list` still shows missing yourself, recheck every doc's `shared_sentences` warnings, and continue with step 6.

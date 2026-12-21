@@ -1,6 +1,6 @@
 {
   "name": "lore",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Operating docs, change history, and evidence ledgers for maintainers.",
   "author": { "name": "GNh0" },
   "repository": "https://github.com/GNh0/lore",
